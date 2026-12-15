@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
-import { DEFAULT_WORKING_HOURS, type WorkingHours } from '../types'
+import { DEFAULT_WORKING_HOURS, type DepositType, type WorkingHours } from '../types'
 
 export interface PromoBanner {
   id: string
@@ -30,6 +30,9 @@ export interface BusinessConfig {
   promoBanners?: PromoBanner[]
   workingHours: WorkingHours
   allowPayAtVenue: boolean
+  depositType: DepositType
+  depositValue: number
+  cancellationWindowHours: number
   whatsappPhone?: string
 }
 
@@ -52,6 +55,9 @@ export function useBusinessConfig(businessId?: string, initialFallback?: Partial
         promoBanners: initialFallback.promoBanners || [],
         workingHours: initialFallback.workingHours || DEFAULT_WORKING_HOURS,
         allowPayAtVenue: initialFallback.allowPayAtVenue !== false,
+        depositType: initialFallback.depositType || 'none',
+        depositValue: initialFallback.depositValue ?? 0,
+        cancellationWindowHours: initialFallback.cancellationWindowHours ?? 12,
         whatsappPhone: initialFallback.whatsappPhone,
       }
     }
@@ -104,6 +110,9 @@ export function useBusinessConfig(businessId?: string, initialFallback?: Partial
           promoBanners: data.theme_config?.banners || [],
           workingHours: data.working_hours || DEFAULT_WORKING_HOURS,
           allowPayAtVenue: data.allow_pay_at_venue !== false,
+          depositType: (data.deposit_type || 'none') as DepositType,
+          depositValue: Number(data.deposit_value || 0),
+          cancellationWindowHours: Number(data.cancellation_window_hours ?? 12),
           whatsappPhone: data.theme_config?.whatsapp_phone || undefined,
         })
       }
@@ -166,6 +175,45 @@ export function useBusinessConfig(businessId?: string, initialFallback?: Partial
         .eq('id', business.id)
       if (updateError) throw updateError
       setBusiness(prev => prev ? { ...prev, allowPayAtVenue } : null)
+      return true
+    } catch (err: any) {
+      setError(err.message)
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const updateBookingPolicies = async (policies: {
+    depositType: DepositType
+    depositValue: number
+    cancellationWindowHours: number
+  }) => {
+    if (!business?.id) return false
+    setSaving(true)
+    try {
+      const safeVal = Math.max(0, Number(policies.depositValue || 0))
+      const safeHours = Math.max(0, Math.round(Number(policies.cancellationWindowHours || 0)))
+      const { error: updateError } = await supabase
+        .from('businesses')
+        .update({
+          deposit_type: policies.depositType,
+          deposit_value: safeVal,
+          cancellation_window_hours: safeHours,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', business.id)
+      if (updateError) throw updateError
+      setBusiness(prev =>
+        prev
+          ? {
+              ...prev,
+              depositType: policies.depositType,
+              depositValue: safeVal,
+              cancellationWindowHours: safeHours,
+            }
+          : null
+      )
       return true
     } catch (err: any) {
       setError(err.message)
@@ -331,6 +379,7 @@ export function useBusinessConfig(businessId?: string, initialFallback?: Partial
     updateBusinessHours,
     updateWorkingHours,
     toggleAllowPayAtVenue,
+    updateBookingPolicies,
     toggleBusinessOpen,
     updateBusinessProfile,
     updateClabePayout,

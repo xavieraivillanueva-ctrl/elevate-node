@@ -2,6 +2,8 @@ export type BusinessCategory = 'barberia' | 'lashes' | 'estetica' | 'spa' | 'nai
 
 export type DayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
 
+export type DepositType = 'none' | 'fixed' | 'percent';
+
 export interface DaySchedule {
   active: boolean;
   start: string; // 'HH:mm'
@@ -37,6 +39,9 @@ export interface Business {
   accentColor: string;
   workingHours?: WorkingHours;
   allowPayAtVenue?: boolean;
+  depositType?: DepositType;
+  depositValue?: number;
+  cancellationWindowHours?: number;
   whatsappPhone?: string;
   banners: Banner[];
   services: Service[];
@@ -105,6 +110,52 @@ export interface WaitlistEntry {
   createdAt: string;
 }
 
+export interface InventoryItem {
+  id: string;
+  businessId: string;
+  itemName: string;
+  currentStock: number;
+  minStock: number;
+  unitCost: number;
+  severity: 'critica' | 'sugerida';
+  description?: string;
+  updatedAt?: string;
+}
+
+export interface ClientProfile {
+  id: string;
+  businessId: string;
+  clientPhone: string;
+  clientName: string;
+  clientEmail?: string | null;
+  technicalNotes: string;
+  retouchCycleDays: number;
+  lastVisitAt?: string | null;
+  totalVisits: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BusinessAnalytics {
+  period_days: number;
+  total_revenue: number;
+  today_revenue: number;
+  stripe_revenue: number;
+  venue_revenue: number;
+  deposits_received: number;
+  remaining_receivable: number;
+  total_appointments: number;
+  today_appointments: number;
+  confirmed_count: number;
+  in_progress_count: number;
+  completed_count: number;
+  cancelled_count: number;
+  avg_ticket: number;
+  occupancy_rate: number;
+  retention_rate: number;
+  low_stock_count: number;
+}
+
 export interface Appointment {
   id: string;
   businessId: string;
@@ -117,6 +168,9 @@ export interface Appointment {
   serviceId: string;
   serviceName: string;
   servicePrice: number;
+  depositPaidAmount?: number;
+  remainingBalance?: number;
+  manageToken?: string;
   date: string;
   timeSlot: string;
   paymentStatus: 'pagado' | 'pendiente' | 'en_local' | 'reembolsado';

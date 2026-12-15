@@ -15,7 +15,6 @@ serve(async (req) => {
     return new Response('ok', { headers: { 'Access-Control-Allow-Origin': '*' } })
   }
 
-  // Exigir verificación criptográfica estricta de firma Stripe (sin fallback inseguro)
   const signature = req.headers.get('stripe-signature')
   if (!endpointSecret) {
     console.error('❌ STRIPE_WEBHOOK_SIGNING_SECRET no configurado en el servidor')
@@ -59,8 +58,18 @@ serve(async (req) => {
       const validUserId = meta.clientId && UUID_REGEX.test(meta.clientId) ? meta.clientId : null
       const validSpecialistId = meta.specialistId && UUID_REGEX.test(meta.specialistId) ? meta.specialistId : null
       const validServiceId = meta.serviceId && UUID_REGEX.test(meta.serviceId) ? meta.serviceId : null
+      const validManageToken = meta.manageToken && UUID_REGEX.test(meta.manageToken) ? meta.manageToken : undefined
 
-      // Idempotencia: verificar si ya existe una cita con este stripe_session_id
+      const depositPaidAmount = Number(meta.deposit_amount) > 0
+        ? Number(meta.deposit_amount)
+        : paymentIntent.amount / 100
+      const fullPrice = Number(meta.full_price) > 0
+        ? Number(meta.full_price)
+        : depositPaidAmount
+      const remainingBalance = Number.isFinite(Number(meta.remaining_balance))
+        ? Math.max(0, Number(meta.remaining_balance))
+        : Math.max(0, fullPrice - depositPaidAmount)
+
       const { data: existing } = await supabaseAdmin
         .from('appointments')
         .select('id')
@@ -73,6 +82,9 @@ serve(async (req) => {
           .update({
             payment_status: 'pagado',
             status: 'confirmada',
+            total_price: fullPrice,
+            deposit_paid_amount: depositPaidAmount,
+            remaining_balance: remainingBalance,
           })
           .eq('id', existing.id)
 
@@ -84,7 +96,7 @@ serve(async (req) => {
           })
         }
       } else {
-        const appointmentData = {
+        const appointmentData: Record<string, unknown> = {
           business_id: meta.businessId,
           service_id: validServiceId,
           specialist_id: validSpecialistId,
@@ -94,17 +106,21 @@ serve(async (req) => {
           client_email: meta.clientEmail || null,
           appointment_date: meta.appointmentDate || new Date().toISOString().split('T')[0],
           time_slot: meta.timeSlot || '12:00',
-          total_price: paymentIntent.amount / 100,
+          total_price: fullPrice,
+          deposit_paid_amount: depositPaidAmount,
+          remaining_balance: remainingBalance,
           payment_status: 'pagado',
           status: 'confirmada',
           stripe_session_id: paymentIntent.id,
+        }
+        if (validManageToken) {
+          appointmentData.manage_token = validManageToken
         }
 
         const { error: insertError } = await supabaseAdmin
           .from('appointments')
           .insert(appointmentData)
 
-        // Si hubo race condition con el frontend (unique violation 23505), tratar como éxito idempotente
         if (insertError && insertError.code !== '23505') {
           console.error('❌ Error al registrar cita en Postgres:', insertError)
           return new Response(JSON.stringify({ error: insertError.message }), {

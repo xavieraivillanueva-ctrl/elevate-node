@@ -5,12 +5,26 @@ import { LobbyPage } from './pages/LobbyPage'
 import { BusinessPage } from './pages/BusinessPage'
 import { AppointmentsPage } from './pages/AppointmentsPage'
 import { ProfilePage } from './pages/ProfilePage'
+import { ManageAppointmentPage } from './pages/ManageAppointmentPage'
 import { supabase } from './lib/supabase'
 
 type View = 'login' | 'lobby' | 'business'
 type BottomTab = 'inicio' | 'citas' | 'perfil' | 'ajustes'
 
 interface AuthUser { id?: string; email: string; isGuest?: boolean }
+
+function getManageTokenFromUrl(): string | null {
+  try {
+    const params = new URLSearchParams(window.location.search)
+    const token = params.get('manage')
+    if (token && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(token.trim())) {
+      return token.trim()
+    }
+  } catch {
+    // ignore URL parse errors
+  }
+  return null
+}
 
 function getDirectBusinessFromUrl(): string | null {
   try {
@@ -29,10 +43,11 @@ function getDirectBusinessFromUrl(): string | null {
 }
 
 export default function App() {
+  const [manageToken, setManageToken] = useState<string | null>(() => getManageTokenFromUrl())
   const [directBiz]                   = useState<string | null>(() => getDirectBusinessFromUrl())
   const [view, setView]               = useState<View>(() => (directBiz ? 'business' : 'login'))
   const [user, setUser]               = useState<AuthUser | null>(() => (directBiz ? { email: 'invitado@elevatenode.com', isGuest: true } : null))
-  const [loading, setLoading]         = useState(!directBiz)
+  const [loading, setLoading]         = useState(!directBiz && !getManageTokenFromUrl())
   const [selectedBiz, setSelectedBiz] = useState<string | null>(directBiz)
   const [tab, setTab]                 = useState<BottomTab>('inicio')
 
@@ -72,6 +87,27 @@ export default function App() {
     setView('lobby')
   }
 
+  // Vista directa de autogestión por ?manage=<uuid> (sin obligar login)
+  if (manageToken) {
+    return (
+      <ManageAppointmentPage
+        token={manageToken}
+        onBack={() => {
+          setManageToken(null)
+          try {
+            const url = new URL(window.location.href)
+            if (url.searchParams.has('manage')) {
+              url.searchParams.delete('manage')
+              window.history.replaceState({}, '', url.toString())
+            }
+          } catch {
+            // ignore
+          }
+        }}
+      />
+    )
+  }
+
   if (loading) return <div className="min-h-screen bg-[#F0F2F5] flex items-center justify-center text-[#0A1628]">Cargando...</div>
   if (view === 'login') return <LoginPage onGuestLogin={handleGuestLogin} />
 
@@ -79,7 +115,10 @@ export default function App() {
     <div className="relative min-h-screen">
       {/* Vista principal según la pestaña o selección de negocio */}
       {tab === 'citas' ? (
-        <AppointmentsPage onExplore={() => { setTab('inicio'); setView('lobby'); setSelectedBiz(null) }} />
+        <AppointmentsPage
+          onExplore={() => { setTab('inicio'); setView('lobby'); setSelectedBiz(null) }}
+          onManageAppointment={(token) => setManageToken(token)}
+        />
       ) : tab === 'perfil' || tab === 'ajustes' ? (
         <ProfilePage
           userEmail={user?.email || 'invitado@elevatenode.com'}

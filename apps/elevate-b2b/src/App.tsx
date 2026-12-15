@@ -25,7 +25,7 @@ export default function App() {
     return () => subscription.unsubscribe()
   }, [])
 
-  const [initialSection, setInitialSection] = useState<'cockpit' | 'agenda' | 'escaparate' | 'servicios' | 'staff' | 'contabilidad' | 'inventario' | 'ajustes'>('cockpit')
+  const [initialSection, setInitialSection] = useState<'cockpit' | 'agenda' | 'clientas' | 'escaparate' | 'servicios' | 'staff' | 'contabilidad' | 'inventario' | 'ajustes'>('cockpit')
 
   if (loading) {
     return <div className="min-h-screen bg-[#070E1A] flex items-center justify-center text-[#00F0FF]">Cargando...</div>

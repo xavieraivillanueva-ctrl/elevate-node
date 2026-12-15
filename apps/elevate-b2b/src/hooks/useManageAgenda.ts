@@ -17,6 +17,11 @@ export interface B2BAppointment {
   appointmentDate: string // YYYY-MM-DD
   timeSlot: string        // HH:mm
   totalPrice: number
+  depositPaidAmount: number
+  remainingBalance: number
+  manageToken?: string | null
+  reminder24hSent: boolean
+  reminder2hSent: boolean
   paymentStatus: 'pendiente' | 'pagado' | 'en_local' | 'reembolsado'
   status: 'confirmada' | 'en_curso' | 'completada' | 'cancelada'
   createdAt: string
@@ -45,6 +50,8 @@ export function useManageAgenda(businessId?: string) {
             id, business_id, service_id, specialist_id,
             client_name, client_phone, client_email,
             appointment_date, time_slot, total_price,
+            deposit_paid_amount, remaining_balance, manage_token,
+            reminder_24h_sent, reminder_2h_sent,
             payment_status, status, created_at,
             services ( name ),
             staff_specialists ( name )
@@ -87,6 +94,11 @@ export function useManageAgenda(businessId?: string) {
           appointmentDate: a.appointment_date,
           timeSlot: a.time_slot,
           totalPrice: Number(a.total_price || 0),
+          depositPaidAmount: Number(a.deposit_paid_amount || 0),
+          remainingBalance: Number(a.remaining_balance || 0),
+          manageToken: a.manage_token || null,
+          reminder24hSent: Boolean(a.reminder_24h_sent),
+          reminder2hSent: Boolean(a.reminder_2h_sent),
           paymentStatus: a.payment_status || 'pendiente',
           status: a.status || 'confirmada',
           createdAt: a.created_at,
@@ -243,6 +255,26 @@ export function useManageAgenda(businessId?: string) {
     }
   }
 
+  const markReminderSent = async (appointmentId: string) => {
+    setSaving(true)
+    try {
+      const { error: err } = await supabase
+        .from('appointments')
+        .update({ reminder_24h_sent: true })
+        .eq('id', appointmentId)
+      if (err) throw err
+      setAppointments(prev =>
+        prev.map(a => a.id === appointmentId ? { ...a, reminder24hSent: true } : a)
+      )
+      return true
+    } catch (err: any) {
+      setError(err.message)
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return {
     appointments,
     blockedSlots,
@@ -255,5 +287,6 @@ export function useManageAgenda(businessId?: string) {
     createBlockedSlot,
     deleteBlockedSlot,
     markWaitlistNotified,
+    markReminderSent,
   }
 }

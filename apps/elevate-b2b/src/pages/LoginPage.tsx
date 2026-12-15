@@ -6,7 +6,7 @@ import { supabase } from '../lib/supabase'
 interface LoginPageProps {
   onLogin: (
     partner: { name: string; business: string; email: string; type?: string },
-    targetSection?: 'cockpit' | 'agenda' | 'escaparate' | 'servicios' | 'staff' | 'contabilidad' | 'inventario' | 'ajustes'
+    targetSection?: 'cockpit' | 'agenda' | 'clientas' | 'escaparate' | 'servicios' | 'staff' | 'contabilidad' | 'inventario' | 'ajustes'
   ) => void
 }
 

@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react'
 import {
   Calendar, Clock, Ban, BellRing, MessageCircle, Check, Play, XCircle,
-  Trash2, Plus, RefreshCw, Loader2, User, Copy, CheckCircle2
+  Trash2, Plus, RefreshCw, Loader2, User, Copy, CheckCircle2, FileText
 } from 'lucide-react'
 import { useManageAgenda } from '../hooks/useManageAgenda'
 import type { StaffSpecialist } from '../hooks/useManageStaff'
@@ -11,6 +11,7 @@ interface AgendaSectionProps {
   businessName: string
   businessSlug: string
   staff: StaffSpecialist[]
+  onOpenClient?: (clientPhone: string) => void
 }
 
 type AgendaSubTab = 'citas' | 'bloqueos' | 'waitlist'
@@ -39,6 +40,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
   businessName,
   businessSlug,
   staff,
+  onOpenClient,
 }) => {
   const {
     appointments,
@@ -52,6 +54,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
     createBlockedSlot,
     deleteBlockedSlot,
     markWaitlistNotified,
+    markReminderSent,
   } = useManageAgenda(businessId)
 
   const [subTab, setSubTab] = useState<AgendaSubTab>('citas')
@@ -292,22 +295,63 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                         <p className="text-xs text-[#00F0FF] font-semibold mt-0.5">
                           {appt.serviceName} · ${appt.totalPrice.toLocaleString()} MXN
                           <span className="text-[#7D90A8] font-normal">
-                            {' '}({appt.paymentStatus === 'pagado' ? 'Pagado Stripe' : 'Pago en local'})
+                            {' '}({appt.paymentStatus === 'pagado'
+                              ? (appt.remainingBalance > 0
+                                  ? `Anticipo $${appt.depositPaidAmount.toLocaleString()} · Resta $${appt.remainingBalance.toLocaleString()}`
+                                  : 'Pagado Stripe')
+                              : 'Pago en local'})
                           </span>
                         </p>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => openClientWhatsApp(
-                          appt.clientPhone,
-                          `Hola ${appt.clientName}, te escribimos de ${businessName} respecto a tu cita de ${appt.serviceName} el ${appt.appointmentDate} a las ${appt.timeSlot} hrs.`
+                      <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                        {onOpenClient && appt.clientPhone && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenClient(appt.clientPhone)}
+                            className="px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-[#9FB0C4] hover:text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                            title="Abrir ficha técnica CRM"
+                          >
+                            <FileText className="w-3.5 h-3.5 text-[#00F0FF]" />
+                            <span>Ficha CRM</span>
+                          </button>
                         )}
-                        className="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center gap-1.5 shrink-0 transition cursor-pointer"
-                      >
-                        <MessageCircle className="w-3.5 h-3.5" />
-                        <span>WhatsApp</span>
-                      </button>
+                        {appt.status === 'confirmada' && (
+                          <button
+                            type="button"
+                            disabled={saving}
+                            onClick={async () => {
+                              await markReminderSent(appt.id)
+                              const manageLink = appt.manageToken
+                                ? `https://elevate-b2c.vercel.app/?manage=${appt.manageToken}`
+                                : directBookingUrl
+                              openClientWhatsApp(
+                                appt.clientPhone,
+                                `¡Hola ${appt.clientName}! ✨ Recordatorio de tu cita en ${businessName} para ${appt.serviceName} el ${appt.appointmentDate} a las ${appt.timeSlot} hrs. Si necesitas confirmar o reprogramar, entra aquí: ${manageLink}`
+                              )
+                            }}
+                            className={`px-3 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1 border transition cursor-pointer ${
+                              appt.reminder24hSent
+                                ? 'bg-cyan-500/15 border-cyan-500/30 text-[#00F0FF]'
+                                : 'bg-amber-400/20 hover:bg-amber-400/30 border-amber-400/40 text-amber-300'
+                            }`}
+                          >
+                            <BellRing className="w-3.5 h-3.5" />
+                            <span>{appt.reminder24hSent ? 'Recordado ✓' : 'Recordar por WhatsApp'}</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => openClientWhatsApp(
+                            appt.clientPhone,
+                            `Hola ${appt.clientName}, te escribimos de ${businessName} respecto a tu cita de ${appt.serviceName} el ${appt.appointmentDate} a las ${appt.timeSlot} hrs.`
+                          )}
+                          className="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center gap-1.5 shrink-0 transition cursor-pointer"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          <span>WhatsApp</span>
+                        </button>
+                      </div>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-4 text-xs text-[#9FB0C4]">

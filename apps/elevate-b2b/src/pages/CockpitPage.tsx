@@ -4,20 +4,24 @@ import {
   TrendingUp, AlertTriangle, Zap, Power, BarChart2, Users, ShoppingCart, Settings,
   LogOut, Bell, DollarSign, Clock, ChevronRight, Check, Save, Loader2, Smartphone,
   Pencil, Upload, Scissors, Plus, Globe, PauseCircle, Rocket, Camera, Sparkles, X,
-  Store, Palette, Image, MousePointerClick, Calendar, Copy, Crown
+  Store, Palette, Image, MousePointerClick, Calendar, Copy, Crown, UserCheck
 } from 'lucide-react'
-import { METRICS, STAFF, STOCK_ALERTS, HOURS, AI_PROMO, PARTNER } from '../data/dashboard'
 import { CATEGORY_PRESETS } from '../data/categoryPresets'
 import { useRealtimeStaff } from '../hooks/useRealtimeStaff'
 import { useBusinessConfig, PromoBanner } from '../hooks/useBusinessConfig'
 import { useManageStaff } from '../hooks/useManageStaff'
 import { useManageServices } from '../hooks/useManageServices'
 import { useStorageUpload } from '../hooks/useStorageUpload'
+import { useBusinessAnalytics } from '../hooks/useBusinessAnalytics'
+import { useManageInventory } from '../hooks/useManageInventory'
+import { useManageClients, isClientDueForRetouch } from '../hooks/useManageClients'
 import { AppPreviewModal } from '../components/AppPreviewModal'
 import { AgendaSection } from '../components/AgendaSection'
-import { DEFAULT_WORKING_HOURS, type DayKey, type WorkingHours } from '../types'
+import { InventorySection } from '../components/InventorySection'
+import { ClientsSection } from '../components/ClientsSection'
+import { DEFAULT_WORKING_HOURS, type DayKey, type DepositType, type WorkingHours } from '../types'
 
-type Section = 'cockpit' | 'agenda' | 'escaparate' | 'servicios' | 'staff' | 'contabilidad' | 'inventario' | 'ajustes'
+type Section = 'cockpit' | 'agenda' | 'clientas' | 'escaparate' | 'servicios' | 'staff' | 'contabilidad' | 'inventario' | 'ajustes'
 
 const DAY_LABELS: { key: DayKey; label: string }[] = [
   { key: 'mon', label: 'Lunes' },
@@ -63,7 +67,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   initialSection = 'cockpit',
 }) => {
   const [section, setSection] = useState<Section>(initialSection)
-  const [aiApproved, setAiApproved] = useState(false)
+  const [selectedClientPhone, setSelectedClientPhone] = useState<string | null>(null)
   const [showPreviewModal, setShowPreviewModal] = useState(false)
 
   // 1. Motor Multi-tenant y Configuración del Negocio con Fallback Inmediato de Onboarding
@@ -74,6 +78,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     updateBusinessProfile,
     updateWorkingHours,
     toggleAllowPayAtVenue,
+    updateBookingPolicies,
     updateClabePayout,
     updateBannerUrl,
     updateStorefrontConfig,
@@ -124,15 +129,41 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   // 4. Hook para Subida de Imágenes a Supabase Storage (elevate-media)
   const { uploadMedia, uploading: uploadingMedia, error: uploadError } = useStorageUpload()
 
-  // 5. Realtime staff para el Timeline (UUID real del negocio autenticado)
-  const { staff: liveStaff, liveCount } = useRealtimeStaff(STAFF, business?.id)
+  // 5. Realtime staff para alertas en vivo + Analítica real + Inventario real + CRM real (C1.2 cero mocks)
+  const { liveCount } = useRealtimeStaff([], business?.id)
+  const { analytics, loading: loadingAnalytics } = useBusinessAnalytics(business?.id, 30)
+  const {
+    items: inventoryItems,
+    loading: loadingInventory,
+    saving: savingInventory,
+    error: inventoryError,
+    createItem: createInventoryItem,
+    updateItem: updateInventoryItem,
+    adjustStock,
+    deleteItem: deleteInventoryItem,
+  } = useManageInventory(business?.id)
+  const {
+    clients,
+    loading: loadingClients,
+    saving: savingClients,
+    error: clientsError,
+    upsertClient,
+    updateClientNotes,
+    fetchClientHistory,
+  } = useManageClients(business?.id)
 
-  // 6. Formulario de Ajustes del Negocio y Operación (C1.1)
+  const retouchDueCount = clients.filter(isClientDueForRetouch).length
+
+  // 6. Formulario de Ajustes del Negocio, Operación y Políticas (C1.1 + C1.2)
   const [editName, setEditName]               = useState('')
   const [editAddress, setEditAddress]         = useState('')
   const [editSubtitle, setEditSubtitle]       = useState('')
   const [editWhatsapp, setEditWhatsapp]       = useState('')
   const [editWorkingHours, setEditWorkingHours] = useState<WorkingHours>(DEFAULT_WORKING_HOURS)
+  const [editDepositType, setEditDepositType] = useState<DepositType>('none')
+  const [editDepositValue, setEditDepositValue] = useState('0')
+  const [editCancelHours, setEditCancelHours] = useState('12')
+  const [policiesSaved, setPoliciesSaved]     = useState(false)
   const [hoursSaved, setHoursSaved]           = useState(false)
   const [profileSaved, setProfileSaved]       = useState(false)
   const [copiedAgendaLink, setCopiedAgendaLink] = useState(false)
@@ -168,12 +199,15 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
   useEffect(() => {
     if (business) {
-      setEditName(business.name || (currentCategoryKey === 'spa' ? 'Spa Serenidad' : PARTNER.businessName))
-      setEditAddress(business.address || PARTNER.address)
+      setEditName(business.name || 'Mi Negocio')
+      setEditAddress(business.address || '')
       setEditSubtitle(business.subtitle || '')
       setEditWhatsapp(business.whatsappPhone || '')
       setEditWorkingHours(business.workingHours || DEFAULT_WORKING_HOURS)
-      setClabeInput(business.clabePayout || PARTNER.clabe)
+      setEditDepositType(business.depositType || 'none')
+      setEditDepositValue(String(business.depositValue ?? 0))
+      setEditCancelHours(String(business.cancellationWindowHours ?? 12))
+      setClabeInput(business.clabePayout || '')
 
       if (business.primaryColor) setStorefrontPrimaryColor(business.primaryColor)
       else setStorefrontPrimaryColor(categoryPreset.primaryColor)
@@ -264,6 +298,18 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     }
   }
 
+  const handleSaveBookingPolicies = async () => {
+    const ok = await updateBookingPolicies({
+      depositType: editDepositType,
+      depositValue: Number(editDepositValue) || 0,
+      cancellationWindowHours: Number(editCancelHours) || 0,
+    })
+    if (ok) {
+      setPoliciesSaved(true)
+      setTimeout(() => setPoliciesSaved(false), 3000)
+    }
+  }
+
   const handleCopyDirectLink = async () => {
     const url = `https://elevate-b2c.vercel.app/?b=${encodeURIComponent(business?.slug || 'urban-barberia')}`
     try {
@@ -346,6 +392,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   const nav = [
     { id: 'cockpit',       icon: <BarChart2 className="w-4 h-4" />,    label: 'Cockpit' },
     { id: 'agenda',        icon: <Calendar className="w-4 h-4 text-[#00F0FF]" />, label: 'Agenda' },
+    { id: 'clientas',      icon: <UserCheck className="w-4 h-4 text-[#00F0FF]" />, label: 'Clientas' },
     { id: 'escaparate',    icon: <Store className="w-4 h-4 text-[#00F0FF]" />, label: 'Escaparate' },
     { id: 'servicios',     icon: <Scissors className="w-4 h-4" />,     label: 'Servicios' },
     { id: 'staff',         icon: <Users className="w-4 h-4" />,        label: 'Staff' },
@@ -354,8 +401,8 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     { id: 'ajustes',       icon: <Settings className="w-4 h-4" />,     label: 'Ajustes' },
   ] as const
 
-  // Datos consolidados para el simulador de App
-  const activeStaffList = dbStaff.length > 0 ? dbStaff : STAFF.map(s => ({
+  // Datos reales para el simulador de App
+  const activeStaffList = dbStaff.map(s => ({
     id: s.id,
     name: s.name,
     role: s.role,
@@ -363,11 +410,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     avatarUrl: s.avatarUrl,
   }))
 
-  const activeServicesList = dbServices.length > 0 ? dbServices : [
-    { id: 's1', name: 'Corte Tradicional', price: 350, durationMinutes: 45, category: 'Corte', isActive: true },
-    { id: 's2', name: 'Perfilado de Barba', price: 220, durationMinutes: 30, category: 'Barba', isActive: true },
-    { id: 's3', name: 'Combo Elevate Premium', price: 520, durationMinutes: 70, category: 'Combo', isActive: true },
-  ]
+  const activeServicesList = dbServices
 
   return (
     <div className="min-h-screen bg-[#070E1A] flex flex-col md:flex-row">
@@ -375,7 +418,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
       {/* ── Sidebar (desktop) / Bottom nav (mobile) ─────────── */}
       <aside className="hidden md:flex flex-col w-56 bg-[#0D1B2E] border-r border-[#1C2F4A] shrink-0">
         <div className="p-5 border-b border-[#1C2F4A]">
-          <ElevateLogo variant="dark" size="sm" showTagline tagline={business?.name || PARTNER.businessName} />
+          <ElevateLogo variant="dark" size="sm" showTagline tagline={business?.name || 'Mi Negocio'} />
         </div>
         <nav className="flex-1 p-3 space-y-1">
           {nav.map(n => (
@@ -455,43 +498,88 @@ export const CockpitPage: React.FC<CockpitProps> = ({
           </div>
         </header>
 
-        {/* ─────────────────── AGENDA / CITAS / BLOQUEOS / WAITLIST (C1.1) ─────────────────────── */}
+        {/* ─────────────────── AGENDA / CITAS / BLOQUEOS / WAITLIST (C1.1 + C1.2) ─────────────────────── */}
         {section === 'agenda' && (
           <main className="flex-1 p-4 md:p-6 overflow-auto">
             <AgendaSection
               businessId={business?.id}
-              businessName={business?.name || PARTNER.businessName}
+              businessName={business?.name || 'Mi Negocio'}
               businessSlug={business?.slug || 'urban-barberia'}
               staff={dbStaff}
+              onOpenClient={(phone) => {
+                setSelectedClientPhone(phone)
+                setSection('clientas')
+              }}
             />
           </main>
         )}
 
-        {/* ─────────────────── COCKPIT ─────────────────────── */}
+        {/* ─────────────────── CLIENTAS CRM (C1.2) ─────────────────────── */}
+        {section === 'clientas' && (
+          <main className="flex-1 p-4 md:p-6 overflow-auto">
+            <ClientsSection
+              clients={clients}
+              loading={loadingClients}
+              saving={savingClients}
+              error={clientsError}
+              businessName={business?.name || 'Mi Negocio'}
+              businessSlug={business?.slug || 'urban-barberia'}
+              initialSelectedPhone={selectedClientPhone}
+              onClearInitialPhone={() => setSelectedClientPhone(null)}
+              onUpsertClient={upsertClient}
+              onUpdateNotes={updateClientNotes}
+              onFetchHistory={fetchClientHistory}
+            />
+          </main>
+        )}
+
+        {/* ─────────────────── COCKPIT (100% ANALÍTICA REAL) ─────────────────────── */}
         {section === 'cockpit' && (
           <main className="flex-1 p-4 md:p-6 overflow-auto space-y-6">
 
-            {/* Metrics cards */}
+            {/* Metrics cards reales desde get_business_analytics */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               {[
-                { label: 'Ocupación Sillones', value: '74%', sub: 'Pico máx: 88%', color: '#00F0FF' },
-                { label: 'Ingreso del Día',    value: `$${METRICS.dailyRevenue.toLocaleString()} MXN`, sub: 'Meta: $15,000', color: '#00D4AA' },
-                { label: 'Citas Hoy',          value: `${METRICS.totalAppointmentsToday}`, sub: '4 pendientes', color: '#E5A93C' },
-                { label: 'Retención Clientes', value: `${METRICS.staffRetentionRate}%`, sub: '+3.2% vs semana anterior', color: '#8CA4C0' },
+                {
+                  label: 'Ocupación Hoy',
+                  value: `${analytics.occupancy_rate}%`,
+                  sub: `${dbStaff.length} especialista${dbStaff.length === 1 ? '' : 's'} activo${dbStaff.length === 1 ? '' : 's'}`,
+                  color: '#00F0FF',
+                },
+                {
+                  label: 'Ingreso Hoy',
+                  value: `$${analytics.today_revenue.toLocaleString()} MXN`,
+                  sub: `30d: $${analytics.total_revenue.toLocaleString()} MXN`,
+                  color: '#00D4AA',
+                },
+                {
+                  label: 'Citas Hoy',
+                  value: `${analytics.today_appointments}`,
+                  sub: `${analytics.confirmed_count} confirmadas · ${analytics.completed_count} completadas`,
+                  color: '#E5A93C',
+                },
+                {
+                  label: 'Retención CRM',
+                  value: `${analytics.retention_rate}%`,
+                  sub: `Ticket prom: $${analytics.avg_ticket.toLocaleString()} MXN`,
+                  color: '#8CA4C0',
+                },
               ].map(m => (
                 <div key={m.label} className="bg-[#0D1B2E] border border-[#1C2F4A] rounded-2xl p-4">
                   <p className="text-[11px] font-bold text-[#8CA4C0] uppercase tracking-wider">{m.label}</p>
-                  <p className="text-2xl font-black mt-1" style={{ color: m.color }}>{m.value}</p>
+                  <p className="text-2xl font-black mt-1" style={{ color: m.color }}>
+                    {loadingAnalytics ? '...' : m.value}
+                  </p>
                   <p className="text-[10px] text-[#8CA4C0] mt-1">{m.sub}</p>
                 </div>
               ))}
             </div>
 
-            {/* Timeline: Barberos vs Horas */}
+            {/* Estado real del Equipo en Vivo */}
             <div className="bg-[#0D1B2E] border border-[#1C2F4A] rounded-2xl p-4 overflow-x-auto">
               <div className="flex items-center gap-2 mb-4">
                 <div className="w-2 h-2 rounded-full bg-[#00F0FF] animate-pulse" />
-                <h3 className="text-sm font-black text-white">Timeline · Especialistas Disponibilidad</h3>
+                <h3 className="text-sm font-black text-white">Especialistas en Vivo</h3>
                 <span className="ml-auto text-xs text-[#8CA4C0]">Supabase Realtime activo</span>
                 {liveCount > 0 && (
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-[#00F0FF]/20 text-[#00F0FF] border border-[#00F0FF]/40">
@@ -500,92 +588,112 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 )}
               </div>
 
-              {/* Horas header */}
-              <div className="flex gap-2 mb-2">
-                <div className="w-28 shrink-0" />
-                {HOURS.map(h => (
-                  <div key={h} className="flex-1 text-center text-[10px] font-bold text-[#8CA4C0]">{h}</div>
-                ))}
-              </div>
-
-              {/* Staff rows — LIVE desde Supabase Realtime */}
-              <div className="space-y-2">
-                {liveStaff.map(sp => (
-                  <div key={sp.id} className="flex gap-2 items-center">
-                    <div className="w-28 shrink-0 flex items-center gap-2">
-                      <img src={sp.avatarUrl} alt={sp.name} className="w-7 h-7 rounded-full object-cover border border-[#1C2F4A]" />
-                      <div>
-                        <p className="text-[11px] font-bold text-white leading-none">{sp.name}</p>
-                        <p className={`text-[10px] font-bold ${statusConfig[sp.status].cellClass}`}
-                           style={{ color: statusConfig[sp.status].color }}>
-                          {statusConfig[sp.status].label}
-                        </p>
+              {dbStaff.length === 0 ? (
+                <div className="py-4 text-center space-y-2">
+                  <p className="text-xs text-[#8CA4C0]">Aún no has registrado especialistas en tu equipo.</p>
+                  <button
+                    type="button"
+                    onClick={() => setSection('staff')}
+                    className="px-3.5 py-2 rounded-xl bg-[#00F0FF]/15 border border-[#00F0FF]/40 text-[#00F0FF] text-xs font-bold cursor-pointer"
+                  >
+                    + Agregar Especialistas
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                  {dbStaff.map(sp => (
+                    <div key={sp.id} className="bg-[#111D35] border border-[#1C2F4A] rounded-xl p-3 flex items-center gap-3">
+                      <img
+                        src={sp.avatarUrl || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=80&auto=format&fit=crop'}
+                        alt={sp.name}
+                        className="w-10 h-10 rounded-full object-cover border border-[#1C2F4A]"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-black text-white truncate">{sp.name}</p>
+                        <p className="text-[10px] text-[#8CA4C0] truncate">{sp.role}</p>
                       </div>
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${statusConfig[sp.status].cellClass}`}
+                        style={{ color: statusConfig[sp.status].color }}
+                      >
+                        {statusConfig[sp.status].label}
+                      </span>
                     </div>
-                    {(sp.scheduleBlocks || []).map((block, i) => (
-                      <div key={i} className={`flex-1 h-8 rounded-lg ${stateCell[block.state]} flex items-center justify-center`}>
-                        <span className="text-[9px] font-bold">{stateLabel[block.state].split(' ')[0]}</span>
-                      </div>
-                    ))}
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
 
-            {/* Bottom grid: Alertas + IA + FASE 4 KILL SWITCH REDISEÑADO */}
-            <div className="grid md:grid-cols-3 gap-4">
+            {/* Bottom grid: Alertas Reales de Inventario + Acción Inteligente de Retoque */}
+            <div className="grid md:grid-cols-2 gap-4">
 
-              {/* Alertas de stock adaptadas al giro */}
+              {/* Alertas reales de stock desde public.inventory_stock */}
               <div className="bg-[#0D1B2E] border border-[#1C2F4A] rounded-2xl p-4">
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-2">
                     <AlertTriangle className="w-4 h-4 text-[#F59E0B]" />
-                    <h4 className="text-sm font-black text-white">Insumos ({categoryPreset.label})</h4>
+                    <h4 className="text-sm font-black text-white">Alertas de Insumos ({categoryPreset.label})</h4>
                   </div>
-                  <span className="text-[10px] text-[#00F0FF] font-bold">{categoryPreset.icon} Insumos Giro</span>
-                </div>
-                <div className="space-y-2">
-                  {categoryPreset.inventoryItems.filter(a => a.severity === 'critica').map(a => (
-                    <div key={a.id} className="flex items-center gap-2 text-xs">
-                      <AlertTriangle className="w-3 h-3 text-[#E53935] shrink-0" />
-                      <span className="text-[#E8EDF5]">{a.item}</span>
-                    </div>
-                  ))}
-                  <div className="h-px bg-[#1C2F4A] my-2" />
-                  {categoryPreset.inventoryItems.filter(a => a.severity === 'sugerida').map(a => (
-                    <div key={a.id} className="flex items-center gap-2 text-xs">
-                      <span className="w-3 h-3 rounded-full bg-[#F59E0B]/30 border border-[#F59E0B] shrink-0" />
-                      <span className="text-[#8CA4C0]">{a.item}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* IA Promo */}
-              <div className="bg-[#0D1B2E] border border-[#E5A93C]/40 rounded-2xl p-4">
-                <div className="flex items-center gap-2 mb-3">
-                  <Zap className="w-4 h-4 text-[#E5A93C]" />
-                  <h4 className="text-sm font-black text-white">Recomendación IA</h4>
-                </div>
-                <div className="bg-[#111D35] border border-[#E5A93C]/20 rounded-xl p-3 mb-3">
-                  <p className="text-[10px] font-black text-[#E5A93C] uppercase tracking-wider">{AI_PROMO.alert}</p>
-                  <p className="text-xs font-bold text-white mt-1">{AI_PROMO.action}</p>
-                  <p className="text-[10px] text-[#8CA4C0] mt-0.5">{AI_PROMO.detail}</p>
-                </div>
-                <p className="text-[11px] text-[#8CA4C0] mb-3 leading-relaxed">{AI_PROMO.message}</p>
-                {!aiApproved ? (
                   <button
-                    onClick={() => setAiApproved(true)}
-                    className="w-full py-2.5 rounded-xl text-xs font-black text-[#E5A93C] border border-[#E5A93C]
-                      hover:bg-[#E5A93C]/10 transition uppercase tracking-wider cursor-pointer"
+                    type="button"
+                    onClick={() => setSection('inventario')}
+                    className="text-[10px] text-[#00F0FF] font-bold hover:underline cursor-pointer"
                   >
-                    ✓ Aprobar & Mutar App B2C
+                    Gestionar →
                   </button>
+                </div>
+                {inventoryItems.length === 0 ? (
+                  <p className="text-xs text-[#8CA4C0]">
+                    Sin insumos registrados. Agrega tus insumos en Inventario para monitorear stock mínimo.
+                  </p>
                 ) : (
-                  <div className="w-full py-2.5 rounded-xl text-xs font-black text-[#00D4AA] border border-[#00D4AA] text-center">
-                    ✓ Promo activada y enviada
+                  <div className="space-y-2">
+                    {inventoryItems.filter(a => a.currentStock <= a.minStock).slice(0, 4).map(a => (
+                      <div key={a.id} className="flex items-center justify-between text-xs">
+                        <div className="flex items-center gap-2">
+                          <AlertTriangle className="w-3 h-3 text-[#E53935] shrink-0" />
+                          <span className="text-[#E8EDF5] font-semibold">{a.itemName}</span>
+                        </div>
+                        <span className="text-red-400 font-black">{a.currentStock}/{a.minStock}</span>
+                      </div>
+                    ))}
+                    {inventoryItems.filter(a => a.currentStock <= a.minStock).length === 0 && (
+                      <p className="text-xs text-emerald-400 font-semibold">
+                        ✓ Todos tus insumos ({inventoryItems.length}) están por encima del mínimo.
+                      </p>
+                    )}
                   </div>
                 )}
+              </div>
+
+              {/* Recomendación Operativa Real (Retoques / Agenda) */}
+              <div className="bg-[#0D1B2E] border border-[#E5A93C]/40 rounded-2xl p-4 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center gap-2 mb-3">
+                    <Zap className="w-4 h-4 text-[#E5A93C]" />
+                    <h4 className="text-sm font-black text-white">Pulso Operativo & Retoques</h4>
+                  </div>
+                  <div className="bg-[#111D35] border border-[#E5A93C]/20 rounded-xl p-3 mb-3">
+                    <p className="text-[10px] font-black text-[#E5A93C] uppercase tracking-wider">
+                      {retouchDueCount > 0
+                        ? `${retouchDueCount} CLIENTA${retouchDueCount > 1 ? 'S' : ''} POR RETOCAR`
+                        : 'AGENDA ACTIVA AL DÍA'}
+                    </p>
+                    <p className="text-xs font-bold text-white mt-1">
+                      {retouchDueCount > 0
+                        ? 'Invita a tus clientas a agendar su retoque en 1 clic por WhatsApp'
+                        : `${analytics.confirmed_count} citas confirmadas · ${analytics.in_progress_count} en curso`}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSection(retouchDueCount > 0 ? 'clientas' : 'agenda')}
+                  className="w-full py-2.5 rounded-xl text-xs font-black text-[#E5A93C] border border-[#E5A93C]
+                    hover:bg-[#E5A93C]/10 transition uppercase tracking-wider cursor-pointer"
+                >
+                  {retouchDueCount > 0 ? 'Ir a Clientas Por Retocar →' : 'Ver Agenda en Vivo →'}
+                </button>
               </div>
 
               {/* ────────────────── FASE 4: EL BOTÓN DE PUBLICACIÓN (BORRADOR VS PUBLICADO) ── */}
@@ -1184,7 +1292,11 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             )}
             
             <div className="space-y-3">
-              {(dbStaff.length > 0 ? dbStaff : STAFF).map(sp => {
+              {dbStaff.length === 0 ? (
+                <div className="bg-[#0D1B2E] border border-[#1C2F4A] rounded-2xl p-8 text-center text-xs text-[#8CA4C0]">
+                  Aún no hay especialistas registrados. Usa "+ Nuevo Especialista" para agregar tu equipo.
+                </div>
+              ) : dbStaff.map(sp => {
                 const currentStatus = sp.status as 'disponible' | 'ocupado' | 'descanso'
                 return (
                   <div key={sp.id} className="bg-[#0D1B2E] border border-[#1C2F4A] rounded-2xl p-4 flex flex-col md:flex-row md:items-center gap-4">
@@ -1271,17 +1383,17 @@ export const CockpitPage: React.FC<CockpitProps> = ({
           </main>
         )}
 
-        {/* ─────────────────── CONTABILIDAD & CLABE EDITABLE ────────────────── */}
+        {/* ─────────────────── CONTABILIDAD & CLABE EDITABLE (100% REAL) ────────────────── */}
         {section === 'contabilidad' && (
           <main className="flex-1 p-4 md:p-6 overflow-auto space-y-5">
-            <h2 className="text-lg font-black text-white">Contabilidad & Stripe Payouts</h2>
+            <h2 className="text-lg font-black text-white">Contabilidad & Desglose Real (30 días)</h2>
             
             {/* Card CLABE con edición explícita */}
             <div className="bg-[#0D1B2E] border border-[#1C2F4A] rounded-2xl p-5">
               <div className="flex items-center justify-between mb-3">
                 <div>
                   <p className="text-sm font-black text-white">Cuenta de Dispersión Automática (CLABE)</p>
-                  <p className="text-xs text-[#8CA4C0]">Los ingresos de reservas en línea se depositan diariamente a esta cuenta</p>
+                  <p className="text-xs text-[#8CA4C0]">Los ingresos de reservas en línea se depositan a esta cuenta</p>
                 </div>
                 {!editingClabe ? (
                   <button
@@ -1319,7 +1431,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               ) : (
                 <div className="bg-[#111D35] p-3 rounded-xl border border-[#1C2F4A] flex items-center justify-between">
                   <span className="font-mono text-white text-sm tracking-wider">
-                    {business?.clabePayout || PARTNER.clabe}
+                    {business?.clabePayout || 'Sin CLABE configurada'}
                   </span>
                   {clabeSaved && <span className="text-xs text-emerald-400 font-bold">✓ Actualizado</span>}
                 </div>
@@ -1328,55 +1440,44 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
             <div className="bg-[#0D1B2E] border border-[#1C2F4A] rounded-2xl p-5 mb-4">
               <div className="flex items-center justify-between mb-4">
-                <p className="text-sm font-black text-white">Stripe Payouts Balance</p>
-                <span className="px-3 py-1 rounded-full text-xs font-bold bg-[#00D4AA]/20 text-[#00D4AA] border border-[#00D4AA]/40">Conectado</span>
+                <p className="text-sm font-black text-white">Balance Financiero Real (Últimos {analytics.period_days} días)</p>
+                <span className="px-3 py-1 rounded-full text-xs font-bold bg-[#00D4AA]/20 text-[#00D4AA] border border-[#00D4AA]/40">
+                  En vivo Supabase
+                </span>
               </div>
               {[
-                { label: 'Gross Revenue', value: `$${METRICS.grossRevenue.toLocaleString()} MXN`, color: '#00F0FF' },
-                { label: 'Comisiones',    value: `$${METRICS.commissions.toFixed(2)}`,            color: '#F59E0B' },
-                { label: 'Tips',          value: `$${METRICS.tips.toFixed(2)}`,                   color: '#E5A93C' },
-                { label: 'Transferencias de Banco', value: `$${METRICS.bankTransfers.toLocaleString()} MXN`, color: '#00D4AA' },
+                { label: 'Ingresos Totales (no canceladas)', value: `$${analytics.total_revenue.toLocaleString()} MXN`, color: '#00F0FF' },
+                { label: 'Cobrado en Línea (Stripe)',       value: `$${analytics.stripe_revenue.toLocaleString()} MXN`, color: '#00D4AA' },
+                { label: 'Cobrado / Por Cobrar en Local',   value: `$${analytics.venue_revenue.toLocaleString()} MXN`, color: '#E5A93C' },
+                { label: 'Anticipos Recibidos',             value: `$${analytics.deposits_received.toLocaleString()} MXN`, color: '#00F0FF' },
+                { label: 'Saldo Restante por Cobrar',       value: `$${analytics.remaining_receivable.toLocaleString()} MXN`, color: '#F59E0B' },
+                { label: 'Ticket Promedio',                 value: `$${analytics.avg_ticket.toLocaleString()} MXN`, color: '#FFFFFF' },
+                { label: 'Citas Completadas / Canceladas',  value: `${analytics.completed_count} completadas · ${analytics.cancelled_count} canceladas`, color: '#8CA4C0' },
               ].map(r => (
                 <div key={r.label} className="flex items-center justify-between py-3 border-b border-[#1C2F4A] last:border-0">
                   <span className="text-sm text-[#8CA4C0]">{r.label}</span>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-black" style={{ color: r.color }}>{r.value}</span>
-                    <button className="text-xs px-2 py-1 rounded-lg border border-[#00F0FF]/30 text-[#00F0FF] hover:bg-[#00F0FF]/10 transition cursor-pointer">Retirar</button>
-                  </div>
+                  <span className="text-sm font-black" style={{ color: r.color }}>{r.value}</span>
                 </div>
               ))}
             </div>
           </main>
         )}
 
-        {/* ─────────────────── INVENTARIO ──────────────────── */}
+        {/* ─────────────────── INVENTARIO REAL (public.inventory_stock) ──────────────────── */}
         {section === 'inventario' && (
           <main className="flex-1 p-4 md:p-6 overflow-auto">
-            <div className="flex items-center justify-between mb-5">
-              <div>
-                <h2 className="text-lg font-black text-white">Inventario & Insumos</h2>
-                <p className="text-xs text-[#8CA4C0]">Insumos esenciales optimizados para {categoryPreset.label} ({categoryPreset.icon})</p>
-              </div>
-              <span className="text-xs font-bold text-[#00F0FF] bg-[#00F0FF]/10 px-3 py-1 rounded-xl border border-[#00F0FF]/30">
-                Giro: {categoryPreset.label}
-              </span>
-            </div>
-            <div className="bg-[#0D1B2E] border border-[#1C2F4A] rounded-2xl p-5">
-              {categoryPreset.inventoryItems.map(a => (
-                <div key={a.id} className={`flex items-center justify-between py-3 border-b border-[#1C2F4A] last:border-0 ${a.severity === 'critica' ? '' : 'opacity-70'}`}>
-                  <div className="flex items-center gap-3">
-                    <AlertTriangle className={`w-4 h-4 shrink-0 ${a.severity === 'critica' ? 'text-[#E53935]' : 'text-[#F59E0B]'}`} />
-                    <div>
-                      <p className="text-sm font-bold text-white">{a.item}</p>
-                      <p className="text-xs text-[#8CA4C0]">Stock: {a.currentStock} / Mín: {a.minStock}</p>
-                    </div>
-                  </div>
-                  <button className="text-xs px-3 py-1.5 rounded-lg border border-[#E5A93C]/40 text-[#E5A93C] hover:bg-[#E5A93C]/10 transition font-bold cursor-pointer">
-                    Reabastecer
-                  </button>
-                </div>
-              ))}
-            </div>
+            <InventorySection
+              items={inventoryItems}
+              loading={loadingInventory}
+              saving={savingInventory}
+              error={inventoryError}
+              categoryLabel={categoryPreset.label}
+              categoryIcon={categoryPreset.icon}
+              onCreateItem={createInventoryItem}
+              onUpdateItem={updateInventoryItem}
+              onAdjustStock={adjustStock}
+              onDeleteItem={deleteInventoryItem}
+            />
           </main>
         )}
 
@@ -1565,6 +1666,65 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 </button>
               </div>
 
+              {/* Panel de Políticas de Anticipo y Cancelación (C1.2) */}
+              <div className="p-4 rounded-xl bg-[#111D35] border border-[#1C2F4A] space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-black text-white">Políticas de Anticipo y Cancelación</p>
+                    <p className="text-xs text-[#8CA4C0]">Configura cobro de anticipo en Stripe y ventana mínima de autogestión</p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={savingConfig}
+                    onClick={handleSaveBookingPolicies}
+                    className="px-3.5 py-2 rounded-xl bg-[#00F0FF] text-[#070E1A] text-xs font-black cursor-pointer shrink-0"
+                  >
+                    {policiesSaved ? '¡Guardado!' : 'Guardar Políticas'}
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="text-[10px] font-bold text-[#8CA4C0] uppercase block mb-1">Tipo de Anticipo</label>
+                    <select
+                      value={editDepositType}
+                      onChange={e => setEditDepositType(e.target.value as DepositType)}
+                      className="w-full bg-[#070E1A] border border-white/15 rounded-lg px-3 py-2 text-xs text-white outline-none"
+                    >
+                      <option value="none">Sin anticipo</option>
+                      <option value="fixed">Monto fijo (MXN)</option>
+                      <option value="percent">Porcentaje (%)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-[#8CA4C0] uppercase block mb-1">
+                      {editDepositType === 'percent' ? 'Porcentaje (%)' : 'Monto Anticipo (MXN)'}
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={editDepositType === 'percent' ? 100 : undefined}
+                      disabled={editDepositType === 'none'}
+                      value={editDepositValue}
+                      onChange={e => setEditDepositValue(e.target.value)}
+                      className="w-full bg-[#070E1A] border border-white/15 rounded-lg px-3 py-2 text-xs text-white outline-none disabled:opacity-40"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-[#8CA4C0] uppercase block mb-1">
+                      Ventana cancelación (horas antes)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={168}
+                      value={editCancelHours}
+                      onChange={e => setEditCancelHours(e.target.value)}
+                      className="w-full bg-[#070E1A] border border-white/15 rounded-lg px-3 py-2 text-xs text-white outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+
               {/* Configuración de Horarios Laborales (working_hours) */}
               <div className="p-4 rounded-xl bg-[#111D35] border border-[#1C2F4A] space-y-3">
                 <div className="flex items-center justify-between">
@@ -1662,9 +1822,9 @@ export const CockpitPage: React.FC<CockpitProps> = ({
         isOpen={showPreviewModal}
         onClose={() => setShowPreviewModal(false)}
         business={{
-          name: editName || business?.name || (currentCategoryKey === 'spa' ? 'Spa Serenidad' : PARTNER.businessName),
+          name: editName || business?.name || 'Mi Negocio',
           subtitle: editSubtitle || business?.subtitle,
-          address: editAddress || business?.address || PARTNER.address,
+          address: editAddress || business?.address || '',
           schedule: business?.schedule || 'Lun a Sáb: 10:00 – 20:00',
           isOpen: isBusinessOpen,
           bannerUrl: business?.bannerUrl,

@@ -32,36 +32,58 @@ serve(async (req) => {
       )
     }
 
-    // Consultar el precio oficial server-side desde public.services (NUNCA confiar en amount del cliente)
     const supabaseAdmin = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
     )
 
-    const { data: service, error: serviceError } = await supabaseAdmin
-      .from('services')
-      .select('id, name, price, is_active')
-      .eq('id', serviceId)
-      .eq('business_id', businessId)
-      .eq('is_active', true)
-      .single()
+    const [{ data: service, error: serviceError }, { data: business, error: businessError }] = await Promise.all([
+      supabaseAdmin
+        .from('services')
+        .select('id, name, price, is_active')
+        .eq('id', serviceId)
+        .eq('business_id', businessId)
+        .eq('is_active', true)
+        .single(),
+      supabaseAdmin
+        .from('businesses')
+        .select('id, deposit_type, deposit_value')
+        .eq('id', businessId)
+        .single(),
+    ])
 
-    if (serviceError || !service) {
+    if (serviceError || !service || businessError || !business) {
       return new Response(
-        JSON.stringify({ error: 'Servicio no encontrado o inactivo para este negocio' }),
+        JSON.stringify({ error: 'Servicio o negocio no encontrado/inactivo' }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 404 }
       )
     }
 
-    const officialPrice = Number(service.price)
-    if (!Number.isFinite(officialPrice) || officialPrice <= 0) {
+    const fullPrice = Number(service.price)
+    if (!Number.isFinite(fullPrice) || fullPrice <= 0) {
       return new Response(
         JSON.stringify({ error: 'El precio oficial del servicio es inválido' }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
       )
     }
 
-    const amountInCents = Math.round(officialPrice * 100)
+    const depositType = (business.deposit_type || 'none') as 'none' | 'fixed' | 'percent'
+    const rawDepositVal = Number(business.deposit_value || 0)
+
+    let depositAmount = fullPrice
+    if (depositType === 'fixed' && rawDepositVal > 0) {
+      depositAmount = Math.min(fullPrice, Math.round(rawDepositVal * 100) / 100)
+    } else if (depositType === 'percent' && rawDepositVal > 0) {
+      const pct = Math.min(100, Math.max(0, rawDepositVal))
+      depositAmount = Math.round(fullPrice * pct) / 100
+    }
+
+    if (depositAmount <= 0) {
+      depositAmount = fullPrice
+    }
+
+    const remainingBalance = Math.max(0, Math.round((fullPrice - depositAmount) * 100) / 100)
+    const amountInCents = Math.round(depositAmount * 100)
 
     const paymentIntent = await stripe.paymentIntents.create({
       amount: amountInCents,
@@ -77,6 +99,10 @@ serve(async (req) => {
         clientEmail: String(appointmentDetails?.clientEmail || ''),
         appointmentDate: String(appointmentDetails?.appointmentDate || ''),
         timeSlot: String(appointmentDetails?.timeSlot || ''),
+        manageToken: String(appointmentDetails?.manageToken || ''),
+        full_price: String(fullPrice),
+        deposit_amount: String(depositAmount),
+        remaining_balance: String(remainingBalance),
       },
     })
 
@@ -84,7 +110,10 @@ serve(async (req) => {
       JSON.stringify({
         clientSecret: paymentIntent.client_secret,
         paymentIntentId: paymentIntent.id,
-        verifiedAmount: officialPrice,
+        verifiedAmount: depositAmount,
+        fullPrice,
+        depositAmount,
+        remainingBalance,
       }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
     )

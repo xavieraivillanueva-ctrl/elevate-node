@@ -1,7 +1,7 @@
-import React, { useState, useMemo } from 'react'
+import React, { useState, useMemo, useEffect } from 'react'
 import {
   ArrowLeft, MapPin, Clock, Star, ChevronRight, Check, Calendar,
-  Loader2, Crown, BellRing, MessageCircle, CreditCard, Store, AlertTriangle
+  Loader2, Crown, BellRing, MessageCircle, CreditCard, Store, AlertTriangle, Copy
 } from 'lucide-react'
 import { BUSINESSES } from '../data/businesses'
 import { ElevateLogo } from '../components/ElevateLogo'
@@ -91,9 +91,31 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
   const [selectedTime, setSelectedTime] = useState<string | null>(null)
   const [bannerIdx] = useState(0)
 
-  // Modalidad de pago (por defecto en local si el negocio lo permite)
+  // Modalidad de pago y política de anticipo
   const allowVenue = biz.allowPayAtVenue !== false
-  const [payMode, setPayMode] = useState<PayMode>(allowVenue ? 'venue' : 'stripe')
+  const hasRequiredDeposit = Boolean(
+    biz.depositType && biz.depositType !== 'none' && Number(biz.depositValue || 0) > 0
+  )
+  const [payMode, setPayMode] = useState<PayMode>(hasRequiredDeposit || !allowVenue ? 'stripe' : 'venue')
+  const [copiedManageUrl, setCopiedManageUrl] = useState(false)
+
+  useEffect(() => {
+    if (hasRequiredDeposit || !allowVenue) {
+      setPayMode('stripe')
+    } else {
+      setPayMode('venue')
+    }
+  }, [hasRequiredDeposit, allowVenue])
+
+  const fullPrice = selectedService?.price || 0
+  const depositAmount = useMemo(() => {
+    if (!hasRequiredDeposit || fullPrice <= 0) return fullPrice
+    const val = Number(biz.depositValue || 0)
+    if (biz.depositType === 'fixed') return Math.min(fullPrice, Math.round(val * 100) / 100)
+    if (biz.depositType === 'percent') return Math.round(fullPrice * Math.min(100, Math.max(0, val))) / 100
+    return fullPrice
+  }, [hasRequiredDeposit, fullPrice, biz.depositType, biz.depositValue])
+  const remainingBalance = Math.max(0, Math.round((fullPrice - depositAmount) * 100) / 100)
 
   // Datos de contacto del cliente (solo Nombre y WhatsApp obligatorios)
   const [clientName, setClientName]   = useState(userName || '')
@@ -126,7 +148,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
     bufferMinutes: selectedService?.bufferMinutes ?? 15,
   })
 
-  const { state: bookingState, error: bookingError, insertAppointment, reset: resetBooking2 } = useBooking()
+  const { state: bookingState, error: bookingError, manageToken, insertAppointment, reset: resetBooking2 } = useBooking()
 
   const resetBooking = () => {
     setStep('home')
@@ -180,7 +202,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
       return
     }
 
-    const ok = await insertAppointment({
+    const token = await insertAppointment({
       businessId: biz.id,
       businessSlug: biz.slug,
       serviceId: selectedService.id,
@@ -192,9 +214,24 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
       appointmentDate: selectedSlot.fullDateStr,
       timeSlot: selectedTime,
       totalPrice: selectedService.price,
+      depositPaidAmount: 0,
+      remainingBalance: selectedService.price,
       paymentStatus: 'en_local',
     })
-    if (ok) setStep('step5')
+    if (token) setStep('step5')
+  }
+
+  const manageUrl = manageToken ? `https://elevate-b2c.vercel.app/?manage=${manageToken}` : ''
+
+  const handleCopyManageUrl = async () => {
+    if (!manageUrl) return
+    try {
+      await navigator.clipboard.writeText(manageUrl)
+      setCopiedManageUrl(true)
+      setTimeout(() => setCopiedManageUrl(false), 2500)
+    } catch {
+      window.prompt('Copia el enlace para gestionar tu cita:', manageUrl)
+    }
   }
 
   const buildWhatsAppConfirmationUrl = () => {
@@ -205,7 +242,8 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
       `• Servicio: ${selectedService?.name} ($${selectedService?.price.toLocaleString()} MXN)`,
       `• Especialista: ${selectedStaff?.name}`,
       `• Fecha y hora: ${selectedSlot.fullDateStr} a las ${selectedTime} hrs`,
-      `• Pago: ${payMode === 'stripe' ? 'Pagado en línea' : 'Pago en local'}`,
+      `• Pago: ${payMode === 'stripe' ? (hasRequiredDeposit && remainingBalance > 0 ? `Anticipo $${depositAmount.toLocaleString()} MXN pagado (Resta $${remainingBalance.toLocaleString()} en local)` : 'Pagado en línea') : 'Pago en local'}`,
+      ...(manageUrl ? [`• Gestionar / reprogramar cita: ${manageUrl}`] : []),
       `¡Quedo atenta a mi confirmación!`,
     ].join('\n')
     const base = cleanBizPhone ? `https://wa.me/${cleanBizPhone}` : 'https://wa.me/'
@@ -502,7 +540,19 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
                 <div className="flex justify-between text-sm"><span className="text-[#6B7B8F]">Servicio</span><span className="font-bold text-[#0A1628]">{selectedService?.name}</span></div>
                 <div className="flex justify-between text-sm"><span className="text-[#6B7B8F]">Fecha</span><span className="font-bold text-[#0A1628]">{selectedSlot.dayName} {selectedSlot.dayNumber} {selectedSlot.monthName} · {selectedTime} hrs</span></div>
                 <div className="h-px bg-[#E2E6EC] my-1" />
-                <div className="flex justify-between text-base"><span className="font-black text-[#0A1628]">Total</span><span className="font-black" style={{ color: '#D4A017' }}>${selectedService?.price.toLocaleString()} MXN</span></div>
+                <div className="flex justify-between text-base"><span className="font-black text-[#0A1628]">Precio total</span><span className="font-black" style={{ color: '#D4A017' }}>${fullPrice.toLocaleString()} MXN</span></div>
+                {hasRequiredDeposit && (
+                  <div className="mt-2 pt-2 border-t border-dashed border-[#E2E6EC] space-y-1 text-xs">
+                    <div className="flex justify-between text-emerald-700 font-bold">
+                      <span>Anticipo requerido hoy (Stripe)</span>
+                      <span>${depositAmount.toLocaleString()} MXN</span>
+                    </div>
+                    <div className="flex justify-between text-[#6B7B8F] font-semibold">
+                      <span>Saldo restante a pagar en el local</span>
+                      <span>${remainingBalance.toLocaleString()} MXN</span>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Datos de contacto (Nombre + WhatsApp obligatorios, sin crear cuenta) */}
@@ -533,8 +583,8 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
                 />
               </div>
 
-              {/* Selector de modalidad de pago */}
-              {allowVenue && stripePromise && (
+              {/* Selector de modalidad de pago (solo cuando no hay anticipo obligatorio) */}
+              {allowVenue && !hasRequiredDeposit && stripePromise && (
                 <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
@@ -573,7 +623,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
               )}
 
               {/* Acción según modalidad */}
-              {payMode === 'venue' && allowVenue ? (
+              {payMode === 'venue' && allowVenue && !hasRequiredDeposit ? (
                 <button
                   type="button"
                   onClick={handleConfirmPayAtVenue}
@@ -591,7 +641,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
               ) : stripePromise && selectedService ? (
                 <Elements stripe={stripePromise}>
                   <StripePaymentForm
-                    amount={selectedService.price}
+                    amount={hasRequiredDeposit ? depositAmount : selectedService.price}
                     clientName={clientName}
                     clientEmail={clientEmail}
                     appointmentDetails={{
@@ -609,7 +659,9 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
                     onError={(err) => setSlotConflictMsg(`Error en el pago: ${err}`)}
                     onSuccess={async (paymentIntentId) => {
                       if (!selectedStaff || !selectedTime) return
-                      const ok = await insertAppointment({
+                      const paidAmt = hasRequiredDeposit ? depositAmount : selectedService.price
+                      const remAmt = hasRequiredDeposit ? remainingBalance : 0
+                      const token = await insertAppointment({
                         businessId: biz.id,
                         businessSlug: biz.slug,
                         serviceId: selectedService.id,
@@ -621,10 +673,12 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
                         appointmentDate: selectedSlot.fullDateStr,
                         timeSlot: selectedTime,
                         totalPrice: selectedService.price,
+                        depositPaidAmount: paidAmt,
+                        remainingBalance: remAmt,
                         paymentStatus: 'pagado',
                         stripeSessionId: paymentIntentId,
                       })
-                      if (ok) setStep('step5')
+                      if (token) setStep('step5')
                     }}
                   />
                 </Elements>
@@ -652,10 +706,41 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
                 <div className="flex justify-between text-sm"><span className="text-[#6B7B8F]">Especialista</span><span className="font-bold text-[#0A1628]">{selectedStaff?.name}</span></div>
                 <div className="flex justify-between text-sm"><span className="text-[#6B7B8F]">Servicio</span><span className="font-bold text-[#0A1628]">{selectedService?.name}</span></div>
                 <div className="flex justify-between text-sm"><span className="text-[#6B7B8F]">Fecha</span><span className="font-bold text-[#0A1628]">{selectedSlot.dayName} {selectedSlot.dayNumber} {selectedSlot.monthName} · {selectedTime} hrs</span></div>
-                <div className="flex justify-between text-sm"><span className="text-[#6B7B8F]">Modalidad</span><span className="font-bold text-emerald-600">{payMode === 'stripe' ? 'Pagado en línea' : 'Pago en local'}</span></div>
+                <div className="flex justify-between text-sm"><span className="text-[#6B7B8F]">Modalidad</span><span className="font-bold text-emerald-600">{payMode === 'stripe' ? (hasRequiredDeposit && remainingBalance > 0 ? 'Anticipo pagado en línea' : 'Pagado en línea') : 'Pago en local'}</span></div>
                 <div className="h-px bg-[#E2E6EC]" />
-                <div className="flex justify-between text-base"><span className="font-black text-[#0A1628]">Precio</span><span className="font-black" style={{ color: '#D4A017' }}>${selectedService?.price.toLocaleString()} MXN</span></div>
+                <div className="flex justify-between text-base"><span className="font-black text-[#0A1628]">Precio total</span><span className="font-black" style={{ color: '#D4A017' }}>${selectedService?.price.toLocaleString()} MXN</span></div>
+                {payMode === 'stripe' && hasRequiredDeposit && remainingBalance > 0 && (
+                  <div className="flex justify-between text-xs text-[#6B7B8F]">
+                    <span>Anticipo: ${depositAmount.toLocaleString()} MXN</span>
+                    <span>Resta en local: ${remainingBalance.toLocaleString()} MXN</span>
+                  </div>
+                )}
               </div>
+
+              {/* Enlace copiable para autogestión (reprogramar / cancelar) */}
+              {manageUrl && (
+                <div className="w-full bg-white rounded-2xl border border-[#E2E6EC] p-4 space-y-2 text-left">
+                  <p className="text-[10px] font-black text-[#6B7B8F] uppercase tracking-wider">
+                    Gestionar o reprogramar mi cita
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      readOnly
+                      value={manageUrl}
+                      className="flex-1 bg-[#F0F2F5] border border-[#E2E6EC] rounded-xl px-3 py-2 text-[11px] text-[#0A1628] font-mono outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleCopyManageUrl}
+                      className="px-3 py-2 rounded-xl bg-[#0A1628] text-white text-xs font-bold flex items-center gap-1 shrink-0"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>{copiedManageUrl ? '¡Copiado!' : 'Copiar'}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* Botón WhatsApp prellenado */}
               <a
