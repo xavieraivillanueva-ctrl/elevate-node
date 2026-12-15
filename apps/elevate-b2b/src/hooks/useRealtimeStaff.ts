@@ -1,63 +1,67 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
 import type { StaffMember } from '../types'
 
-const BUSINESS_SLUG = 'urban-barberia'
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-export function useRealtimeStaff(staticStaff: StaffMember[]) {
+export function useRealtimeStaff(staticStaff: StaffMember[], businessId?: string) {
   const [staff, setStaff] = useState<StaffMember[]>(staticStaff)
   const [liveCount, setLiveCount] = useState(0)
-  const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null)
 
-  // Load real staff status from Supabase on mount
+  // Cargar staff real desde Supabase usando el UUID real del socio autenticado
   useEffect(() => {
+    if (!businessId || !UUID_REGEX.test(businessId)) return
+
     const loadStaff = async () => {
       const { data, error } = await supabase
         .from('staff_specialists')
-        .select('id, name, role, status, avatar_url, retention_rate, avg_duration_minutes')
-        .eq('business_id', BUSINESS_SLUG)
+        .select('id, business_id, name, role, status, avatar_url, retention_rate, avg_duration_minutes')
+        .eq('business_id', businessId)
+        .order('created_at', { ascending: true })
 
       if (!error && data && data.length > 0) {
-        // Merge DB status into static mock (preserves scheduleBlocks)
-        setStaff(prev => prev.map(s => {
-          const live = data.find(d => d.name === s.name)
-          return live ? { ...s, status: live.status as StaffMember['status'] } : s
-        }))
+        setStaff(
+          data.map((d, idx) => ({
+            id: d.id,
+            businessId: d.business_id,
+            name: d.name,
+            role: d.role,
+            status: d.status as StaffMember['status'],
+            avatarUrl: d.avatar_url || staticStaff[idx % staticStaff.length]?.avatarUrl || '',
+            retentionRate: Number(d.retention_rate || 60),
+            avgDurationMinutes: d.avg_duration_minutes || 45,
+            scheduleBlocks: staticStaff[idx % staticStaff.length]?.scheduleBlocks || [],
+          }))
+        )
       }
     }
     loadStaff()
-  }, [])
+  }, [businessId])
 
-  // Subscribe to Realtime: any INSERT in appointments → mark specialist as 'ocupado'
+  // Suscripción Realtime a nuevas citas del negocio para notificar en vivo
   useEffect(() => {
+    if (!businessId || !UUID_REGEX.test(businessId)) return
+
     const channel = supabase
-      .channel('appointments-realtime')
+      .channel(`appointments-realtime-${businessId}`)
       .on(
         'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'appointments' },
-        (payload) => {
-          const newAppt = payload.new as { specialist_id?: string }
-
-          if (newAppt.specialist_id) {
-            setStaff(prev =>
-              prev.map(s =>
-                s.id === newAppt.specialist_id
-                  ? { ...s, status: 'ocupado' as const }
-                  : s
-              )
-            )
-            setLiveCount(c => c + 1)
-          }
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'appointments',
+          filter: `business_id=eq.${businessId}`,
+        },
+        () => {
+          setLiveCount(c => c + 1)
         }
       )
       .subscribe()
 
-    channelRef.current = channel
-
     return () => {
       supabase.removeChannel(channel)
     }
-  }, [])
+  }, [businessId])
 
   return { staff, liveCount }
 }

@@ -10,37 +10,65 @@ import { supabase } from './lib/supabase'
 type View = 'login' | 'lobby' | 'business'
 type BottomTab = 'inicio' | 'citas' | 'perfil' | 'ajustes'
 
-interface AuthUser { id: string; email: string }
+interface AuthUser { id?: string; email: string; isGuest?: boolean }
+
+function getDirectBusinessFromUrl(): string | null {
+  try {
+    const params = new URLSearchParams(window.location.search)
+    const paramBiz = params.get('b') || params.get('negocio') || params.get('business')
+    if (paramBiz && paramBiz.trim()) return paramBiz.trim()
+
+    const pathSlug = window.location.pathname.replace(/^\/+|\/+$/g, '')
+    if (pathSlug && !['login', 'lobby', 'citas', 'perfil', 'ajustes'].includes(pathSlug.toLowerCase())) {
+      return pathSlug
+    }
+  } catch {
+    // ignore URL parse errors
+  }
+  return null
+}
 
 export default function App() {
-  const [view, setView]               = useState<View>('login')
-  const [user, setUser]               = useState<AuthUser | null>(null)
-  const [loading, setLoading]         = useState(true)
-  const [selectedBiz, setSelectedBiz] = useState<string | null>(null)
+  const [directBiz]                   = useState<string | null>(() => getDirectBusinessFromUrl())
+  const [view, setView]               = useState<View>(() => (directBiz ? 'business' : 'login'))
+  const [user, setUser]               = useState<AuthUser | null>(() => (directBiz ? { email: 'invitado@elevatenode.com', isGuest: true } : null))
+  const [loading, setLoading]         = useState(!directBiz)
+  const [selectedBiz, setSelectedBiz] = useState<string | null>(directBiz)
   const [tab, setTab]                 = useState<BottomTab>('inicio')
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
-      setUser(session?.user ? { id: session.user.id, email: session.user.email || '' } : null)
-      setView(session ? 'lobby' : 'login')
+      if (session?.user) {
+        setUser({ id: session.user.id, email: session.user.email || '', isGuest: false })
+        if (!directBiz) setView('lobby')
+      } else if (!directBiz) {
+        setUser(null)
+        setView('login')
+      }
       setLoading(false)
     })
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ? { id: session.user.id, email: session.user.email || '' } : null)
-      setView(session ? 'lobby' : 'login')
+      if (session?.user) {
+        setUser({ id: session.user.id, email: session.user.email || '', isGuest: false })
+        setView(prev => (prev === 'login' ? 'lobby' : prev))
+      } else if (!directBiz) {
+        setUser(null)
+        setView('login')
+      }
     })
 
     return () => subscription.unsubscribe()
-  }, [])
+  }, [directBiz])
 
   const handleSelectBiz = (id: string) => { setSelectedBiz(id); setView('business') }
   const handleBack = () => { setSelectedBiz(null); setView('lobby') }
 
+  // Invitado sin ID falso para no violar UUID en appointments.user_id
   const handleGuestLogin = () => {
-    setUser({ id: 'demo-user-guest', email: 'invitado@elevatenode.com' })
+    setUser({ email: 'invitado@elevatenode.com', isGuest: true })
     setView('lobby')
   }
 
@@ -54,8 +82,8 @@ export default function App() {
         <AppointmentsPage onExplore={() => { setTab('inicio'); setView('lobby'); setSelectedBiz(null) }} />
       ) : tab === 'perfil' || tab === 'ajustes' ? (
         <ProfilePage
-          userEmail={user?.email || 'cliente@elevatenode.com'}
-          userName={user?.email?.split('@')[0] || 'Cliente'}
+          userEmail={user?.email || 'invitado@elevatenode.com'}
+          userName={user?.isGuest ? 'Invitado' : (user?.email?.split('@')[0] || 'Cliente')}
           onGoToAppointments={() => setTab('citas')}
         />
       ) : view === 'business' && selectedBiz ? (
@@ -64,8 +92,8 @@ export default function App() {
           onBack={handleBack}
           tab={tab}
           onTabChange={setTab}
-          userId={user?.id}
-          userName={user?.email?.split('@')[0] || 'Cliente'}
+          userId={user?.isGuest ? undefined : user?.id}
+          userName={user?.isGuest ? '' : (user?.email?.split('@')[0] || '')}
         />
       ) : (
         <LobbyPage onSelectBusiness={handleSelectBiz} />

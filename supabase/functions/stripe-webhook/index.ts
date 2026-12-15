@@ -8,29 +8,44 @@ const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY') ?? '', {
 })
 
 const endpointSecret = Deno.env.get('STRIPE_WEBHOOK_SIGNING_SECRET') ?? ''
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: { 'Access-Control-Allow-Origin': '*' } })
   }
 
+  // Exigir verificación criptográfica estricta de firma Stripe (sin fallback inseguro)
   const signature = req.headers.get('stripe-signature')
-  const body = await req.text()
+  if (!endpointSecret) {
+    console.error('❌ STRIPE_WEBHOOK_SIGNING_SECRET no configurado en el servidor')
+    return new Response(JSON.stringify({ error: 'Webhook signing secret not configured' }), {
+      headers: { 'Content-Type': 'application/json' },
+      status: 500,
+    })
+  }
 
+  if (!signature) {
+    console.error('❌ Petición rechazada: falta header stripe-signature')
+    return new Response(JSON.stringify({ error: 'Missing stripe-signature header' }), {
+      headers: { 'Content-Type': 'application/json' },
+      status: 400,
+    })
+  }
+
+  const body = await req.text()
   let event: Stripe.Event
 
   try {
-    if (endpointSecret && signature) {
-      event = await stripe.webhooks.constructEventAsync(body, signature, endpointSecret)
-    } else {
-      event = JSON.parse(body)
-    }
+    event = await stripe.webhooks.constructEventAsync(body, signature, endpointSecret)
   } catch (err: any) {
     console.error(`⚠️ Webhook signature verification failed: ${err.message}`)
-    return new Response(JSON.stringify({ error: err.message }), { status: 400 })
+    return new Response(JSON.stringify({ error: `Invalid signature: ${err.message}` }), {
+      headers: { 'Content-Type': 'application/json' },
+      status: 400,
+    })
   }
 
-  // Manejar el evento payment_intent.succeeded
   if (event.type === 'payment_intent.succeeded') {
     const paymentIntent = event.data.object as Stripe.PaymentIntent
     const meta = paymentIntent.metadata || {}
@@ -40,33 +55,63 @@ serve(async (req) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
     )
 
-    // Si metadata contiene información de la cita, creamos o confirmamos la cita
-    if (meta.businessId) {
-      console.log(`✅ Procesando cita confirmada para: ${meta.clientName} ($${paymentIntent.amount / 100})`)
+    if (meta.businessId && UUID_REGEX.test(meta.businessId)) {
+      const validUserId = meta.clientId && UUID_REGEX.test(meta.clientId) ? meta.clientId : null
+      const validSpecialistId = meta.specialistId && UUID_REGEX.test(meta.specialistId) ? meta.specialistId : null
+      const validServiceId = meta.serviceId && UUID_REGEX.test(meta.serviceId) ? meta.serviceId : null
 
-      const appointmentData = {
-        business_id: meta.businessId,
-        service_id: meta.serviceId || null,
-        specialist_id: meta.specialistId || null,
-        user_id: meta.clientId || null,
-        client_name: meta.clientName || 'Cliente Stripe',
-        client_phone: meta.clientPhone || '',
-        client_email: meta.clientEmail || '',
-        appointment_date: meta.appointmentDate || new Date().toISOString().split('T')[0],
-        time_slot: meta.timeSlot || '12:00',
-        total_price: paymentIntent.amount / 100,
-        payment_status: 'pagado',
-        status: 'confirmada',
-        notes: `Stripe PaymentIntent ID: ${paymentIntent.id}`,
-      }
-
-      const { error: insertError } = await supabaseAdmin
+      // Idempotencia: verificar si ya existe una cita con este stripe_session_id
+      const { data: existing } = await supabaseAdmin
         .from('appointments')
-        .insert(appointmentData)
+        .select('id')
+        .eq('stripe_session_id', paymentIntent.id)
+        .maybeSingle()
 
-      if (insertError) {
-        console.error('❌ Error al registrar cita en Postgres:', insertError)
-        return new Response(JSON.stringify({ error: insertError.message }), { status: 500 })
+      if (existing?.id) {
+        const { error: updateError } = await supabaseAdmin
+          .from('appointments')
+          .update({
+            payment_status: 'pagado',
+            status: 'confirmada',
+          })
+          .eq('id', existing.id)
+
+        if (updateError) {
+          console.error('❌ Error actualizando cita idempotente:', updateError)
+          return new Response(JSON.stringify({ error: updateError.message }), {
+            headers: { 'Content-Type': 'application/json' },
+            status: 500,
+          })
+        }
+      } else {
+        const appointmentData = {
+          business_id: meta.businessId,
+          service_id: validServiceId,
+          specialist_id: validSpecialistId,
+          user_id: validUserId,
+          client_name: meta.clientName || 'Cliente Stripe',
+          client_phone: meta.clientPhone || 'N/A',
+          client_email: meta.clientEmail || null,
+          appointment_date: meta.appointmentDate || new Date().toISOString().split('T')[0],
+          time_slot: meta.timeSlot || '12:00',
+          total_price: paymentIntent.amount / 100,
+          payment_status: 'pagado',
+          status: 'confirmada',
+          stripe_session_id: paymentIntent.id,
+        }
+
+        const { error: insertError } = await supabaseAdmin
+          .from('appointments')
+          .insert(appointmentData)
+
+        // Si hubo race condition con el frontend (unique violation 23505), tratar como éxito idempotente
+        if (insertError && insertError.code !== '23505') {
+          console.error('❌ Error al registrar cita en Postgres:', insertError)
+          return new Response(JSON.stringify({ error: insertError.message }), {
+            headers: { 'Content-Type': 'application/json' },
+            status: 500,
+          })
+        }
       }
     }
   }

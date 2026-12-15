@@ -6,7 +6,7 @@ import { supabase } from '../lib/supabase'
 interface LoginPageProps {
   onLogin: (
     partner: { name: string; business: string; email: string; type?: string },
-    targetSection?: 'cockpit' | 'escaparate' | 'servicios' | 'staff' | 'contabilidad' | 'inventario' | 'ajustes'
+    targetSection?: 'cockpit' | 'agenda' | 'escaparate' | 'servicios' | 'staff' | 'contabilidad' | 'inventario' | 'ajustes'
   ) => void
 }
 
@@ -19,15 +19,7 @@ interface BusinessTypeOption {
   description: string
 }
 
-// Mapeo seguro a los tipos permitidos por el esquema de PostgreSQL ('barberia', 'lashes', 'estetica', 'general')
-const DB_TYPE_MAPPING: Record<string, 'barberia' | 'lashes' | 'estetica' | 'general'> = {
-  barberia: 'barberia',
-  lashes: 'lashes',
-  estetica: 'estetica',
-  spa: 'estetica',
-  nails: 'estetica',
-  salon: 'barberia',
-}
+// Los 6 giros reales están soportados directamente en public.businesses.type (C1.1)
 
 const BUSINESS_TYPES: BusinessTypeOption[] = [
   { id: 'barberia', label: 'Barbería', icon: '💈', description: 'Cortes, barba y grooming' },
@@ -117,16 +109,15 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
       return
     }
 
-    const safeDbType = DB_TYPE_MAPPING[businessType] || 'general'
-
     try {
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
         options: {
           data: {
+            role: 'partner',
             business_name: businessName.trim(),
-            business_type: safeDbType,
+            business_type: businessType,
             category_key: businessType,
           },
         },

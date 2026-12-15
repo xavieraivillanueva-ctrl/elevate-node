@@ -4,7 +4,7 @@ import {
   TrendingUp, AlertTriangle, Zap, Power, BarChart2, Users, ShoppingCart, Settings,
   LogOut, Bell, DollarSign, Clock, ChevronRight, Check, Save, Loader2, Smartphone,
   Pencil, Upload, Scissors, Plus, Globe, PauseCircle, Rocket, Camera, Sparkles, X,
-  Store, Palette, Image, MousePointerClick
+  Store, Palette, Image, MousePointerClick, Calendar, Copy, Crown
 } from 'lucide-react'
 import { METRICS, STAFF, STOCK_ALERTS, HOURS, AI_PROMO, PARTNER } from '../data/dashboard'
 import { CATEGORY_PRESETS } from '../data/categoryPresets'
@@ -14,8 +14,20 @@ import { useManageStaff } from '../hooks/useManageStaff'
 import { useManageServices } from '../hooks/useManageServices'
 import { useStorageUpload } from '../hooks/useStorageUpload'
 import { AppPreviewModal } from '../components/AppPreviewModal'
+import { AgendaSection } from '../components/AgendaSection'
+import { DEFAULT_WORKING_HOURS, type DayKey, type WorkingHours } from '../types'
 
-type Section = 'cockpit' | 'escaparate' | 'servicios' | 'staff' | 'contabilidad' | 'inventario' | 'ajustes'
+type Section = 'cockpit' | 'agenda' | 'escaparate' | 'servicios' | 'staff' | 'contabilidad' | 'inventario' | 'ajustes'
+
+const DAY_LABELS: { key: DayKey; label: string }[] = [
+  { key: 'mon', label: 'Lunes' },
+  { key: 'tue', label: 'Martes' },
+  { key: 'wed', label: 'Miércoles' },
+  { key: 'thu', label: 'Jueves' },
+  { key: 'fri', label: 'Viernes' },
+  { key: 'sat', label: 'Sábado' },
+  { key: 'sun', label: 'Domingo' },
+]
 
 const statusConfig = {
   disponible: { label: 'Disponible', cellClass: 'cell-libre', color: '#00D4AA' },
@@ -60,6 +72,8 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     saving: savingConfig,
     toggleBusinessOpen,
     updateBusinessProfile,
+    updateWorkingHours,
+    toggleAllowPayAtVenue,
     updateClabePayout,
     updateBannerUrl,
     updateStorefrontConfig,
@@ -101,6 +115,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   const {
     services: dbServices,
     updateServicePrice,
+    updateServiceOptions,
     toggleServiceActive,
     createService,
     saving: savingServices,
@@ -109,14 +124,18 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   // 4. Hook para Subida de Imágenes a Supabase Storage (elevate-media)
   const { uploadMedia, uploading: uploadingMedia, error: uploadError } = useStorageUpload()
 
-  // 5. Realtime staff para el Timeline (combina sockets con fallback)
-  const { staff: liveStaff, liveCount } = useRealtimeStaff(STAFF)
+  // 5. Realtime staff para el Timeline (UUID real del negocio autenticado)
+  const { staff: liveStaff, liveCount } = useRealtimeStaff(STAFF, business?.id)
 
-  // 6. Formulario de Ajustes del Negocio
-  const [editName, setEditName]         = useState('')
-  const [editAddress, setEditAddress]   = useState('')
-  const [editSubtitle, setEditSubtitle] = useState('')
-  const [profileSaved, setProfileSaved] = useState(false)
+  // 6. Formulario de Ajustes del Negocio y Operación (C1.1)
+  const [editName, setEditName]               = useState('')
+  const [editAddress, setEditAddress]         = useState('')
+  const [editSubtitle, setEditSubtitle]       = useState('')
+  const [editWhatsapp, setEditWhatsapp]       = useState('')
+  const [editWorkingHours, setEditWorkingHours] = useState<WorkingHours>(DEFAULT_WORKING_HOURS)
+  const [hoursSaved, setHoursSaved]           = useState(false)
+  const [profileSaved, setProfileSaved]       = useState(false)
+  const [copiedAgendaLink, setCopiedAgendaLink] = useState(false)
 
   // 7. Edición explícita de Finanzas / CLABE
   const [editingClabe, setEditingClabe] = useState(false)
@@ -131,6 +150,8 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   const [newSvcPrice, setNewSvcPrice]       = useState('')
   const [newSvcCategory, setNewSvcCategory] = useState(currentCategoryKey === 'spa' ? 'Masajes' : currentCategoryKey === 'nails' ? 'Uñas' : 'Corte')
   const [newSvcDuration, setNewSvcDuration] = useState('45')
+  const [newSvcBuffer, setNewSvcBuffer]     = useState('15')
+  const [newSvcVip, setNewSvcVip]           = useState(false)
 
   // 9. Edición / Añadir Staff
   const [showAddStaff, setShowAddStaff]     = useState(false)
@@ -150,6 +171,8 @@ export const CockpitPage: React.FC<CockpitProps> = ({
       setEditName(business.name || (currentCategoryKey === 'spa' ? 'Spa Serenidad' : PARTNER.businessName))
       setEditAddress(business.address || PARTNER.address)
       setEditSubtitle(business.subtitle || '')
+      setEditWhatsapp(business.whatsappPhone || '')
+      setEditWorkingHours(business.workingHours || DEFAULT_WORKING_HOURS)
       setClabeInput(business.clabePayout || PARTNER.clabe)
 
       if (business.primaryColor) setStorefrontPrimaryColor(business.primaryColor)
@@ -225,10 +248,30 @@ export const CockpitPage: React.FC<CockpitProps> = ({
       name: editName,
       address: editAddress,
       subtitle: editSubtitle,
+      whatsappPhone: editWhatsapp,
     })
     if (ok) {
       setProfileSaved(true)
       setTimeout(() => setProfileSaved(false), 3000)
+    }
+  }
+
+  const handleSaveWorkingHours = async () => {
+    const ok = await updateWorkingHours(editWorkingHours)
+    if (ok) {
+      setHoursSaved(true)
+      setTimeout(() => setHoursSaved(false), 3000)
+    }
+  }
+
+  const handleCopyDirectLink = async () => {
+    const url = `https://elevate-b2c.vercel.app/?b=${encodeURIComponent(business?.slug || 'urban-barberia')}`
+    try {
+      await navigator.clipboard.writeText(url)
+      setCopiedAgendaLink(true)
+      setTimeout(() => setCopiedAgendaLink(false), 2500)
+    } catch {
+      window.prompt('Copia tu enlace directo de agenda:', url)
     }
   }
 
@@ -271,10 +314,14 @@ export const CockpitPage: React.FC<CockpitProps> = ({
       price: Number(newSvcPrice) || 200,
       category: newSvcCategory,
       durationMinutes: Number(newSvcDuration) || 45,
+      bufferMinutes: Number(newSvcBuffer) || 15,
+      isVip: newSvcVip,
     })
     if (ok) {
       setNewSvcName('')
       setNewSvcPrice('')
+      setNewSvcBuffer('15')
+      setNewSvcVip(false)
       setShowAddService(false)
     }
   }
@@ -298,10 +345,11 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
   const nav = [
     { id: 'cockpit',       icon: <BarChart2 className="w-4 h-4" />,    label: 'Cockpit' },
-    { id: 'escaparate',    icon: <Store className="w-4 h-4 text-[#00F0FF]" />, label: 'Escaparate B2C' },
-    { id: 'servicios',    icon: <Scissors className="w-4 h-4" />,     label: 'Servicios' },
+    { id: 'agenda',        icon: <Calendar className="w-4 h-4 text-[#00F0FF]" />, label: 'Agenda' },
+    { id: 'escaparate',    icon: <Store className="w-4 h-4 text-[#00F0FF]" />, label: 'Escaparate' },
+    { id: 'servicios',     icon: <Scissors className="w-4 h-4" />,     label: 'Servicios' },
     { id: 'staff',         icon: <Users className="w-4 h-4" />,        label: 'Staff' },
-    { id: 'contabilidad',  icon: <DollarSign className="w-4 h-4" />,   label: 'Contabilidad' },
+    { id: 'contabilidad',  icon: <DollarSign className="w-4 h-4" />,   label: 'Finanzas' },
     { id: 'inventario',    icon: <ShoppingCart className="w-4 h-4" />, label: 'Inventario' },
     { id: 'ajustes',       icon: <Settings className="w-4 h-4" />,     label: 'Ajustes' },
   ] as const
@@ -374,8 +422,17 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             </div>
           </div>
 
-          {/* Acciones Superiores: Simulador WOW + Usuario */}
-          <div className="flex items-center gap-3 ml-auto">
+          {/* Acciones Superiores: Enlace directo + Simulador WOW + Usuario */}
+          <div className="flex items-center gap-2 sm:gap-3 ml-auto">
+            <button
+              onClick={handleCopyDirectLink}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-black hover:bg-emerald-500/25 transition cursor-pointer"
+              title="Copiar enlace directo de tu agenda para WhatsApp Business"
+            >
+              {copiedAgendaLink ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              <span className="hidden lg:inline">{copiedAgendaLink ? '¡Enlace copiado!' : 'Copiar enlace de agenda'}</span>
+            </button>
+
             {/* FASE 3: BOTÓN DESTACADO DE VISTA PREVIA DE APP */}
             <button
               onClick={() => setShowPreviewModal(true)}
@@ -397,6 +454,18 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             </div>
           </div>
         </header>
+
+        {/* ─────────────────── AGENDA / CITAS / BLOQUEOS / WAITLIST (C1.1) ─────────────────────── */}
+        {section === 'agenda' && (
+          <main className="flex-1 p-4 md:p-6 overflow-auto">
+            <AgendaSection
+              businessId={business?.id}
+              businessName={business?.name || PARTNER.businessName}
+              businessSlug={business?.slug || 'urban-barberia'}
+              staff={dbStaff}
+            />
+          </main>
+        )}
 
         {/* ─────────────────── COCKPIT ─────────────────────── */}
         {section === 'cockpit' && (
@@ -906,7 +975,40 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                     className="w-full bg-[#111D35] border border-[#1C2F4A] rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#00F0FF]"
                   />
                 </div>
-                <div className="flex items-end gap-2">
+                <div>
+                  <label className="text-[10px] font-bold text-[#8CA4C0] uppercase block mb-1">Duración / Buffer (min)</label>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="number"
+                      placeholder="45"
+                      value={newSvcDuration}
+                      onChange={e => setNewSvcDuration(e.target.value)}
+                      className="w-1/2 bg-[#111D35] border border-[#1C2F4A] rounded-xl px-2.5 py-2 text-xs text-white outline-none focus:border-[#00F0FF]"
+                      title="Duración en minutos"
+                    />
+                    <input
+                      type="number"
+                      placeholder="15"
+                      value={newSvcBuffer}
+                      onChange={e => setNewSvcBuffer(e.target.value)}
+                      className="w-1/2 bg-[#111D35] border border-[#1C2F4A] rounded-xl px-2.5 py-2 text-xs text-white outline-none focus:border-[#00F0FF]"
+                      title="Buffer entre citas (min)"
+                    />
+                  </div>
+                </div>
+                <div className="sm:col-span-2 flex items-center gap-2">
+                  <label className="flex items-center gap-2 text-xs text-amber-300 font-bold cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={newSvcVip}
+                      onChange={e => setNewSvcVip(e.target.checked)}
+                      className="accent-amber-400"
+                    />
+                    <Crown className="w-3.5 h-3.5" />
+                    <span>Marcar como Servicio VIP / Urgencia</span>
+                  </label>
+                </div>
+                <div className="sm:col-span-2 flex items-end gap-2">
                   <button
                     type="submit"
                     disabled={savingServices}
@@ -933,8 +1035,17 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                       ✂️
                     </div>
                     <div className="min-w-0">
-                      <p className="text-sm font-black text-white truncate">{svc.name}</p>
-                      <p className="text-xs text-[#8CA4C0]">{svc.durationMinutes} min · {svc.category || 'General'}</p>
+                      <p className="text-sm font-black text-white truncate flex items-center gap-1.5">
+                        <span>{svc.name}</span>
+                        {(svc as any).isVip && (
+                          <span className="px-1.5 py-0.5 rounded-full text-[9px] font-black bg-amber-400/20 text-amber-300 border border-amber-400/40">
+                            VIP
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-xs text-[#8CA4C0]">
+                        {svc.durationMinutes} min · +{(svc as any).bufferMinutes ?? 15}m buffer · {svc.category || 'General'}
+                      </p>
                     </div>
                   </div>
 
@@ -980,6 +1091,19 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                         </button>
                       </div>
                     )}
+
+                    {/* Toggle VIP */}
+                    <button
+                      onClick={() => updateServiceOptions(svc.id, { isVip: !(svc as any).isVip })}
+                      className={`text-[10px] font-bold px-2 py-1 rounded-lg border transition cursor-pointer ${
+                        (svc as any).isVip
+                          ? 'bg-amber-400/20 text-amber-300 border-amber-400/40'
+                          : 'bg-[#111D35] text-[#8CA4C0] border-[#1C2F4A]'
+                      }`}
+                      title="Marcar/Desmarcar Servicio VIP"
+                    >
+                      VIP
+                    </button>
 
                     {/* Toggle activo */}
                     <button
@@ -1376,6 +1500,25 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 />
               </div>
 
+              {/* WhatsApp del Negocio */}
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-xs font-bold text-[#8CA4C0] uppercase tracking-wider block">
+                    WhatsApp de Confirmaciones (10 dígitos o con lada)
+                  </label>
+                  <span className="text-[10px] text-[#00F0FF] flex items-center gap-1 font-semibold">
+                    <Pencil className="w-2.5 h-2.5" /> Para botón de confirmación B2C
+                  </span>
+                </div>
+                <input
+                  type="tel"
+                  value={editWhatsapp}
+                  onChange={e => setEditWhatsapp(e.target.value)}
+                  placeholder="ej. 5215512345678"
+                  className="w-full bg-[#111D35] border border-[#1C2F4A] rounded-xl px-4 py-3 text-sm text-white focus:border-[#00F0FF] outline-none transition"
+                />
+              </div>
+
               {/* Botón Guardar */}
               <div className="pt-2 flex items-center gap-3">
                 <button
@@ -1399,6 +1542,92 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               </div>
 
               <div className="h-px bg-[#1C2F4A] my-4" />
+
+              {/* Switch: Permitir apartar y pagar en local (C1.1) */}
+              <div className="flex items-center justify-between p-4 rounded-xl bg-[#111D35] border border-[#1C2F4A]">
+                <div>
+                  <p className="text-sm font-black text-white">Permitir apartar y pagar en local</p>
+                  <p className="text-xs text-[#8CA4C0] mt-0.5">
+                    Tus clientas podrán agendar sin tarjeta desde WhatsApp y liquidar en tu local.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={savingConfig}
+                  onClick={() => toggleAllowPayAtVenue(!(business?.allowPayAtVenue !== false))}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-black border transition cursor-pointer ${
+                    business?.allowPayAtVenue !== false
+                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                      : 'bg-red-500/15 text-red-300 border-red-500/30'
+                  }`}
+                >
+                  {business?.allowPayAtVenue !== false ? 'Activado ✓' : 'Solo Stripe'}
+                </button>
+              </div>
+
+              {/* Configuración de Horarios Laborales (working_hours) */}
+              <div className="p-4 rounded-xl bg-[#111D35] border border-[#1C2F4A] space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-black text-white">Horarios Laborales (Motor de Agenda)</p>
+                    <p className="text-xs text-[#8CA4C0]">Define qué días y horas se muestran disponibles en tu agenda B2C</p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={savingConfig}
+                    onClick={handleSaveWorkingHours}
+                    className="px-3.5 py-2 rounded-xl bg-[#00F0FF] text-[#070E1A] text-xs font-black cursor-pointer"
+                  >
+                    {hoursSaved ? '¡Guardado!' : 'Guardar Horarios'}
+                  </button>
+                </div>
+                <div className="space-y-2">
+                  {DAY_LABELS.map(({ key, label }) => {
+                    const dayCfg = editWorkingHours[key] || DEFAULT_WORKING_HOURS[key]
+                    return (
+                      <div key={key} className="flex flex-wrap items-center justify-between gap-2 py-1.5 border-b border-white/5 last:border-0">
+                        <label className="flex items-center gap-2 text-xs font-bold text-white w-28 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={dayCfg.active}
+                            onChange={e => setEditWorkingHours(prev => ({
+                              ...prev,
+                              [key]: { ...dayCfg, active: e.target.checked },
+                            }))}
+                            className="accent-[#00F0FF]"
+                          />
+                          <span>{label}</span>
+                        </label>
+                        {dayCfg.active ? (
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="time"
+                              value={dayCfg.start}
+                              onChange={e => setEditWorkingHours(prev => ({
+                                ...prev,
+                                [key]: { ...dayCfg, start: e.target.value },
+                              }))}
+                              className="bg-[#070E1A] border border-white/15 rounded-lg px-2 py-1 text-xs text-white outline-none"
+                            />
+                            <span className="text-xs text-[#8CA4C0]">a</span>
+                            <input
+                              type="time"
+                              value={dayCfg.end}
+                              onChange={e => setEditWorkingHours(prev => ({
+                                ...prev,
+                                [key]: { ...dayCfg, end: e.target.value },
+                              }))}
+                              className="bg-[#070E1A] border border-white/15 rounded-lg px-2 py-1 text-xs text-white outline-none"
+                            />
+                          </div>
+                        ) : (
+                          <span className="text-xs text-[#8CA4C0] italic">Cerrado</span>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
 
               <button
                 type="button"

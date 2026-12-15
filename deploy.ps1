@@ -1,55 +1,79 @@
 ﻿# ==============================================================
-# deploy.ps1 - Script de despliegue Elevate Node
+# deploy.ps1 - Script de despliegue unificado Elevate Node (B2C + B2B)
 # Uso: .\deploy.ps1 "mensaje del commit"
 # ==============================================================
 param(
-  [string]$mensaje = 'chore: actualizacion rapida'
+  [string]$mensaje = 'chore: actualizacion elevate node'
 )
 
-Write-Host '======================================' -ForegroundColor Cyan
-Write-Host '  ELEVATE NODE - DEPLOY AUTOMATICO   ' -ForegroundColor Cyan
-Write-Host '======================================' -ForegroundColor Cyan
+Write-Host '============================================' -ForegroundColor Cyan
+Write-Host '  ELEVATE NODE - DEPLOY UNIFICADO B2C + B2B ' -ForegroundColor Cyan
+Write-Host '============================================' -ForegroundColor Cyan
 
-# 1. Compilar B2C
+# 1. Compilar B2C y B2B (tsc && vite build)
 Write-Host ''
-Write-Host '[1/4] Compilando elevate-b2c...' -ForegroundColor Yellow
+Write-Host '[1/5] Compilando elevate-b2c...' -ForegroundColor Yellow
 Push-Location apps\elevate-b2c
 npm run build
 if ($LASTEXITCODE -ne 0) { Write-Host 'ERROR en build b2c' -ForegroundColor Red; Pop-Location; exit 1 }
 Pop-Location
 Write-Host '  OK - b2c compilado' -ForegroundColor Green
 
-# 2. Git commit + push
 Write-Host ''
-Write-Host '[2/4] Subiendo cambios a GitHub...' -ForegroundColor Yellow
+Write-Host '[2/5] Compilando elevate-b2b...' -ForegroundColor Yellow
+Push-Location apps\elevate-b2b
+npm run build
+if ($LASTEXITCODE -ne 0) { Write-Host 'ERROR en build b2b' -ForegroundColor Red; Pop-Location; exit 1 }
+Pop-Location
+Write-Host '  OK - b2b compilado' -ForegroundColor Green
+
+# 2. Git commit + push (si hay cambios)
+Write-Host ''
+Write-Host '[3/5] Subiendo cambios a GitHub...' -ForegroundColor Yellow
 git add -A
-git commit -m $mensaje
-git push origin main
-Write-Host '  OK - GitHub actualizado' -ForegroundColor Green
+$status = git status --porcelain
+if ($status) {
+  git commit -m $mensaje
+  git push origin main
+  Write-Host '  OK - GitHub actualizado' -ForegroundColor Green
+} else {
+  Write-Host '  OK - Sin cambios pendientes en Git' -ForegroundColor DarkGray
+}
 
-# 3. Preparar .vercel/output con config correcto (assets primero, luego SPA)
+# Helper para preparar Build Output API v3 (assets primero, fallback SPA)
+function Prepare-VercelOutput($appDir) {
+  $outDir    = "$appDir\.vercel\output"
+  $staticDir = "$outDir\static"
+  Remove-Item -Recurse -Force $outDir -ErrorAction SilentlyContinue
+  New-Item -ItemType Directory -Force -Path $staticDir | Out-Null
+  $configJson = '{"version":3,"routes":[{"src":"/assets/(.*)","headers":{"cache-control":"public, max-age=31536000, immutable"},"continue":true},{"handle":"filesystem"},{"src":"/(.*)","dest":"/index.html"}]}'
+  $configJson | Set-Content -Path "$outDir\config.json" -Encoding utf8
+  Copy-Item -Path "$appDir\dist\*" -Destination $staticDir -Recurse -Force
+}
+
+# 3. Deploy B2C
 Write-Host ''
-Write-Host '[3/4] Preparando build output...' -ForegroundColor Yellow
-$outDir  = 'apps\elevate-b2c\.vercel\output'
-$staticDir = "$outDir\static"
-Remove-Item -Recurse -Force $outDir -ErrorAction SilentlyContinue
-New-Item -ItemType Directory -Force -Path $staticDir | Out-Null
-
-$configJson = '{"version":3,"routes":[{"src":"/assets/(.*)","headers":{"cache-control":"public, max-age=31536000, immutable"},"continue":true},{"handle":"filesystem"},{"src":"/(.*)","dest":"/index.html"}]}'
-$configJson | Set-Content -Path "$outDir\config.json" -Encoding utf8
-
-Copy-Item -Path 'apps\elevate-b2c\dist\*' -Destination $staticDir -Recurse -Force
-Write-Host '  OK - output preparado' -ForegroundColor Green
-
-# 4. Deploy a Vercel
-Write-Host ''
-Write-Host '[4/4] Desplegando a Vercel...' -ForegroundColor Yellow
+Write-Host '[4/5] Desplegando elevate-b2c a Vercel...' -ForegroundColor Yellow
+Prepare-VercelOutput 'apps\elevate-b2c'
 Push-Location apps\elevate-b2c
 vercel deploy --prebuilt --prod
+if ($LASTEXITCODE -ne 0) { Write-Host 'ERROR en deploy b2c' -ForegroundColor Red; Pop-Location; exit 1 }
 Pop-Location
+Write-Host '  OK - elevate-b2c desplegado' -ForegroundColor Green
+
+# 4. Deploy B2B
+Write-Host ''
+Write-Host '[5/5] Desplegando elevate-b2b a Vercel...' -ForegroundColor Yellow
+Prepare-VercelOutput 'apps\elevate-b2b'
+Push-Location apps\elevate-b2b
+vercel deploy --prebuilt --prod
+if ($LASTEXITCODE -ne 0) { Write-Host 'ERROR en deploy b2b' -ForegroundColor Red; Pop-Location; exit 1 }
+Pop-Location
+Write-Host '  OK - elevate-b2b desplegado' -ForegroundColor Green
 
 Write-Host ''
-Write-Host '======================================' -ForegroundColor Green
-Write-Host '  DEPLOY COMPLETADO!' -ForegroundColor Green
-Write-Host '  https://elevate-b2c.vercel.app' -ForegroundColor Green
-Write-Host '======================================' -ForegroundColor Green
+Write-Host '============================================' -ForegroundColor Green
+Write-Host '  DEPLOY COMPLETADO B2C + B2B!' -ForegroundColor Green
+Write-Host '  B2C: https://elevate-b2c.vercel.app' -ForegroundColor Green
+Write-Host '  B2B: https://elevate-b2b-nine.vercel.app' -ForegroundColor Green
+Write-Host '============================================' -ForegroundColor Green

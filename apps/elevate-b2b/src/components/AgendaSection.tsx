@@ -1,0 +1,560 @@
+import React, { useState, useMemo } from 'react'
+import {
+  Calendar, Clock, Ban, BellRing, MessageCircle, Check, Play, XCircle,
+  Trash2, Plus, RefreshCw, Loader2, User, Copy, CheckCircle2
+} from 'lucide-react'
+import { useManageAgenda } from '../hooks/useManageAgenda'
+import type { StaffSpecialist } from '../hooks/useManageStaff'
+
+interface AgendaSectionProps {
+  businessId?: string
+  businessName: string
+  businessSlug: string
+  staff: StaffSpecialist[]
+}
+
+type AgendaSubTab = 'citas' | 'bloqueos' | 'waitlist'
+type DateFilter = 'hoy' | 'semana' | 'todas'
+
+const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
+  confirmada: { label: 'Confirmada', cls: 'bg-cyan-500/15 text-[#00F0FF] border-cyan-500/30' },
+  en_curso:   { label: 'En Curso',   cls: 'bg-amber-500/15 text-amber-400 border-amber-500/30' },
+  completada: { label: 'Completada', cls: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' },
+  cancelada:  { label: 'Cancelada',  cls: 'bg-red-500/15 text-red-400 border-red-500/30' },
+}
+
+function getTodayStr(): string {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+}
+
+function getPlusDaysStr(days: number): string {
+  const d = new Date()
+  d.setDate(d.getDate() + days)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+export const AgendaSection: React.FC<AgendaSectionProps> = ({
+  businessId,
+  businessName,
+  businessSlug,
+  staff,
+}) => {
+  const {
+    appointments,
+    blockedSlots,
+    waitlist,
+    loading,
+    saving,
+    error,
+    refetch,
+    updateAppointmentStatus,
+    createBlockedSlot,
+    deleteBlockedSlot,
+    markWaitlistNotified,
+  } = useManageAgenda(businessId)
+
+  const [subTab, setSubTab] = useState<AgendaSubTab>('citas')
+  const [dateFilter, setDateFilter] = useState<DateFilter>('semana')
+  const [specialistFilter, setSpecialistFilter] = useState<string>('all')
+  const [copiedLink, setCopiedLink] = useState(false)
+
+  // Form bloqueo personalizado
+  const [blockDate, setBlockDate] = useState<string>(getTodayStr())
+  const [blockStart, setBlockStart] = useState<string>('14:00')
+  const [blockEnd, setBlockEnd] = useState<string>('15:00')
+  const [blockReason, setBlockReason] = useState<string>('Hora de comida')
+  const [blockSpecialistId, setBlockSpecialistId] = useState<string>('')
+  const [blockSavedMsg, setBlockSavedMsg] = useState<string | null>(null)
+
+  const todayStr = getTodayStr()
+  const weekEndStr = getPlusDaysStr(7)
+
+  const filteredAppointments = useMemo(() => {
+    return appointments.filter(a => {
+      if (dateFilter === 'hoy' && a.appointmentDate !== todayStr) return false
+      if (dateFilter === 'semana' && (a.appointmentDate < todayStr || a.appointmentDate > weekEndStr)) return false
+      if (specialistFilter !== 'all' && a.specialistId !== specialistFilter) return false
+      return true
+    })
+  }, [appointments, dateFilter, specialistFilter, todayStr, weekEndStr])
+
+  const pendingWaitlistCount = waitlist.filter(w => !w.notified).length
+
+  const directBookingUrl = `https://elevate-b2c.vercel.app/?b=${encodeURIComponent(businessSlug || 'urban-barberia')}`
+
+  const handleCopyBookingLink = async () => {
+    try {
+      await navigator.clipboard.writeText(directBookingUrl)
+      setCopiedLink(true)
+      setTimeout(() => setCopiedLink(false), 2500)
+    } catch {
+      window.prompt('Copia tu enlace directo de agenda:', directBookingUrl)
+    }
+  }
+
+  // Bloqueos rápidos en 2 toques
+  const handleQuickBlock = async (preset: 'comida' | 'descanso' | 'dia') => {
+    const now = new Date()
+    let start: Date
+    let end: Date
+    let reason: string
+
+    if (preset === 'comida') {
+      start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 14, 0, 0)
+      end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 15, 0, 0)
+      reason = '🍽️ Hora de comida'
+    } else if (preset === 'descanso') {
+      start = new Date(now.getTime())
+      end = new Date(now.getTime() + 2 * 60 * 60 * 1000)
+      reason = '☕ Descanso rápido (2h)'
+    } else {
+      start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0)
+      end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 0)
+      reason = '🚫 Día completo bloqueado'
+    }
+
+    const ok = await createBlockedSlot({
+      startAt: start.toISOString(),
+      endAt: end.toISOString(),
+      reason,
+      specialistId: blockSpecialistId || null,
+    })
+    if (ok) {
+      setBlockSavedMsg(`Bloqueo aplicado: ${reason}`)
+      setTimeout(() => setBlockSavedMsg(null), 3000)
+    }
+  }
+
+  const handleCustomBlock = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const startIso = new Date(`${blockDate}T${blockStart}:00`).toISOString()
+    const endIso = new Date(`${blockDate}T${blockEnd}:00`).toISOString()
+    if (new Date(endIso) <= new Date(startIso)) {
+      setBlockSavedMsg('La hora de fin debe ser mayor a la hora de inicio.')
+      return
+    }
+    const ok = await createBlockedSlot({
+      startAt: startIso,
+      endAt: endIso,
+      reason: blockReason || 'Bloqueo de agenda',
+      specialistId: blockSpecialistId || null,
+    })
+    if (ok) {
+      setBlockSavedMsg('Horario bloqueado correctamente en tiempo real.')
+      setTimeout(() => setBlockSavedMsg(null), 3000)
+    }
+  }
+
+  const openClientWhatsApp = (phone: string, text: string) => {
+    const clean = phone.replace(/\D/g, '')
+    const withCountry = clean.length === 10 ? `52${clean}` : clean
+    window.open(`https://wa.me/${withCountry}?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer')
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Header de Agenda + Enlace directo WhatsApp Business */}
+      <div className="glass-card rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-black text-white flex items-center gap-2">
+            <Calendar className="w-5 h-5 text-[#00F0FF]" />
+            <span>Agenda en Tiempo Real</span>
+          </h2>
+          <p className="text-xs text-[#7D90A8] mt-0.5">
+            Gestiona citas entrantes, bloquea descansos y atiende tu lista de espera.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={handleCopyBookingLink}
+            className="px-3.5 py-2 rounded-xl bg-[#00F0FF]/15 hover:bg-[#00F0FF]/25 border border-[#00F0FF]/40 text-[#00F0FF] text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+          >
+            {copiedLink ? <CheckCircle2 className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+            <span>{copiedLink ? '¡Enlace copiado!' : 'Copiar enlace directo'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={refetch}
+            className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-[#9FB0C4] transition cursor-pointer"
+            title="Actualizar agenda"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
+      </div>
+
+      {/* Sub-tabs Mobile-First */}
+      <div className="grid grid-cols-3 gap-2">
+        <button
+          onClick={() => setSubTab('citas')}
+          className={`py-2.5 px-3 rounded-xl text-xs font-black border flex items-center justify-center gap-1.5 transition cursor-pointer ${
+            subTab === 'citas'
+              ? 'bg-[#00F0FF] text-[#070E1A] border-[#00F0FF]'
+              : 'bg-[#0D1829] text-[#9FB0C4] border-white/10 hover:border-white/25'
+          }`}
+        >
+          <Calendar className="w-3.5 h-3.5" />
+          <span>Citas ({appointments.filter(a => a.status !== 'cancelada').length})</span>
+        </button>
+
+        <button
+          onClick={() => setSubTab('bloqueos')}
+          className={`py-2.5 px-3 rounded-xl text-xs font-black border flex items-center justify-center gap-1.5 transition cursor-pointer ${
+            subTab === 'bloqueos'
+              ? 'bg-[#00F0FF] text-[#070E1A] border-[#00F0FF]'
+              : 'bg-[#0D1829] text-[#9FB0C4] border-white/10 hover:border-white/25'
+          }`}
+        >
+          <Ban className="w-3.5 h-3.5" />
+          <span>Bloqueos ({blockedSlots.length})</span>
+        </button>
+
+        <button
+          onClick={() => setSubTab('waitlist')}
+          className={`py-2.5 px-3 rounded-xl text-xs font-black border flex items-center justify-center gap-1.5 transition cursor-pointer ${
+            subTab === 'waitlist'
+              ? 'bg-amber-400 text-[#070E1A] border-amber-400'
+              : 'bg-[#0D1829] text-[#9FB0C4] border-white/10 hover:border-white/25'
+          }`}
+        >
+          <BellRing className="w-3.5 h-3.5" />
+          <span>Espera ({pendingWaitlistCount})</span>
+        </button>
+      </div>
+
+      {error && (
+        <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-xs text-red-300 font-bold">
+          ⚠️ {error}
+        </div>
+      )}
+
+      {/* ── SUBTAB 1: CITAS ───────────────────────────────────────── */}
+      {subTab === 'citas' && (
+        <div className="space-y-4">
+          {/* Filtros */}
+          <div className="flex flex-wrap items-center gap-2">
+            {(['hoy', 'semana', 'todas'] as const).map(f => (
+              <button
+                key={f}
+                onClick={() => setDateFilter(f)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
+                  dateFilter === f
+                    ? 'bg-white/15 text-white border-[#00F0FF]/50'
+                    : 'bg-[#0D1829] text-[#7D90A8] border-white/10'
+                }`}
+              >
+                {f === 'hoy' ? 'Hoy' : f === 'semana' ? 'Próximos 7 días' : 'Todas'}
+              </button>
+            ))}
+
+            <select
+              value={specialistFilter}
+              onChange={e => setSpecialistFilter(e.target.value)}
+              className="ml-auto bg-[#0D1829] border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white outline-none"
+            >
+              <option value="all">Todos los especialistas</option>
+              {staff.map(sp => (
+                <option key={sp.id} value={sp.id}>{sp.name}</option>
+              ))}
+            </select>
+          </div>
+
+          {loading ? (
+            <div className="glass-card rounded-2xl p-10 flex flex-col items-center justify-center text-[#7D90A8]">
+              <Loader2 className="w-6 h-6 animate-spin text-[#00F0FF] mb-2" />
+              <span className="text-xs">Sincronizando citas en vivo...</span>
+            </div>
+          ) : filteredAppointments.length === 0 ? (
+            <div className="glass-card rounded-2xl p-8 text-center space-y-2">
+              <Calendar className="w-8 h-8 text-[#3A4F6A] mx-auto" />
+              <p className="text-sm font-bold text-white">Sin citas para este filtro</p>
+              <p className="text-xs text-[#7D90A8]">
+                Comparte tu enlace directo en WhatsApp Business para recibir reservas automáticas.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredAppointments.map(appt => {
+                const badge = STATUS_BADGE[appt.status] || STATUS_BADGE.confirmada
+                return (
+                  <div key={appt.id} className="glass-card rounded-2xl p-4 space-y-3 border border-white/10">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-sm font-black text-white">{appt.clientName}</span>
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${badge.cls}`}>
+                            {badge.label}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#00F0FF] font-semibold mt-0.5">
+                          {appt.serviceName} · ${appt.totalPrice.toLocaleString()} MXN
+                          <span className="text-[#7D90A8] font-normal">
+                            {' '}({appt.paymentStatus === 'pagado' ? 'Pagado Stripe' : 'Pago en local'})
+                          </span>
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => openClientWhatsApp(
+                          appt.clientPhone,
+                          `Hola ${appt.clientName}, te escribimos de ${businessName} respecto a tu cita de ${appt.serviceName} el ${appt.appointmentDate} a las ${appt.timeSlot} hrs.`
+                        )}
+                        className="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center gap-1.5 shrink-0 transition cursor-pointer"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        <span>WhatsApp</span>
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-4 text-xs text-[#9FB0C4]">
+                      <span className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5 text-[#00F0FF]" /> {appt.appointmentDate}</span>
+                      <span className="flex items-center gap-1"><Clock className="w-3.5 h-3.5 text-[#00F0FF]" /> {appt.timeSlot} hrs</span>
+                      <span className="flex items-center gap-1"><User className="w-3.5 h-3.5 text-[#00F0FF]" /> {appt.specialistName}</span>
+                      <span className="text-[#7D90A8]">📱 {appt.clientPhone}</span>
+                    </div>
+
+                    {/* Acciones rápidas de estado */}
+                    <div className="flex flex-wrap gap-2 pt-2 border-t border-white/10">
+                      {appt.status !== 'en_curso' && appt.status !== 'completada' && (
+                        <button
+                          disabled={saving}
+                          onClick={() => updateAppointmentStatus(appt.id, 'en_curso')}
+                          className="px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                        >
+                          <Play className="w-3 h-3" /> En Curso
+                        </button>
+                      )}
+                      {appt.status !== 'completada' && (
+                        <button
+                          disabled={saving}
+                          onClick={() => updateAppointmentStatus(appt.id, 'completada')}
+                          className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                        >
+                          <Check className="w-3 h-3" /> Completar
+                        </button>
+                      )}
+                      {appt.status !== 'confirmada' && (
+                        <button
+                          disabled={saving}
+                          onClick={() => updateAppointmentStatus(appt.id, 'confirmada')}
+                          className="px-2.5 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                        >
+                          <Check className="w-3 h-3" /> Confirmar
+                        </button>
+                      )}
+                      {appt.status !== 'cancelada' && (
+                        <button
+                          disabled={saving}
+                          onClick={() => updateAppointmentStatus(appt.id, 'cancelada')}
+                          className="px-2.5 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-300 text-[11px] font-bold flex items-center gap-1 ml-auto cursor-pointer"
+                        >
+                          <XCircle className="w-3 h-3" /> Cancelar
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── SUBTAB 2: BLOQUEOS RÁPIDOS ────────────────────────────── */}
+      {subTab === 'bloqueos' && (
+        <div className="space-y-4">
+          {/* Bloqueo en 2 toques */}
+          <div className="glass-card rounded-2xl p-4 space-y-3">
+            <h3 className="text-xs font-black text-[#00F0FF] uppercase tracking-wider">Bloqueo Rápido (Hoy)</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => handleQuickBlock('comida')}
+                className="p-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-left transition cursor-pointer"
+              >
+                <p className="text-xs font-black text-white">🍽️ Hora de comida</p>
+                <p className="text-[11px] text-[#7D90A8] mt-0.5">Bloquea hoy 14:00 – 15:00</p>
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => handleQuickBlock('descanso')}
+                className="p-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-left transition cursor-pointer"
+              >
+                <p className="text-xs font-black text-white">☕ Descanso 2 horas</p>
+                <p className="text-[11px] text-[#7D90A8] mt-0.5">Desde este momento</p>
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => handleQuickBlock('dia')}
+                className="p-3 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-left transition cursor-pointer"
+              >
+                <p className="text-xs font-black text-red-300">🚫 Bloquear día completo</p>
+                <p className="text-[11px] text-red-200/70 mt-0.5">Cierra agenda de hoy</p>
+              </button>
+            </div>
+            {blockSavedMsg && (
+              <p className="text-xs font-bold text-emerald-400">✓ {blockSavedMsg}</p>
+            )}
+          </div>
+
+          {/* Bloqueo personalizado */}
+          <form onSubmit={handleCustomBlock} className="glass-card rounded-2xl p-4 space-y-3">
+            <h3 className="text-xs font-black text-white uppercase tracking-wider flex items-center gap-1.5">
+              <Plus className="w-3.5 h-3.5 text-[#00F0FF]" /> Programar Bloqueo Personalizado
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="text-[10px] font-bold text-[#7D90A8] uppercase block mb-1">Fecha</label>
+                <input
+                  type="date"
+                  value={blockDate}
+                  onChange={e => setBlockDate(e.target.value)}
+                  required
+                  className="w-full bg-[#070E1A] border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] font-bold text-[#7D90A8] uppercase block mb-1">Inicio</label>
+                <input
+                  type="time"
+                  value={blockStart}
+                  onChange={e => setBlockStart(e.target.value)}
+                  required
+                  className="w-full bg-[#070E1A] border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] font-bold text-[#7D90A8] uppercase block mb-1">Fin</label>
+                <input
+                  type="time"
+                  value={blockEnd}
+                  onChange={e => setBlockEnd(e.target.value)}
+                  required
+                  className="w-full bg-[#070E1A] border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <input
+                type="text"
+                placeholder="Motivo (ej. Comida, Curso, Vacaciones)"
+                value={blockReason}
+                onChange={e => setBlockReason(e.target.value)}
+                className="w-full bg-[#070E1A] border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none"
+              />
+              <select
+                value={blockSpecialistId}
+                onChange={e => setBlockSpecialistId(e.target.value)}
+                className="w-full bg-[#070E1A] border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none"
+              >
+                <option value="">Todo el negocio</option>
+                {staff.map(sp => (
+                  <option key={sp.id} value={sp.id}>Solo {sp.name}</option>
+                ))}
+              </select>
+            </div>
+            <button
+              type="submit"
+              disabled={saving}
+              className="px-4 py-2.5 rounded-xl bg-[#00F0FF] text-[#070E1A] font-black text-xs hover:brightness-110 transition cursor-pointer disabled:opacity-50"
+            >
+              {saving ? 'Guardando...' : 'Bloquear Horario'}
+            </button>
+          </form>
+
+          {/* Listado de bloqueos activos */}
+          <div className="space-y-2">
+            <h3 className="text-xs font-black text-[#7D90A8] uppercase tracking-wider">Bloqueos Activos</h3>
+            {blockedSlots.length === 0 ? (
+              <div className="glass-card rounded-2xl p-6 text-center text-xs text-[#7D90A8]">
+                No tienes horarios bloqueados actualmente.
+              </div>
+            ) : (
+              blockedSlots.map(b => (
+                <div key={b.id} className="glass-card rounded-xl p-3.5 flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-black text-white">{b.reason || 'Bloqueo manual'}</p>
+                    <p className="text-[11px] text-[#9FB0C4] mt-0.5">
+                      {new Date(b.startAt).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' })}
+                      {' → '}
+                      {new Date(b.endAt).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' })}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => deleteBlockedSlot(b.id)}
+                    className="px-3 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-300 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Desbloquear
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ── SUBTAB 3: LISTA DE ESPERA (WAITLIST) ──────────────────── */}
+      {subTab === 'waitlist' && (
+        <div className="space-y-3">
+          {waitlist.length === 0 ? (
+            <div className="glass-card rounded-2xl p-8 text-center space-y-2">
+              <BellRing className="w-8 h-8 text-[#3A4F6A] mx-auto" />
+              <p className="text-sm font-bold text-white">Sin clientas en Lista de Espera</p>
+              <p className="text-xs text-[#7D90A8]">
+                Cuando una fecha se llene al 100%, las clientas podrán anotarse aquí automáticamente.
+              </p>
+            </div>
+          ) : (
+            waitlist.map(w => (
+              <div key={w.id} className="glass-card rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-black text-white">{w.clientName}</span>
+                    {w.notified ? (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                        Avisada ✓
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                        Pendiente
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-[#9FB0C4] mt-1">
+                    Fecha deseada: <strong className="text-white">{w.desiredDate}</strong> · {w.serviceName}
+                  </p>
+                  <p className="text-[11px] text-[#7D90A8]">📱 {w.clientPhone}</p>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={async () => {
+                    await markWaitlistNotified(w.id)
+                    openClientWhatsApp(
+                      w.clientPhone,
+                      `¡Hola ${w.clientName}! Te escribimos de ${businessName} ✨ Se acaba de liberar un espacio para el ${w.desiredDate}. Puedes apartarlo directo aquí: ${directBookingUrl}`
+                    )
+                  }}
+                  className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-black flex items-center justify-center gap-1.5 shrink-0 transition cursor-pointer"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>Avisar espacio disponible</span>
+                </button>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  )
+}

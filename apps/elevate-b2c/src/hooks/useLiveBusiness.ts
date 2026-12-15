@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
 import { BUSINESSES as fallbackBusinesses } from '../data/businesses'
-import type { Business, Service, StaffMember } from '../types'
+import { DEFAULT_WORKING_HOURS, type Business, type Service, type StaffMember } from '../types'
 
 export function useLiveBusiness(identifier: string = 'urban-barberia') {
   const [business, setBusiness] = useState<Business | null>(null)
@@ -9,9 +9,10 @@ export function useLiveBusiness(identifier: string = 'urban-barberia') {
 
   useEffect(() => {
     async function loadData() {
+      setLoading(true)
       try {
         const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(identifier)
-        
+
         let query = supabase.from('businesses').select('*')
         if (isUuid) {
           query = query.eq('id', identifier)
@@ -29,37 +30,47 @@ export function useLiveBusiness(identifier: string = 'urban-barberia') {
           return
         }
 
-        // 2. Obtener servicios activos
-        const { data: servicesData } = await supabase
-          .from('services')
-          .select('*')
-          .eq('business_id', bizData.id)
-          .eq('is_active', true)
+        const [servicesRes, staffRes] = await Promise.all([
+          supabase
+            .from('services')
+            .select('*')
+            .eq('business_id', bizData.id)
+            .eq('is_active', true)
+            .order('is_vip', { ascending: false })
+            .order('created_at', { ascending: true }),
+          supabase
+            .from('staff_specialists')
+            .select('*')
+            .eq('business_id', bizData.id)
+            .order('created_at', { ascending: true }),
+        ])
 
-        // 3. Obtener especialistas
-        const { data: staffData } = await supabase
-          .from('staff_specialists')
-          .select('*')
-          .eq('business_id', bizData.id)
-
-        // Mock de diseño fallback
+        const servicesData = servicesRes.data
+        const staffData = staffRes.data
         const localMock = fallbackBusinesses.find(b => b.slug === bizData.slug || b.id === bizData.id) || fallbackBusinesses[0]
 
         const mappedServices: Service[] = (servicesData && servicesData.length > 0)
-          ? servicesData.map(s => ({
+          ? servicesData.map((s: any) => ({
               id: s.id,
               businessId: s.business_id,
               category: s.category,
               name: s.name,
               price: Number(s.price),
-              durationMinutes: s.duration_minutes,
+              durationMinutes: s.duration_minutes || 45,
+              bufferMinutes: Number(s.buffer_minutes ?? 15),
+              isVip: Boolean(s.is_vip),
               description: s.description || '',
-              icon: s.category === 'Barba' ? '🪒' : s.category === 'Combo' ? '⭐' : s.category === 'Spa' ? '💆' : '✂️',
+              icon: s.is_vip ? '👑' :
+                    s.category?.toLowerCase().includes('barba') ? '🪒' :
+                    s.category?.toLowerCase().includes('pestañ') || s.category?.toLowerCase().includes('lash') ? '👁️' :
+                    s.category?.toLowerCase().includes('uñ') ? '💅' :
+                    s.category?.toLowerCase().includes('combo') ? '⭐' :
+                    s.category?.toLowerCase().includes('spa') ? '💆' : '✂️',
             }))
           : localMock.services
 
         const mappedStaff: StaffMember[] = (staffData && staffData.length > 0)
-          ? staffData.map(st => ({
+          ? staffData.map((st: any) => ({
               id: st.id,
               businessId: st.business_id,
               name: st.name,
@@ -77,15 +88,22 @@ export function useLiveBusiness(identifier: string = 'urban-barberia') {
         const accentColor = theme.accent_color || theme.accentColor || '#D4A017'
         const ctaText = theme.cta_text || theme.ctaText || (bizData.type === 'spa' ? '✦ RESERVAR SESIÓN DE SPA' : '✦ AGENDAR CITA AHORA')
 
-        const banners = (theme.promo_banners && theme.promo_banners.length > 0)
-          ? theme.promo_banners.map((b: any, idx: number) => ({
+        // Homologación C1.1: leer theme.banners primero (guardado por B2B Storefront Studio), con fallback seguro a promo_banners
+        const rawBanners = (Array.isArray(theme.banners) && theme.banners.length > 0)
+          ? theme.banners
+          : (Array.isArray(theme.promo_banners) && theme.promo_banners.length > 0)
+            ? theme.promo_banners
+            : null
+
+        const banners = rawBanners
+          ? rawBanners.map((b: any, idx: number) => ({
               id: b.id || `promo-${idx}`,
               title: b.title || bizData.name,
               subtitle: b.subtitle || 'Experiencia exclusiva y personalizada',
               tag: b.tag || 'DESTACADO',
               bgStyle: (b.bgStyle || 'gold') as any,
               price: b.price || '',
-              imageUrl: b.imageUrl,
+              imageUrl: b.imageUrl || theme.banner_url,
             }))
           : localMock.banners
 
@@ -94,6 +112,7 @@ export function useLiveBusiness(identifier: string = 'urban-barberia') {
           name: bizData.name,
           category: bizData.type as any,
           slug: bizData.slug,
+          logoUrl: theme.logo_url || undefined,
           address: bizData.address,
           city: 'CDMX',
           schedule: bizData.schedule,
@@ -103,6 +122,9 @@ export function useLiveBusiness(identifier: string = 'urban-barberia') {
           primaryColor,
           accentColor,
           ctaText,
+          workingHours: bizData.working_hours || DEFAULT_WORKING_HOURS,
+          allowPayAtVenue: bizData.allow_pay_at_venue !== false,
+          whatsappPhone: theme.whatsapp_phone || undefined,
           banners,
           services: mappedServices,
           staff: mappedStaff,

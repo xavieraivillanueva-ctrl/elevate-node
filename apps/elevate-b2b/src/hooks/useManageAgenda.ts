@@ -1,0 +1,259 @@
+import { useState, useEffect, useCallback } from 'react'
+import { supabase } from '../lib/supabase'
+import type { BlockedSlot, WaitlistEntry } from '../types'
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export interface B2BAppointment {
+  id: string
+  businessId: string
+  serviceId?: string | null
+  serviceName: string
+  specialistId?: string | null
+  specialistName: string
+  clientName: string
+  clientPhone: string
+  clientEmail?: string | null
+  appointmentDate: string // YYYY-MM-DD
+  timeSlot: string        // HH:mm
+  totalPrice: number
+  paymentStatus: 'pendiente' | 'pagado' | 'en_local' | 'reembolsado'
+  status: 'confirmada' | 'en_curso' | 'completada' | 'cancelada'
+  createdAt: string
+}
+
+export function useManageAgenda(businessId?: string) {
+  const [appointments, setAppointments] = useState<B2BAppointment[]>([])
+  const [blockedSlots, setBlockedSlots] = useState<BlockedSlot[]>([])
+  const [waitlist, setWaitlist] = useState<WaitlistEntry[]>([])
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const fetchAll = useCallback(async () => {
+    if (!businessId || !UUID_REGEX.test(businessId)) {
+      setLoading(false)
+      return
+    }
+    setLoading(true)
+    setError(null)
+    try {
+      const [apptsRes, blocksRes, wlRes] = await Promise.all([
+        supabase
+          .from('appointments')
+          .select(`
+            id, business_id, service_id, specialist_id,
+            client_name, client_phone, client_email,
+            appointment_date, time_slot, total_price,
+            payment_status, status, created_at,
+            services ( name ),
+            staff_specialists ( name )
+          `)
+          .eq('business_id', businessId)
+          .order('appointment_date', { ascending: true })
+          .order('time_slot', { ascending: true }),
+        supabase
+          .from('blocked_slots')
+          .select('*')
+          .eq('business_id', businessId)
+          .order('start_at', { ascending: true }),
+        supabase
+          .from('waitlist')
+          .select(`
+            id, business_id, service_id, client_name, client_phone,
+            desired_date, notified, created_at,
+            services ( name )
+          `)
+          .eq('business_id', businessId)
+          .order('desired_date', { ascending: true })
+          .order('created_at', { ascending: false }),
+      ])
+
+      if (apptsRes.error) throw apptsRes.error
+      if (blocksRes.error) throw blocksRes.error
+      if (wlRes.error) throw wlRes.error
+
+      setAppointments(
+        (apptsRes.data || []).map((a: any) => ({
+          id: a.id,
+          businessId: a.business_id,
+          serviceId: a.service_id,
+          serviceName: a.services?.name || 'Servicio',
+          specialistId: a.specialist_id,
+          specialistName: a.staff_specialists?.name || 'Sin asignar',
+          clientName: a.client_name,
+          clientPhone: a.client_phone,
+          clientEmail: a.client_email,
+          appointmentDate: a.appointment_date,
+          timeSlot: a.time_slot,
+          totalPrice: Number(a.total_price || 0),
+          paymentStatus: a.payment_status || 'pendiente',
+          status: a.status || 'confirmada',
+          createdAt: a.created_at,
+        }))
+      )
+
+      setBlockedSlots(
+        (blocksRes.data || []).map((b: any) => ({
+          id: b.id,
+          businessId: b.business_id,
+          specialistId: b.specialist_id,
+          startAt: b.start_at,
+          endAt: b.end_at,
+          reason: b.reason,
+          createdAt: b.created_at,
+        }))
+      )
+
+      setWaitlist(
+        (wlRes.data || []).map((w: any) => ({
+          id: w.id,
+          businessId: w.business_id,
+          serviceId: w.service_id,
+          serviceName: w.services?.name || 'Cualquier servicio',
+          clientName: w.client_name,
+          clientPhone: w.client_phone,
+          desiredDate: w.desired_date,
+          notified: Boolean(w.notified),
+          createdAt: w.created_at,
+        }))
+      )
+    } catch (err: any) {
+      setError(err.message || 'Error al cargar la agenda')
+    } finally {
+      setLoading(false)
+    }
+  }, [businessId])
+
+  useEffect(() => {
+    fetchAll()
+
+    if (!businessId || !UUID_REGEX.test(businessId)) return
+
+    const channel = supabase
+      .channel(`b2b-agenda-${businessId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'appointments', filter: `business_id=eq.${businessId}` }, () => fetchAll())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'blocked_slots', filter: `business_id=eq.${businessId}` }, () => fetchAll())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'waitlist', filter: `business_id=eq.${businessId}` }, () => fetchAll())
+      .subscribe()
+
+    return () => {
+      supabase.removeChannel(channel)
+    }
+  }, [businessId, fetchAll])
+
+  const updateAppointmentStatus = async (
+    appointmentId: string,
+    status: 'confirmada' | 'en_curso' | 'completada' | 'cancelada'
+  ) => {
+    setSaving(true)
+    try {
+      const { error: err } = await supabase
+        .from('appointments')
+        .update({ status })
+        .eq('id', appointmentId)
+      if (err) throw err
+      setAppointments(prev => prev.map(a => a.id === appointmentId ? { ...a, status } : a))
+      return true
+    } catch (err: any) {
+      setError(err.message)
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const createBlockedSlot = async (payload: {
+    startAt: string
+    endAt: string
+    reason: string
+    specialistId?: string | null
+  }) => {
+    if (!businessId || !UUID_REGEX.test(businessId)) return false
+    setSaving(true)
+    try {
+      const { data, error: err } = await supabase
+        .from('blocked_slots')
+        .insert({
+          business_id: businessId,
+          specialist_id: payload.specialistId && UUID_REGEX.test(payload.specialistId) ? payload.specialistId : null,
+          start_at: payload.startAt,
+          end_at: payload.endAt,
+          reason: payload.reason.trim() || 'Bloqueo manual',
+        })
+        .select('*')
+        .single()
+      if (err) throw err
+      if (data) {
+        setBlockedSlots(prev => [
+          ...prev,
+          {
+            id: data.id,
+            businessId: data.business_id,
+            specialistId: data.specialist_id,
+            startAt: data.start_at,
+            endAt: data.end_at,
+            reason: data.reason,
+            createdAt: data.created_at,
+          },
+        ])
+      }
+      return true
+    } catch (err: any) {
+      setError(err.message)
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const deleteBlockedSlot = async (blockId: string) => {
+    setSaving(true)
+    try {
+      const { error: err } = await supabase
+        .from('blocked_slots')
+        .delete()
+        .eq('id', blockId)
+      if (err) throw err
+      setBlockedSlots(prev => prev.filter(b => b.id !== blockId))
+      return true
+    } catch (err: any) {
+      setError(err.message)
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const markWaitlistNotified = async (waitlistId: string) => {
+    setSaving(true)
+    try {
+      const { error: err } = await supabase
+        .from('waitlist')
+        .update({ notified: true })
+        .eq('id', waitlistId)
+      if (err) throw err
+      setWaitlist(prev => prev.map(w => w.id === waitlistId ? { ...w, notified: true } : w))
+      return true
+    } catch (err: any) {
+      setError(err.message)
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return {
+    appointments,
+    blockedSlots,
+    waitlist,
+    loading,
+    saving,
+    error,
+    refetch: fetchAll,
+    updateAppointmentStatus,
+    createBlockedSlot,
+    deleteBlockedSlot,
+    markWaitlistNotified,
+  }
+}

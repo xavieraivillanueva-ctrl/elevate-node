@@ -1,4 +1,24 @@
-export type BusinessCategory = 'barberia' | 'lashes' | 'estetica' | 'spa' | 'nails' | 'salon';
+export type BusinessCategory = 'barberia' | 'lashes' | 'estetica' | 'spa' | 'nails' | 'salon' | 'general';
+
+export type DayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
+
+export interface DaySchedule {
+  active: boolean;
+  start: string; // 'HH:mm'
+  end: string;   // 'HH:mm'
+}
+
+export type WorkingHours = Record<DayKey, DaySchedule>;
+
+export const DEFAULT_WORKING_HOURS: WorkingHours = {
+  mon: { active: true,  start: '09:00', end: '19:00' },
+  tue: { active: true,  start: '09:00', end: '19:00' },
+  wed: { active: true,  start: '09:00', end: '19:00' },
+  thu: { active: true,  start: '09:00', end: '19:00' },
+  fri: { active: true,  start: '09:00', end: '19:00' },
+  sat: { active: true,  start: '09:00', end: '18:00' },
+  sun: { active: false, start: '10:00', end: '15:00' },
+};
 
 export interface Business {
   id: string;
@@ -15,6 +35,9 @@ export interface Business {
   ctaText: string;
   primaryColor: string;
   accentColor: string;
+  workingHours?: WorkingHours;
+  allowPayAtVenue?: boolean;
+  whatsappPhone?: string;
   banners: Banner[];
   services: Service[];
   staff: StaffMember[];
@@ -37,6 +60,8 @@ export interface Service {
   name: string;
   price: number;
   durationMinutes: number;
+  bufferMinutes?: number;
+  isVip?: boolean;
   description?: string;
   icon?: string;
 }
@@ -58,6 +83,28 @@ export interface ScheduleBlock {
   state: 'libre' | 'en_servicio' | 'descanso';
 }
 
+export interface BlockedSlot {
+  id: string;
+  businessId: string;
+  specialistId?: string | null;
+  startAt: string;
+  endAt: string;
+  reason?: string | null;
+  createdAt?: string;
+}
+
+export interface WaitlistEntry {
+  id: string;
+  businessId: string;
+  serviceId?: string | null;
+  serviceName?: string;
+  clientName: string;
+  clientPhone: string;
+  desiredDate: string;
+  notified: boolean;
+  createdAt: string;
+}
+
 export interface Appointment {
   id: string;
   businessId: string;
@@ -72,8 +119,9 @@ export interface Appointment {
   servicePrice: number;
   date: string;
   timeSlot: string;
-  paymentStatus: 'pagado' | 'pendiente' | 'en_local';
-  status: 'confirmada' | 'completada' | 'cancelada';
+  paymentStatus: 'pagado' | 'pendiente' | 'en_local' | 'reembolsado';
+  status: 'confirmada' | 'en_curso' | 'completada' | 'cancelada';
+  stripeSessionId?: string | null;
   createdAt: string;
 }
 

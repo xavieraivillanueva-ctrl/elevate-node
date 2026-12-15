@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
+import { DEFAULT_WORKING_HOURS, type WorkingHours } from '../types'
 
 export interface PromoBanner {
   id: string
@@ -27,6 +28,9 @@ export interface BusinessConfig {
   accentColor?: string
   ctaText?: string
   promoBanners?: PromoBanner[]
+  workingHours: WorkingHours
+  allowPayAtVenue: boolean
+  whatsappPhone?: string
 }
 
 export function useBusinessConfig(businessId?: string, initialFallback?: Partial<BusinessConfig>) {
@@ -46,6 +50,9 @@ export function useBusinessConfig(businessId?: string, initialFallback?: Partial
         accentColor: initialFallback.accentColor,
         ctaText: initialFallback.ctaText,
         promoBanners: initialFallback.promoBanners || [],
+        workingHours: initialFallback.workingHours || DEFAULT_WORKING_HOURS,
+        allowPayAtVenue: initialFallback.allowPayAtVenue !== false,
+        whatsappPhone: initialFallback.whatsappPhone,
       }
     }
     return null
@@ -62,7 +69,6 @@ export function useBusinessConfig(businessId?: string, initialFallback?: Partial
       if (businessId) {
         query = query.eq('id', businessId)
       } else {
-        // Intentar obtener el negocio asociado al usuario autenticado
         const { data: userData } = await supabase.auth.getUser()
         if (userData?.user?.id) {
           const { data: ownerRecord } = await supabase
@@ -96,24 +102,10 @@ export function useBusinessConfig(businessId?: string, initialFallback?: Partial
           accentColor: data.theme_config?.accent_color || undefined,
           ctaText: data.theme_config?.cta_text || undefined,
           promoBanners: data.theme_config?.banners || [],
+          workingHours: data.working_hours || DEFAULT_WORKING_HOURS,
+          allowPayAtVenue: data.allow_pay_at_venue !== false,
+          whatsappPhone: data.theme_config?.whatsapp_phone || undefined,
         })
-      } else if (initialFallback?.name) {
-        // Mantener fallback proporcionado si no se encuentra registro remoto aún
-        setBusiness(prev => prev || ({
-          id: initialFallback.id || 'temp-local-tenant',
-          name: initialFallback.name || 'Mi Negocio',
-          slug: initialFallback.slug || 'mi-negocio',
-          type: initialFallback.type || 'barberia',
-          subtitle: initialFallback.subtitle || 'Personaliza el subtítulo y servicios de tu negocio',
-          address: initialFallback.address || 'Ingresa tu dirección en Ajustes',
-          schedule: initialFallback.schedule || 'Lun a Sáb: 10:00 – 20:00',
-          isOpen: false,
-          clabePayout: initialFallback.clabePayout,
-          primaryColor: initialFallback.primaryColor,
-          accentColor: initialFallback.accentColor,
-          ctaText: initialFallback.ctaText,
-          promoBanners: initialFallback.promoBanners || [],
-        }))
       }
     } catch (err: any) {
       setError(err.message)
@@ -126,7 +118,6 @@ export function useBusinessConfig(businessId?: string, initialFallback?: Partial
     fetchConfig()
   }, [businessId])
 
-  // Mutación: Actualizar horario de atención
   const updateBusinessHours = async (schedule: string) => {
     if (!business?.id) return false
     setSaving(true)
@@ -135,7 +126,6 @@ export function useBusinessConfig(businessId?: string, initialFallback?: Partial
         .from('businesses')
         .update({ schedule, updated_at: new Date().toISOString() })
         .eq('id', business.id)
-
       if (updateError) throw updateError
       setBusiness(prev => prev ? { ...prev, schedule } : null)
       return true
@@ -147,7 +137,44 @@ export function useBusinessConfig(businessId?: string, initialFallback?: Partial
     }
   }
 
-  // Mutación: Abrir o cerrar negocio
+  const updateWorkingHours = async (workingHours: WorkingHours) => {
+    if (!business?.id) return false
+    setSaving(true)
+    try {
+      const { error: updateError } = await supabase
+        .from('businesses')
+        .update({ working_hours: workingHours, updated_at: new Date().toISOString() })
+        .eq('id', business.id)
+      if (updateError) throw updateError
+      setBusiness(prev => prev ? { ...prev, workingHours } : null)
+      return true
+    } catch (err: any) {
+      setError(err.message)
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const toggleAllowPayAtVenue = async (allowPayAtVenue: boolean) => {
+    if (!business?.id) return false
+    setSaving(true)
+    try {
+      const { error: updateError } = await supabase
+        .from('businesses')
+        .update({ allow_pay_at_venue: allowPayAtVenue, updated_at: new Date().toISOString() })
+        .eq('id', business.id)
+      if (updateError) throw updateError
+      setBusiness(prev => prev ? { ...prev, allowPayAtVenue } : null)
+      return true
+    } catch (err: any) {
+      setError(err.message)
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const toggleBusinessOpen = async (isOpen: boolean) => {
     if (!business?.id) return false
     setSaving(true)
@@ -156,7 +183,6 @@ export function useBusinessConfig(businessId?: string, initialFallback?: Partial
         .from('businesses')
         .update({ is_open: isOpen, updated_at: new Date().toISOString() })
         .eq('id', business.id)
-
       if (updateError) throw updateError
       setBusiness(prev => prev ? { ...prev, isOpen } : null)
       return true
@@ -168,16 +194,29 @@ export function useBusinessConfig(businessId?: string, initialFallback?: Partial
     }
   }
 
-  // Mutación: Actualizar dirección y datos generales
-  const updateBusinessProfile = async (updates: { name?: string; address?: string; subtitle?: string }) => {
+  const updateBusinessProfile = async (updates: { name?: string; address?: string; subtitle?: string; whatsappPhone?: string }) => {
     if (!business?.id) return false
     setSaving(true)
     try {
+      const { whatsappPhone, ...dbUpdates } = updates
+      let themeUpdate: Record<string, any> | undefined
+      if (whatsappPhone !== undefined) {
+        const { data: currentData } = await supabase
+          .from('businesses')
+          .select('theme_config')
+          .eq('id', business.id)
+          .single()
+        themeUpdate = { ...(currentData?.theme_config || {}), whatsapp_phone: whatsappPhone }
+      }
+
       const { error: updateError } = await supabase
         .from('businesses')
-        .update({ ...updates, updated_at: new Date().toISOString() })
+        .update({
+          ...dbUpdates,
+          ...(themeUpdate ? { theme_config: themeUpdate } : {}),
+          updated_at: new Date().toISOString(),
+        })
         .eq('id', business.id)
-
       if (updateError) throw updateError
       setBusiness(prev => prev ? { ...prev, ...updates } : null)
       return true
@@ -189,7 +228,6 @@ export function useBusinessConfig(businessId?: string, initialFallback?: Partial
     }
   }
 
-  // Mutación: Actualizar CLABE interbancaria
   const updateClabePayout = async (clabePayout: string) => {
     if (!business?.id) return false
     setSaving(true)
@@ -198,7 +236,6 @@ export function useBusinessConfig(businessId?: string, initialFallback?: Partial
         .from('businesses')
         .update({ clabe_payout: clabePayout, updated_at: new Date().toISOString() })
         .eq('id', business.id)
-
       if (updateError) throw updateError
       setBusiness(prev => prev ? { ...prev, clabePayout } : null)
       return true
@@ -210,7 +247,6 @@ export function useBusinessConfig(businessId?: string, initialFallback?: Partial
     }
   }
 
-  // Mutación: Actualizar banner del negocio (elevate-media)
   const updateBannerUrl = async (bannerUrl: string) => {
     if (!business?.id) return false
     setSaving(true)
@@ -220,14 +256,11 @@ export function useBusinessConfig(businessId?: string, initialFallback?: Partial
         .select('theme_config')
         .eq('id', business.id)
         .single()
-
       const updatedTheme = { ...(currentData?.theme_config || {}), banner_url: bannerUrl }
-
       const { error: updateError } = await supabase
         .from('businesses')
         .update({ theme_config: updatedTheme, updated_at: new Date().toISOString() })
         .eq('id', business.id)
-
       if (updateError) throw updateError
       setBusiness(prev => prev ? { ...prev, bannerUrl } : null)
       return true
@@ -239,7 +272,6 @@ export function useBusinessConfig(businessId?: string, initialFallback?: Partial
     }
   }
 
-  // Mutación: Actualizar configuración del Escaparate B2C (Storefront Studio)
   const updateStorefrontConfig = async (config: {
     primaryColor?: string
     accentColor?: string
@@ -297,6 +329,8 @@ export function useBusinessConfig(businessId?: string, initialFallback?: Partial
     saving,
     error,
     updateBusinessHours,
+    updateWorkingHours,
+    toggleAllowPayAtVenue,
     toggleBusinessOpen,
     updateBusinessProfile,
     updateClabePayout,

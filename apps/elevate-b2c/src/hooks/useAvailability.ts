@@ -1,0 +1,206 @@
+import { useState, useEffect, useCallback } from 'react'
+import { supabase } from '../lib/supabase'
+import { DEFAULT_WORKING_HOURS, type DayKey, type WorkingHours } from '../types'
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const DAY_INDEX_TO_KEY: DayKey[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
+
+export interface TimeSlotOption {
+  time: string // 'HH:mm'
+  available: boolean
+  reason?: 'ocupado' | 'bloqueado' | 'pasado'
+}
+
+function parseTimeToMinutes(hhmm: string): number {
+  const [h, m] = hhmm.split(':').map(Number)
+  return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0)
+}
+
+function formatMinutesToTime(totalMinutes: number): string {
+  const h = Math.floor(totalMinutes / 60)
+  const m = totalMinutes % 60
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
+}
+
+function intervalsOverlap(startA: number, endA: number, startB: number, endB: number): boolean {
+  return startA < endB && startB < endA
+}
+
+export function getDaySchedule(dateStr: string, workingHours?: WorkingHours) {
+  const hours = workingHours || DEFAULT_WORKING_HOURS
+  const [y, m, d] = dateStr.split('-').map(Number)
+  const dateObj = new Date(y, (m || 1) - 1, d || 1)
+  const key = DAY_INDEX_TO_KEY[dateObj.getDay()]
+  return hours[key] || DEFAULT_WORKING_HOURS[key]
+}
+
+interface UseAvailabilityParams {
+  businessId?: string
+  dateStr?: string
+  specialistId?: string
+  workingHours?: WorkingHours
+  durationMinutes?: number
+  bufferMinutes?: number
+}
+
+export function useAvailability({
+  businessId,
+  dateStr,
+  specialistId,
+  workingHours,
+  durationMinutes = 45,
+  bufferMinutes = 15,
+}: UseAvailabilityParams) {
+  const [slots, setSlots] = useState<TimeSlotOption[]>([])
+  const [loading, setLoading] = useState(false)
+  const [isClosedDay, setIsClosedDay] = useState(false)
+
+  const computeAvailability = useCallback(async (targetDate?: string): Promise<TimeSlotOption[]> => {
+    const activeDate = targetDate || dateStr
+    if (!activeDate) return []
+
+    const daySchedule = getDaySchedule(activeDate, workingHours)
+    if (!daySchedule.active) {
+      setIsClosedDay(true)
+      setSlots([])
+      return []
+    }
+    setIsClosedDay(false)
+
+    const startMin = parseTimeToMinutes(daySchedule.start)
+    const endMin = parseTimeToMinutes(daySchedule.end)
+    const totalBlock = Math.max(15, durationMinutes) + Math.max(0, bufferMinutes)
+
+    // 1. Obtener citas ocupadas (RPC segura sin PII) y bloqueos en Supabase si businessId es UUID
+    const busyIntervals: Array<{ start: number; end: number }> = []
+    const blockedIntervals: Array<{ start: number; end: number }> = []
+
+    if (businessId && UUID_REGEX.test(businessId)) {
+      const validSpec = specialistId && UUID_REGEX.test(specialistId) ? specialistId : null
+
+      const [busyRes, blockRes] = await Promise.all([
+        supabase.rpc('get_busy_slots', {
+          p_business_id: businessId,
+          p_date: activeDate,
+          p_specialist_id: validSpec,
+        }),
+        supabase
+          .from('blocked_slots')
+          .select('start_at, end_at, specialist_id')
+          .eq('business_id', businessId)
+          .lt('start_at', `${activeDate}T23:59:59.999Z`)
+          .gt('end_at', `${activeDate}T00:00:00.000Z`),
+      ])
+
+      if (!busyRes.error && Array.isArray(busyRes.data)) {
+        for (const row of busyRes.data) {
+          if (!row.time_slot) continue
+          const sMin = parseTimeToMinutes(String(row.time_slot))
+          const dur = Number(row.duration_minutes ?? 45)
+          const buf = Number(row.buffer_minutes ?? 15)
+          busyIntervals.push({ start: sMin, end: sMin + dur + buf })
+        }
+      }
+
+      if (!blockRes.error && Array.isArray(blockRes.data)) {
+        const [y, m, d] = activeDate.split('-').map(Number)
+        const dayStartMs = new Date(y, m - 1, d, 0, 0, 0, 0).getTime()
+        const dayEndMs = new Date(y, m - 1, d, 23, 59, 59, 999).getTime()
+
+        for (const b of blockRes.data) {
+          if (b.specialist_id && validSpec && b.specialist_id !== validSpec) continue
+          const bStart = new Date(b.start_at).getTime()
+          const bEnd = new Date(b.end_at).getTime()
+          if (bEnd <= dayStartMs || bStart >= dayEndMs) continue
+
+          const clampedStartMin = Math.max(0, Math.floor((Math.max(bStart, dayStartMs) - dayStartMs) / 60000))
+          const clampedEndMin = Math.min(24 * 60, Math.ceil((Math.min(bEnd, dayEndMs) - dayStartMs) / 60000))
+          blockedIntervals.push({ start: clampedStartMin, end: clampedEndMin })
+        }
+      }
+    }
+
+    // 2. Verificar si es hoy para deshabilitar horas pasadas
+    const now = new Date()
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+    const isToday = activeDate === todayStr
+    const currentMinutes = now.getHours() * 60 + now.getMinutes()
+
+    // 3. Generar slots cada 30 minutos dentro del horario laboral
+    const generated: TimeSlotOption[] = []
+    for (let t = startMin; t + durationMinutes <= endMin; t += 30) {
+      const slotEnd = t + totalBlock
+      const timeLabel = formatMinutesToTime(t)
+
+      if (isToday && t <= currentMinutes + 15) {
+        generated.push({ time: timeLabel, available: false, reason: 'pasado' })
+        continue
+      }
+
+      const isBlocked = blockedIntervals.some(iv => intervalsOverlap(t, slotEnd, iv.start, iv.end))
+      if (isBlocked) {
+        generated.push({ time: timeLabel, available: false, reason: 'bloqueado' })
+        continue
+      }
+
+      const isBusy = busyIntervals.some(iv => intervalsOverlap(t, slotEnd, iv.start, iv.end))
+      if (isBusy) {
+        generated.push({ time: timeLabel, available: false, reason: 'ocupado' })
+        continue
+      }
+
+      generated.push({ time: timeLabel, available: true })
+    }
+
+    setSlots(generated)
+    return generated
+  }, [businessId, dateStr, specialistId, workingHours, durationMinutes, bufferMinutes])
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    computeAvailability().finally(() => {
+      if (active) setLoading(false)
+    })
+    return () => { active = false }
+  }, [computeAvailability])
+
+  const verifySlotStillAvailable = useCallback(async (timeSlot: string): Promise<boolean> => {
+    const fresh = await computeAvailability()
+    const found = fresh.find(s => s.time === timeSlot)
+    return Boolean(found?.available)
+  }, [computeAvailability])
+
+  const availableCount = slots.filter(s => s.available).length
+
+  return {
+    slots,
+    loading,
+    isClosedDay,
+    availableCount,
+    refetch: computeAvailability,
+    verifySlotStillAvailable,
+  }
+}
+
+export async function registerWaitlist(payload: {
+  businessId: string
+  serviceId?: string | null
+  clientName: string
+  clientPhone: string
+  desiredDate: string
+}) {
+  if (!UUID_REGEX.test(payload.businessId)) {
+    return { ok: true, error: null }
+  }
+  const validServiceId = payload.serviceId && UUID_REGEX.test(payload.serviceId) ? payload.serviceId : null
+  const { error } = await supabase.from('waitlist').insert({
+    business_id: payload.businessId,
+    service_id: validServiceId,
+    client_name: payload.clientName.trim(),
+    client_phone: payload.clientPhone.trim(),
+    desired_date: payload.desiredDate,
+    notified: false,
+  })
+  return { ok: !error, error: error?.message || null }
+}
