@@ -60,7 +60,7 @@ export default function App() {
     return (
       <div className="min-h-screen obsidian-bg flex items-center justify-center">
         <div className="glass-card rounded-2xl px-6 py-4 flex items-center gap-3">
-          <span className="w-4 h-4 border-2 border-[#818CF8] border-t-transparent rounded-full animate-spin" />
+          <span className="w-4 h-4 border-2 border-[#D8B25A] border-t-transparent rounded-full animate-spin" />
           <span className="text-sm font-medium text-[#E8EDF5]">Cargando tu espacio...</span>
         </div>
       </div>
@@ -123,7 +123,7 @@ export default function App() {
       fallback={
         <div className="min-h-screen obsidian-bg flex items-center justify-center">
           <div className="glass-card rounded-2xl px-6 py-4 flex items-center gap-3">
-            <span className="w-4 h-4 border-2 border-[#818CF8] border-t-transparent rounded-full animate-spin" />
+            <span className="w-4 h-4 border-2 border-[#D8B25A] border-t-transparent rounded-full animate-spin" />
             <span className="text-sm font-medium text-[#E8EDF5]">Preparando panel...</span>
           </div>
         </div>

@@ -3,14 +3,14 @@
 * { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
 h1, h2, h3, h4, .font-display { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; }
 
-/* B2B-16: Linear Precision Dark */
+/* B2B: Linear Precision Dark + Official Elevate Gold */
 :root {
   --b2b-bg:        #0B0C10;
   --b2b-surface:   #12141A;
   --b2b-card:      #12141A;
   --b2b-border:    #222631;
-  --b2b-accent:    #818CF8;
-  --b2b-accent-hi: #A5B4FC;
+  --b2b-accent:    #D8B25A;
+  --b2b-accent-hi: #E8C875;
   --b2b-green:     #22C55E;
   --b2b-red:       #F43F5E;
   --b2b-amber:     #F59E0B;
@@ -28,8 +28,8 @@ body {
 .obsidian-bg {
   background-color: #0B0C10;
   background-image:
-    radial-gradient(ellipse 70% 42% at 50% -10%, rgba(129, 140, 248, 0.11) 0%, transparent 65%),
-    radial-gradient(ellipse 45% 35% at 90% 100%, rgba(99, 102, 241, 0.06) 0%, transparent 65%);
+    radial-gradient(ellipse 70% 42% at 50% -10%, rgba(216, 178, 90, 0.10) 0%, transparent 65%),
+    radial-gradient(ellipse 45% 35% at 90% 100%, rgba(200, 150, 36, 0.06) 0%, transparent 65%);
   background-attachment: fixed;
 }
 
@@ -46,8 +46,8 @@ body {
   background: rgba(18, 20, 26, 0.96);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(129, 140, 248, 0.34);
-  box-shadow: inset 0 1px 0 rgba(129, 140, 248, 0.16), 0 10px 28px rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(216, 178, 90, 0.36);
+  box-shadow: inset 0 1px 0 rgba(216, 178, 90, 0.16), 0 10px 28px rgba(0, 0, 0, 0.4);
 }
 
 .glass-subcard {
@@ -85,21 +85,21 @@ body {
 }
 .glass-input:focus,
 .glass-input:focus-within {
-  border-color: #818CF8;
-  box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.16);
+  border-color: #D8B25A;
+  box-shadow: 0 0 0 3px rgba(216, 178, 90, 0.16);
 }
 
 /* Precision Actions */
 .btn-gold {
-  background: linear-gradient(180deg, #818CF8 0%, #6366F1 100%);
-  color: #FFFFFF;
-  font-weight: 600;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 4px 16px -2px rgba(99, 102, 241, 0.42);
+  background: linear-gradient(180deg, #E5C470 0%, #C89624 100%);
+  color: #0B0C10;
+  font-weight: 700;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 4px 16px -2px rgba(216, 178, 90, 0.38);
   transition: all 0.18s ease;
 }
 .btn-gold:hover:not(:disabled) {
-  background: linear-gradient(180deg, #8B96FA 0%, #6D70F5 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 6px 20px -2px rgba(99, 102, 241, 0.55);
+  background: linear-gradient(180deg, #EED184 0%, #D4A12D 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 6px 20px -2px rgba(216, 178, 90, 0.5);
   transform: translateY(-1px);
 }
 
@@ -119,8 +119,8 @@ body {
 /* Thin scrollbar */
 ::-webkit-scrollbar { width: 5px; height: 5px; }
 ::-webkit-scrollbar-track { background: #0B0C10; }
-::-webkit-scrollbar-thumb { background: rgba(129, 140, 248, 0.28); border-radius: 99px; }
-::-webkit-scrollbar-thumb:hover { background: rgba(129, 140, 248, 0.5); }
+::-webkit-scrollbar-thumb { background: rgba(216, 178, 90, 0.30); border-radius: 99px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(216, 178, 90, 0.55); }
 
 /* Timeline status cells */
 .cell-libre     { background: rgba(34, 197, 94, 0.14);  border: 1px solid rgba(34, 197, 94, 0.35);  color: #4ADE80; }

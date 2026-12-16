@@ -202,7 +202,7 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
     <div className="space-y-5">
       <div>
         <h2 className="text-lg font-bold text-white flex items-center gap-2">
-          <User className="w-5 h-5 text-[#818CF8]" />
+          <User className="w-5 h-5 text-[#D8B25A]" />
           <span>Mi perfil, pagos y reglas</span>
         </h2>
         <p className="text-xs text-[#8B93A7] mt-0.5">
@@ -214,16 +214,16 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
       <div className="glass-card rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           {authUser?.avatarUrl ? (
-            <img src={authUser.avatarUrl} alt={partnerName} className="w-16 h-16 rounded-2xl object-cover border-2 border-[#818CF8]/50" />
+            <img src={authUser.avatarUrl} alt={partnerName} className="w-16 h-16 rounded-2xl object-cover border-2 border-[#D8B25A]/50" />
           ) : (
-            <div className="w-16 h-16 rounded-2xl glass-subcard border-2 border-[#818CF8]/40 flex items-center justify-center text-xl font-bold text-[#818CF8] uppercase">
+            <div className="w-16 h-16 rounded-2xl glass-subcard border-2 border-[#D8B25A]/40 flex items-center justify-center text-xl font-bold text-[#D8B25A] uppercase">
               {(partnerName || 'S').charAt(0)}
             </div>
           )}
           <div>
             <p className="text-base font-bold text-white">{business?.speiBeneficiary || partnerName}</p>
             <p className="text-xs text-[#8B93A7] flex items-center gap-1.5 mt-0.5">
-              <Mail className="w-3.5 h-3.5 text-[#818CF8]" />
+              <Mail className="w-3.5 h-3.5 text-[#D8B25A]" />
               <span>{authUser?.email || 'Cuenta de demostración'}</span>
             </p>
             <div className="flex items-center gap-2 mt-2 flex-wrap">
@@ -249,7 +249,7 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-bold text-white flex items-center gap-2">
-              <Landmark className="w-4 h-4 text-[#818CF8]" />
+              <Landmark className="w-4 h-4 text-[#D8B25A]" />
               <span>Datos bancarios para transferencias y depósitos</span>
             </h3>
             <p className="text-xs text-[#8B93A7] mt-0.5">
@@ -261,7 +261,7 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
               type="checkbox"
               checked={speiEnabled}
               onChange={e => setSpeiEnabled(e.target.checked)}
-              className="accent-[#818CF8]"
+              className="accent-[#D8B25A]"
             />
             <span>Aceptar transferencia directa</span>
           </label>
@@ -335,7 +335,7 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
       <form onSubmit={handleSaveRules} className="glass-card rounded-2xl p-5 space-y-4">
         <div>
           <h3 className="text-sm font-bold text-white flex items-center gap-2">
-            <Clock className="w-4 h-4 text-[#818CF8]" />
+            <Clock className="w-4 h-4 text-[#D8B25A]" />
             <span>Reglas de reservación y tolerancia</span>
           </h3>
           <p className="text-xs text-[#8B93A7] mt-0.5">
@@ -385,7 +385,7 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
             disabled={saving}
             className="px-4 py-2.5 rounded-xl btn-glass text-white text-xs font-semibold flex items-center gap-2 cursor-pointer disabled:opacity-50"
           >
-            <ShieldCheck className="w-4 h-4 text-[#818CF8]" />
+            <ShieldCheck className="w-4 h-4 text-[#D8B25A]" />
             <span>Actualizar reglas</span>
           </button>
           {rulesSaved && (
@@ -400,18 +400,18 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
       <div className="glass-card rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <p className="text-sm font-bold text-white flex items-center gap-2">
-            <Bell className="w-4 h-4 text-[#818CF8]" /> Notificaciones y acceso directo
+            <Bell className="w-4 h-4 text-[#D8B25A]" /> Notificaciones y acceso directo
           </p>
           <p className="text-xs text-[#8B93A7] mt-0.5">
             Estado de notificaciones: <strong className="text-white">{getReadablePushStatus(pushStatus)}</strong> · Instala este panel en tu pantalla de inicio.
           </p>
-          {pushMsg && <p className="text-xs text-[#A5B4FC] font-medium mt-1.5">{pushMsg}</p>}
+          {pushMsg && <p className="text-xs text-[#E8C875] font-medium mt-1.5">{pushMsg}</p>}
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={handleEnablePush}
-            className="px-3.5 py-2 rounded-xl btn-glass text-[#A5B4FC] text-xs font-semibold cursor-pointer"
+            className="px-3.5 py-2 rounded-xl btn-glass text-[#E8C875] text-xs font-semibold cursor-pointer"
           >
             Activar alertas
           </button>

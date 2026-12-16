@@ -22,7 +22,7 @@ type AgendaSubTab = 'citas' | 'bloqueos' | 'waitlist'
 type DateFilter = 'hoy' | 'semana' | 'todas'
 
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
-  confirmada: { label: 'Confirmada',   cls: 'bg-[#818CF8]/15 text-[#A5B4FC] border-[#818CF8]/35' },
+  confirmada: { label: 'Confirmada',   cls: 'bg-[#D8B25A]/15 text-[#E8C875] border-[#D8B25A]/35' },
   en_curso:   { label: 'En atención',  cls: 'bg-sky-500/15 text-sky-300 border-sky-400/35' },
   completada: { label: 'Completada',   cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35' },
   cancelada:  { label: 'Cancelada',    cls: 'bg-rose-500/15 text-rose-300 border-rose-400/35' },
@@ -209,7 +209,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
       <div className="glass-card rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-white flex items-center gap-2">
-            <Calendar className="w-5 h-5 text-[#818CF8]" />
+            <Calendar className="w-5 h-5 text-[#D8B25A]" />
             <span>Agenda y control de citas</span>
           </h2>
           <p className="text-xs text-[#8B93A7] mt-0.5">
@@ -221,7 +221,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
           <button
             type="button"
             onClick={handleCopyBookingLink}
-            className="px-3.5 py-2 rounded-xl btn-glass text-[#A5B4FC] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+            className="px-3.5 py-2 rounded-xl btn-glass text-[#E8C875] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
           >
             {copiedLink ? <CheckCircle2 className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
             <span>{copiedLink ? 'Enlace copiado' : 'Copiar enlace de reservas'}</span>
@@ -243,7 +243,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
           onClick={() => setSubTab('citas')}
           className={`py-2.5 px-3 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1.5 transition cursor-pointer ${
             subTab === 'citas'
-              ? 'bg-[#818CF8] text-[#FFFFFF] border-[#818CF8]'
+              ? 'bg-[#D8B25A] text-[#0B0C10] border-[#D8B25A]'
               : 'glass-subcard text-[#C7CFDF] hover:text-white'
           }`}
         >
@@ -255,7 +255,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
           onClick={() => setSubTab('bloqueos')}
           className={`py-2.5 px-3 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1.5 transition cursor-pointer ${
             subTab === 'bloqueos'
-              ? 'bg-[#818CF8] text-[#FFFFFF] border-[#818CF8]'
+              ? 'bg-[#D8B25A] text-[#0B0C10] border-[#D8B25A]'
               : 'glass-subcard text-[#C7CFDF] hover:text-white'
           }`}
         >
@@ -267,7 +267,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
           onClick={() => setSubTab('waitlist')}
           className={`py-2.5 px-3 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1.5 transition cursor-pointer ${
             subTab === 'waitlist'
-              ? 'bg-[#818CF8] text-[#FFFFFF] border-[#818CF8]'
+              ? 'bg-[#D8B25A] text-[#0B0C10] border-[#D8B25A]'
               : 'glass-subcard text-[#C7CFDF] hover:text-white'
           }`}
         >
@@ -288,7 +288,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
         <form onSubmit={handleConfirmReschedule} className="glass-card-gold rounded-2xl p-4 sm:p-5 space-y-3">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-[11px] font-semibold text-[#818CF8] uppercase tracking-wider">Reprogramar cita</p>
+              <p className="text-[11px] font-semibold text-[#D8B25A] uppercase tracking-wider">Reprogramar cita</p>
               <p className="text-sm font-bold text-white">{rescheduleTarget.clientName} · {rescheduleTarget.serviceName}</p>
             </div>
             <button type="button" onClick={() => setRescheduleTarget(null)} className="p-1.5 rounded-lg btn-glass text-[#8B93A7] hover:text-white cursor-pointer">
@@ -346,7 +346,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                 onClick={() => setDateFilter(f)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
                   dateFilter === f
-                    ? 'bg-white/12 text-white border-[#818CF8]/50'
+                    ? 'bg-white/12 text-white border-[#D8B25A]/50'
                     : 'glass-subcard text-[#8B93A7] hover:text-white'
                 }`}
               >
@@ -368,7 +368,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
 
           {loading ? (
             <div className="glass-card rounded-2xl p-10 flex flex-col items-center justify-center text-[#8B93A7]">
-              <Loader2 className="w-6 h-6 animate-spin text-[#818CF8] mb-2" />
+              <Loader2 className="w-6 h-6 animate-spin text-[#D8B25A] mb-2" />
               <span className="text-xs">Cargando agenda...</span>
             </div>
           ) : filteredAppointments.length === 0 ? (
@@ -405,7 +405,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                             </span>
                           )}
                         </div>
-                        <p className="text-xs text-[#A5B4FC] font-semibold mt-1 tabular-nums">
+                        <p className="text-xs text-[#E8C875] font-semibold mt-1 tabular-nums">
                           {appt.serviceName} · ${appt.totalPrice.toLocaleString()} MXN
                           <span className="text-[#8B93A7] font-normal">
                             {' '}({appt.paymentStatus === 'pagado' || appt.paymentStatus === 'captured' || appt.paymentStatus === 'authorized'
@@ -429,7 +429,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                             className="px-2.5 py-1.5 rounded-xl btn-glass text-[#C8D6E8] hover:text-white text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
                             title="Abrir historial y notas"
                           >
-                            <FileText className="w-3.5 h-3.5 text-[#818CF8]" />
+                            <FileText className="w-3.5 h-3.5 text-[#D8B25A]" />
                             <span>Ver ficha</span>
                           </button>
                         )}
@@ -472,9 +472,9 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-4 text-xs text-[#C7CFDF]">
-                      <span className="flex items-center gap-1.5"><Calendar className="w-3.5 h-3.5 text-[#818CF8]" /> {appt.appointmentDate}</span>
-                      <span className="flex items-center gap-1.5"><Clock className="w-3.5 h-3.5 text-[#818CF8]" /> {appt.timeSlot} hrs</span>
-                      <span className="flex items-center gap-1.5"><User className="w-3.5 h-3.5 text-[#818CF8]" /> {appt.specialistName}</span>
+                      <span className="flex items-center gap-1.5"><Calendar className="w-3.5 h-3.5 text-[#D8B25A]" /> {appt.appointmentDate}</span>
+                      <span className="flex items-center gap-1.5"><Clock className="w-3.5 h-3.5 text-[#D8B25A]" /> {appt.timeSlot} hrs</span>
+                      <span className="flex items-center gap-1.5"><User className="w-3.5 h-3.5 text-[#D8B25A]" /> {appt.specialistName}</span>
                       <span className="flex items-center gap-1.5 text-[#8B93A7]"><Phone className="w-3.5 h-3.5 text-[#8B93A7]" /> {appt.clientPhone}</span>
                     </div>
 
@@ -492,7 +492,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                                 href={appt.speiReceiptUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="text-[11px] font-semibold text-[#A5B4FC] underline flex items-center gap-1 mt-0.5"
+                                className="text-[11px] font-semibold text-[#E8C875] underline flex items-center gap-1 mt-0.5"
                               >
                                 <ExternalLink className="w-3 h-3" /> Ver comprobante adjunto
                               </a>
@@ -563,7 +563,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                           }}
                           className="px-3 py-2 rounded-xl btn-glass text-white text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer"
                         >
-                          <CalendarClock className="w-3.5 h-3.5 text-[#818CF8]" />
+                          <CalendarClock className="w-3.5 h-3.5 text-[#D8B25A]" />
                           <span>Reprogramar</span>
                         </button>
                       )}
@@ -604,7 +604,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
       {subTab === 'bloqueos' && (
         <div className="space-y-4">
           <div className="glass-card rounded-2xl p-4 sm:p-5 space-y-3">
-            <h3 className="text-xs font-bold text-[#818CF8] uppercase tracking-wider">Bloqueo rápido (hoy)</h3>
+            <h3 className="text-xs font-bold text-[#D8B25A] uppercase tracking-wider">Bloqueo rápido (hoy)</h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <button
                 type="button"
@@ -612,7 +612,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                 onClick={() => handleQuickBlock('comida')}
                 className="p-3.5 rounded-xl glass-subcard hover:border-white/25 text-left transition cursor-pointer flex items-start gap-2.5"
               >
-                <Utensils className="w-4 h-4 text-[#818CF8] shrink-0 mt-0.5" />
+                <Utensils className="w-4 h-4 text-[#D8B25A] shrink-0 mt-0.5" />
                 <div>
                   <p className="text-xs font-bold text-white">Hora de comida</p>
                   <p className="text-[11px] text-[#8B93A7] mt-0.5">Bloquea hoy 14:00 – 15:00</p>
@@ -624,7 +624,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                 onClick={() => handleQuickBlock('descanso')}
                 className="p-3.5 rounded-xl glass-subcard hover:border-white/25 text-left transition cursor-pointer flex items-start gap-2.5"
               >
-                <Coffee className="w-4 h-4 text-[#818CF8] shrink-0 mt-0.5" />
+                <Coffee className="w-4 h-4 text-[#D8B25A] shrink-0 mt-0.5" />
                 <div>
                   <p className="text-xs font-bold text-white">Descanso 2 horas</p>
                   <p className="text-[11px] text-[#8B93A7] mt-0.5">A partir de este momento</p>
@@ -652,7 +652,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
 
           <form onSubmit={handleCustomBlock} className="glass-card rounded-2xl p-4 sm:p-5 space-y-3">
             <h3 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
-              <Plus className="w-3.5 h-3.5 text-[#818CF8]" /> Programar bloqueo personalizado
+              <Plus className="w-3.5 h-3.5 text-[#D8B25A]" /> Programar bloqueo personalizado
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>

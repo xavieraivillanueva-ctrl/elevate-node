@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react'
 import {
   ArrowLeft, MapPin, Clock, Star, ChevronRight, Check, Calendar,
   Loader2, Crown, BellRing, MessageCircle, CreditCard, Store, AlertTriangle, Copy,
-  Lock, ShieldCheck, Tag, Landmark, Upload, Wallet, Zap, Briefcase, CheckCircle2, Info
+  Lock, ShieldCheck, Tag, Landmark, Upload, Wallet, Zap, CheckCircle2, Info
 } from 'lucide-react'
 import { BUSINESSES } from '../data/businesses'
 import { ElevateLogo } from '../components/ElevateLogo'
@@ -726,7 +726,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                             className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0"
                             style={{ backgroundColor: `${primaryCol}12`, color: primaryCol }}
                           >
-                            {svc.isVip ? <Crown className="w-5 h-5" /> : <Briefcase className="w-5 h-5" />}
+                            {svc.isVip ? <Crown className="w-5 h-5" /> : <CategoryIcon iconKey={catInfo?.iconKey || 'store'} className="w-5 h-5" />}
                           </div>
                         )}
                         <div className="flex-1 min-w-0">
@@ -1423,7 +1423,10 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                 <div className="flex justify-between text-sm"><span className="text-[#5C6D85]">{staffTerm}</span><span className="font-bold text-[#0A1628]">{selectedStaff?.name}</span></div>
                 <div className="flex justify-between text-sm"><span className="text-[#5C6D85]">Servicio</span><span className="font-bold text-[#0A1628]">{selectedService?.name}</span></div>
                 <div className="flex justify-between text-sm"><span className="text-[#5C6D85]">Fecha</span><span className="font-bold text-[#0A1628]">{selectedSlot.dayName} {selectedSlot.dayNumber} {selectedSlot.monthName} · {selectedTime} hrs</span></div>
-                <div className="flex justify-between text-sm"><span className="text-[#5C6D85]">Modalidad</span><span className="font-semibold text-emerald-700">{confirmedMethodLabel}</span></div>
+                <div className="flex justify-between items-start gap-4 text-sm">
+                  <span className="text-[#5C6D85] shrink-0">Modalidad</span>
+                  <span className="font-semibold text-emerald-700 text-right">{confirmedMethodLabel}</span>
+                </div>
                 <div className="h-px bg-[#0A1628]/8" />
                 <div className="flex justify-between text-base tabular-nums">
                   <span className="font-bold text-[#0A1628]">Precio del servicio</span>
@@ -1431,7 +1434,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                 </div>
                 {payMode === 'stripe' && (hasRequiredDeposit || serviceFeeAmount > 0) && (
                   <div className="space-y-1 text-xs text-[#5C6D85] tabular-nums">
-                    <div className="flex justify-between">
+                    <div className="flex justify-between items-center gap-3 flex-wrap">
                       <span>Anticipo aplicado: ${depositAmount.toLocaleString()} MXN</span>
                       {serviceFeeAmount > 0 && <span>Tarifa en línea: ${serviceFeeAmount.toLocaleString()} MXN</span>}
                     </div>
@@ -1748,7 +1751,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                       className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
                       style={{ backgroundColor: `${primaryCol}12`, color: primaryCol }}
                     >
-                      {svc.isVip ? <Crown className="w-4 h-4" /> : <Briefcase className="w-4 h-4" />}
+                      {svc.isVip ? <Crown className="w-4 h-4" /> : <CategoryIcon iconKey={catInfo?.iconKey || 'store'} className="w-4 h-4" />}
                     </div>
                   )}
                   <div className="flex-1 min-w-0">

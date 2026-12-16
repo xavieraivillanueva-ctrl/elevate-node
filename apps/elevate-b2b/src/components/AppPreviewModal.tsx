@@ -108,7 +108,7 @@ export const AppPreviewModal: React.FC<AppPreviewModalProps> = ({
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-400" />
             <span className="text-xs font-bold text-white tracking-wide flex items-center gap-1.5">
-              <Smartphone className="w-3.5 h-3.5 text-[#818CF8]" /> Vista previa de tu página de reservas
+              <Smartphone className="w-3.5 h-3.5 text-[#D8B25A]" /> Vista previa de tu página de reservas
             </span>
           </div>
           <button

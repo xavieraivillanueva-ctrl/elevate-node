@@ -145,7 +145,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
   return (
     <div className="min-h-screen obsidian-bg flex flex-col justify-between relative overflow-hidden">
       {/* Ambient top gold hairline */}
-      <div className="h-[2px] w-full bg-gradient-to-r from-transparent via-[#818CF8]/70 to-transparent" />
+      <div className="h-[2px] w-full bg-gradient-to-r from-transparent via-[#D8B25A]/70 to-transparent" />
 
       <div className="flex-1 flex flex-col items-center justify-center px-4 py-8 md:py-12 relative z-10">
         {/* Official Logo */}
@@ -162,7 +162,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
               onClick={() => { setMode('login'); setErrorMsg(''); setSuccessMsg('') }}
               className={`flex-1 py-2.5 rounded-xl text-xs font-bold tracking-wide transition cursor-pointer ${
                 mode === 'login'
-                  ? 'bg-[#818CF8] text-[#FFFFFF] shadow-[0_6px_20px_rgba(216,178,90,0.28)]'
+                  ? 'bg-[#D8B25A] text-[#0B0C10] shadow-[0_6px_20px_rgba(216,178,90,0.28)]'
                   : 'text-[#9AA3B8] hover:text-white'
               }`}
             >
@@ -173,7 +173,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
               onClick={() => { setMode('register'); setErrorMsg(''); setSuccessMsg('') }}
               className={`flex-1 py-2.5 rounded-xl text-xs font-bold tracking-wide transition cursor-pointer ${
                 mode === 'register'
-                  ? 'bg-[#818CF8] text-[#FFFFFF] shadow-[0_6px_20px_rgba(216,178,90,0.28)]'
+                  ? 'bg-[#D8B25A] text-[#0B0C10] shadow-[0_6px_20px_rgba(216,178,90,0.28)]'
                   : 'text-[#9AA3B8] hover:text-white'
               }`}
             >
@@ -183,7 +183,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
 
           {/* Heading */}
           <div className="text-center mb-6">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.05] border border-white/[0.09] text-[11px] font-semibold text-[#818CF8] mb-3">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.05] border border-white/[0.09] text-[11px] font-semibold text-[#D8B25A] mb-3">
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>
                 {mode === 'login'
@@ -268,13 +268,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
 
               <div className="flex justify-between items-center text-xs pt-0.5">
                 <label className="flex items-center gap-2 text-[#9AA3B8] cursor-pointer">
-                  <input type="checkbox" className="w-3.5 h-3.5 accent-[#818CF8] rounded" defaultChecked />
+                  <input type="checkbox" className="w-3.5 h-3.5 accent-[#D8B25A] rounded" defaultChecked />
                   Mantener sesión activa
                 </label>
                 <button
                   type="button"
                   onClick={() => { setMode('recovery'); setErrorMsg(''); setSuccessMsg('') }}
-                  className="text-[#818CF8] hover:text-[#A5B4FC] font-semibold cursor-pointer transition"
+                  className="text-[#D8B25A] hover:text-[#E8C875] font-semibold cursor-pointer transition"
                 >
                   ¿Olvidaste tu contraseña?
                 </button>
@@ -323,7 +323,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
                     onClick={onDemoLogin}
                     className="w-full py-2.5 rounded-xl btn-glass text-xs font-semibold text-[#C8D6E8] flex items-center justify-center gap-2 cursor-pointer"
                   >
-                    <Compass className="w-3.5 h-3.5 text-[#818CF8]" />
+                    <Compass className="w-3.5 h-3.5 text-[#D8B25A]" />
                     <span>Explorar demostración interactiva</span>
                   </button>
                 </div>
@@ -394,7 +394,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
                   <label className="text-xs font-semibold text-[#B8C7DC]">
                     Giro del negocio
                   </label>
-                  <span className="text-[11px] text-[#818CF8] font-medium">
+                  <span className="text-[11px] text-[#D8B25A] font-medium">
                     Personaliza tu panel automáticamente
                   </span>
                 </div>
@@ -409,18 +409,18 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
                         onClick={() => setVerticalKey(vt.id)}
                         className={`p-3 rounded-2xl border text-left transition relative flex flex-col gap-2 cursor-pointer ${
                           isSelected
-                            ? 'bg-[#818CF8]/15 border-[#818CF8] shadow-[0_0_20px_rgba(216,178,90,0.18)]'
+                            ? 'bg-[#D8B25A]/15 border-[#D8B25A] shadow-[0_0_20px_rgba(216,178,90,0.18)]'
                             : 'bg-white/[0.03] border-white/[0.08] hover:border-white/25 hover:bg-white/[0.06]'
                         }`}
                       >
                         <div className="flex items-center justify-between">
                           <span className={`w-8 h-8 rounded-xl flex items-center justify-center ${
-                            isSelected ? 'bg-[#818CF8] text-[#FFFFFF]' : 'bg-white/[0.06] text-[#C8D6E8]'
+                            isSelected ? 'bg-[#D8B25A] text-[#0B0C10]' : 'bg-white/[0.06] text-[#C8D6E8]'
                           }`}>
                             <CategoryIcon iconKey={vt.iconKey} className="w-4 h-4" />
                           </span>
                           {isSelected && (
-                            <Check className="w-3.5 h-3.5 text-[#818CF8]" />
+                            <Check className="w-3.5 h-3.5 text-[#D8B25A]" />
                           )}
                         </div>
                         <div>

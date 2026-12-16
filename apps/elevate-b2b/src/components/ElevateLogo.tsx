@@ -50,7 +50,7 @@ export const ElevateLogo: React.FC<ElevateLogoProps> = ({
           className={`${s.iconH} w-auto object-contain shrink-0`}
         />
         {showTagline && tagline && (
-          <span className={`font-semibold tracking-[0.16em] uppercase mt-1.5 ${s.sub} text-[#818CF8]`}>
+          <span className={`font-semibold tracking-[0.16em] uppercase mt-1.5 ${s.sub} text-[#D8B25A]`}>
             {tagline}
           </span>
         )}
@@ -75,7 +75,7 @@ export const ElevateLogo: React.FC<ElevateLogoProps> = ({
           </span>
         </div>
         {showTagline && tagline && (
-          <span className={`font-semibold tracking-[0.14em] uppercase leading-tight mt-1 truncate ${s.sub} text-[#818CF8]`}>
+          <span className={`font-semibold tracking-[0.14em] uppercase leading-tight mt-1 truncate ${s.sub} text-[#D8B25A]`}>
             {tagline}
           </span>
         )}
