@@ -7,6 +7,8 @@ import type {
   PaymentMethodType,
   WaitlistEntry,
 } from '../types'
+import { DEMO_APPOINTMENTS } from '../data/demoSandbox'
+import { translateUserError } from '../lib/uiUtils'
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -55,6 +57,13 @@ export function useManageAgenda(businessId?: string) {
   const [error, setError] = useState<string | null>(null)
 
   const fetchAll = useCallback(async () => {
+    if (businessId === 'demo-sandbox') {
+      setAppointments(DEMO_APPOINTMENTS)
+      setBlockedSlots([])
+      setWaitlist([])
+      setLoading(false)
+      return
+    }
     if (!businessId || !UUID_REGEX.test(businessId)) {
       setLoading(false)
       return
@@ -166,7 +175,7 @@ export function useManageAgenda(businessId?: string) {
         }))
       )
     } catch (err: any) {
-      setError(err.message || 'Error al cargar la agenda')
+      setError(translateUserError(err?.message, 'Error al cargar la agenda'))
     } finally {
       setLoading(false)
     }
@@ -201,7 +210,7 @@ export function useManageAgenda(businessId?: string) {
       const patch: Record<string, any> = { status }
       if (status === 'en_curso') patch.checked_in_at = nowIso
       if (status === 'completada') patch.completed_at = nowIso
-      if (status === 'no_show') patch.cancellation_reason = reason?.trim() || 'No llegó (No-Show)'
+      if (status === 'no_show') patch.cancellation_reason = reason?.trim() || 'Inasistencia'
       if (status === 'cancelada' && reason?.trim()) patch.cancellation_reason = reason.trim()
 
       const { error: err } = await supabase
@@ -252,7 +261,7 @@ export function useManageAgenda(businessId?: string) {
           })
           const json = await res.json()
           if (!res.ok || !json?.ok) {
-            throw new Error(json?.error || 'No se pudo capturar el pago congelado en Stripe')
+            throw new Error(json?.error || 'No se pudo confirmar el cobro en línea')
           }
           await fetchAll()
           return true
@@ -277,12 +286,12 @@ export function useManageAgenda(businessId?: string) {
       })
       if (rpcErr) throw rpcErr
       if (!data?.ok) {
-        throw new Error(data?.error || 'No se pudo procesar la validación SPEI')
+        throw new Error(data?.error || 'No se pudo validar la transferencia')
       }
       await fetchAll()
       return true
     } catch (err: any) {
-      setError(err?.message || 'Error al validar pago SPEI')
+      setError(translateUserError(err?.message, 'Error al validar la transferencia'))
       return false
     } finally {
       setSaving(false)

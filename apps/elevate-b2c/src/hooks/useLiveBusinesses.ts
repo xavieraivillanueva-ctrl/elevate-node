@@ -1,15 +1,14 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
 import { BUSINESSES as fallbackBusinesses } from '../data/businesses'
-import type { Business } from '../types'
+import type { Business, VerticalKey } from '../types'
 
 export function useLiveBusinesses() {
-  const [businesses, setBusinesses] = useState<Business[]>(fallbackBusinesses)
+  const [businesses, setBusinesses] = useState<Business[]>([])
   const [loading, setLoading] = useState(true)
 
   const fetchBusinesses = async () => {
     try {
-      // Consultar negocios reales en Supabase
       const { data, error } = await supabase
         .from('businesses')
         .select(`
@@ -43,16 +42,13 @@ export function useLiveBusinesses() {
         .order('created_at', { ascending: false })
 
       if (error || !data || data.length === 0) {
-        console.warn('Usando fallback local para Lobby:', error)
         setBusinesses(fallbackBusinesses)
         setLoading(false)
         return
       }
 
-      const mapped: Business[] = data.map(b => {
-        // Encontrar mock si existe para banners de respaldo
-        const fallbackMatch = fallbackBusinesses.find(fb => fb.slug === b.slug || fb.id === b.id)
-
+      const mapped: Business[] = data.map((b: any) => {
+        const theme = b.theme_config || {}
         const services = (b.services || [])
           .filter((s: any) => s.is_active !== false)
           .map((s: any) => ({
@@ -63,9 +59,6 @@ export function useLiveBusinesses() {
             price: Number(s.price),
             durationMinutes: s.duration_minutes || 45,
             description: s.description || '',
-            icon: s.category?.toLowerCase().includes('barba') ? '🪒' :
-                  s.category?.toLowerCase().includes('uñ') ? '💅' :
-                  s.category?.toLowerCase().includes('spa') ? '🌿' : '✂️',
           }))
 
         const staff = (b.staff_specialists || []).map((st: any) => ({
@@ -74,42 +67,39 @@ export function useLiveBusinesses() {
           name: st.name,
           role: st.role,
           status: st.status as any,
-          avatarUrl: st.avatar_url || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop',
-          scheduleBlocks: fallbackMatch?.staff[0]?.scheduleBlocks || [],
+          avatarUrl: st.avatar_url || '',
+          scheduleBlocks: [],
         }))
 
-        const banners = b.theme_config?.banners && b.theme_config.banners.length > 0
-          ? b.theme_config.banners
-          : fallbackMatch?.banners || []
+        const banners = Array.isArray(theme.banners) ? theme.banners : []
+        const verticalKey = (theme.vertical_key || b.type || 'general') as VerticalKey
 
         return {
           id: b.id,
           name: b.name,
-          category: (b.type as any) || 'barberia',
+          category: (b.type as any) || 'general',
+          verticalKey,
           slug: b.slug,
-          logoUrl: b.theme_config?.logo_url,
-          address: b.address || 'Ubicación central',
-          city: 'CDMX',
-          schedule: b.schedule || 'Abierto Hoy: 10:00 – 20:00',
-          isOpen: b.is_open,
-          rating: 4.9,
-          reviewCount: 240,
-          primaryColor: b.theme_config?.primary_color || '#0A1628',
-          accentColor: b.theme_config?.accent_color || '#D4A017',
-          ctaText: b.theme_config?.cta_text || '✦ AGENDAR CITA',
+          logoUrl: theme.logo_url || undefined,
+          bannerUrl: theme.banner_url || undefined,
+          bannerMediaType: theme.banner_media_type || 'image',
+          address: b.address || 'Ubicación por confirmar',
+          city: theme.city || '',
+          schedule: b.schedule || 'Lun a Sáb: 10:00 – 20:00',
+          isOpen: Boolean(b.is_open),
+          rating: Number(theme.rating || 5.0),
+          reviewCount: Number(theme.review_count || 0),
+          primaryColor: theme.primary_color || '#0A1628',
+          accentColor: theme.accent_color || '#D8B25A',
+          ctaText: (theme.cta_text || 'Agendar cita').replace(/^✦\s*/, ''),
           banners,
-          services: services.length > 0 ? services : fallbackMatch?.services || [],
-          staff: staff.length > 0 ? staff : fallbackMatch?.staff || [],
+          services,
+          staff,
         }
       })
 
-      // Combinar: negocios reales de Supabase + negocios demo locales (sin duplicar por ID ni por slug)
-      const supabaseIds = new Set(mapped.map(b => b.id))
-      const supabaseSlugs = new Set(mapped.map(b => b.slug))
-      const extras = fallbackBusinesses.filter(fb => !supabaseIds.has(fb.id) && !supabaseSlugs.has(fb.slug))
-      setBusinesses([...mapped, ...extras])
-    } catch (err) {
-      console.error('Error cargando negocios vivos:', err)
+      setBusinesses(mapped)
+    } catch {
       setBusinesses(fallbackBusinesses)
     } finally {
       setLoading(false)
@@ -119,7 +109,6 @@ export function useLiveBusinesses() {
   useEffect(() => {
     fetchBusinesses()
 
-    // Suscripción Realtime para actualizar la app cuando un negocio se publica o muta
     const channel = supabase
       .channel('public:businesses-lobby')
       .on(

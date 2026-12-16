@@ -1,8 +1,10 @@
 import React, { useState, useEffect, Suspense, lazy } from 'react'
 import './index.css'
+import { Home, Calendar, Bell, User } from 'lucide-react'
 import { LoginPage } from './pages/LoginPage'
 import { LobbyPage } from './pages/LobbyPage'
 import { supabase } from './lib/supabase'
+import { translateUserError } from './lib/uiUtils'
 
 const BusinessPage = lazy(() => import('./pages/BusinessPage').then(m => ({ default: m.BusinessPage })))
 const AppointmentsPage = lazy(() => import('./pages/AppointmentsPage').then(m => ({ default: m.AppointmentsPage })))
@@ -13,7 +15,7 @@ const NotificationCenter = lazy(() => import('./components/NotificationCenter').
 type View = 'login' | 'lobby' | 'business'
 type BottomTab = 'inicio' | 'citas' | 'alertas' | 'perfil'
 
-interface AuthUser { id?: string; email: string; isGuest?: boolean }
+interface AuthUser { id?: string; email: string; fullName?: string; isGuest?: boolean }
 
 function getManageTokenFromUrl(): string | null {
   try {
@@ -58,9 +60,9 @@ function getDirectBusinessFromUrl(): string | null {
 
 export default function App() {
   const [manageToken, setManageToken] = useState<string | null>(() => getManageTokenFromUrl())
-  const [directBiz]                   = useState<string | null>(() => getDirectBusinessFromUrl())
+  const [directBiz, setDirectBiz]     = useState<string | null>(() => getDirectBusinessFromUrl())
   const [view, setView]               = useState<View>(() => (directBiz ? 'business' : 'login'))
-  const [user, setUser]               = useState<AuthUser | null>(() => (directBiz ? { email: 'invitado@elevatenode.com', isGuest: true } : null))
+  const [user, setUser]               = useState<AuthUser | null>(() => (directBiz ? { email: '', isGuest: true } : null))
   const [loading, setLoading]         = useState(!directBiz && !getManageTokenFromUrl())
   const [selectedBiz, setSelectedBiz] = useState<string | null>(directBiz)
   const [tab, setTab]                 = useState<BottomTab>(() => getInitialTabFromUrl())
@@ -76,7 +78,12 @@ export default function App() {
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (session?.user) {
-        setUser({ id: session.user.id, email: session.user.email || '', isGuest: false })
+        setUser({
+          id: session.user.id,
+          email: session.user.email || '',
+          fullName: session.user.user_metadata?.full_name || session.user.user_metadata?.name || '',
+          isGuest: false,
+        })
         if (!directBiz) setView('lobby')
       } else if (!directBiz) {
         setUser(null)
@@ -92,7 +99,12 @@ export default function App() {
         setRecoveryMode(true)
       }
       if (session?.user) {
-        setUser({ id: session.user.id, email: session.user.email || '', isGuest: false })
+        setUser({
+          id: session.user.id,
+          email: session.user.email || '',
+          fullName: session.user.user_metadata?.full_name || session.user.user_metadata?.name || '',
+          isGuest: false,
+        })
         setView(prev => (prev === 'login' ? 'lobby' : prev))
       } else if (!directBiz) {
         setUser(null)
@@ -107,8 +119,21 @@ export default function App() {
   const handleBack = () => { setSelectedBiz(null); setView('lobby') }
 
   const handleGuestLogin = () => {
-    setUser({ email: 'invitado@elevatenode.com', isGuest: true })
+    setUser({ email: '', isGuest: true })
     setView('lobby')
+  }
+
+  const handleRequestLogin = () => {
+    setDirectBiz(null)
+    setSelectedBiz(null)
+    setUser(null)
+    setTab('inicio')
+    setView('login')
+    try {
+      window.history.replaceState({}, '', '/')
+    } catch {
+      // ignore
+    }
   }
 
   const handleUpdateRecoveredPassword = async (e: React.FormEvent) => {
@@ -122,7 +147,7 @@ export default function App() {
     const { error } = await supabase.auth.updateUser({ password: newPassword })
     setRecoverySaving(false)
     if (error) {
-      setRecoveryMsg(error.message)
+      setRecoveryMsg(translateUserError(error.message))
     } else {
       setRecoveryMode(false)
       setNewPassword('')
@@ -148,10 +173,10 @@ export default function App() {
 
   if (recoveryMode) {
     return (
-      <div className="min-h-screen bg-[#F0F2F5] flex items-center justify-center px-4">
-        <form onSubmit={handleUpdateRecoveredPassword} className="w-full max-w-sm bg-white border border-[#E2E6EC] rounded-3xl p-7 shadow-xl space-y-4">
-          <h1 className="text-xl font-black text-[#0A1628]">Nueva Contraseña</h1>
-          <p className="text-xs text-[#6B7B8F]">Ingresa tu nueva contraseña para continuar en Elevate Node.</p>
+      <div className="min-h-screen pearl-bg flex items-center justify-center px-4">
+        <form onSubmit={handleUpdateRecoveredPassword} className="w-full max-w-sm glass-card-light rounded-3xl p-7 space-y-4">
+          <h1 className="text-xl font-bold text-[#0A1628]">Nueva contraseña</h1>
+          <p className="text-xs text-[#5C6D85]">Ingresa una nueva contraseña para continuar en Elevate Node.</p>
           <input
             type="password"
             minLength={6}
@@ -159,15 +184,15 @@ export default function App() {
             placeholder="Mínimo 6 caracteres"
             value={newPassword}
             onChange={e => setNewPassword(e.target.value)}
-            className="w-full bg-[#F0F2F5] border border-[#E2E6EC] rounded-xl px-4 py-3 text-sm text-[#0A1628] outline-none focus:border-[#0A1628]"
+            className="w-full glass-input-light rounded-xl px-4 py-3 text-sm text-[#0A1628] outline-none"
           />
-          {recoveryMsg && <p className="text-xs text-red-600 font-bold">{recoveryMsg}</p>}
+          {recoveryMsg && <p className="text-xs text-rose-600 font-semibold">{recoveryMsg}</p>}
           <button
             type="submit"
             disabled={recoverySaving}
-            className="btn-cta w-full py-3 rounded-xl text-sm disabled:opacity-50"
+            className="btn-cta w-full py-3 rounded-xl text-sm disabled:opacity-50 cursor-pointer"
           >
-            {recoverySaving ? 'Actualizando...' : 'Guardar Nueva Contraseña'}
+            {recoverySaving ? 'Actualizando...' : 'Guardar nueva contraseña'}
           </button>
         </form>
       </div>
@@ -176,7 +201,7 @@ export default function App() {
 
   if (manageToken) {
     return (
-      <Suspense fallback={<div className="min-h-screen bg-[#F0F2F5] flex items-center justify-center text-[#0A1628]">Cargando...</div>}>
+      <Suspense fallback={<div className="min-h-screen pearl-bg flex items-center justify-center text-[#0A1628] text-sm">Cargando cita...</div>}>
         <ManageAppointmentPage
           token={manageToken}
           onBack={() => {
@@ -196,12 +221,28 @@ export default function App() {
     )
   }
 
-  if (loading) return <div className="min-h-screen bg-[#F0F2F5] flex items-center justify-center text-[#0A1628]">Cargando...</div>
+  if (loading) {
+    return (
+      <div className="min-h-screen pearl-bg flex items-center justify-center">
+        <div className="glass-card-light rounded-2xl px-6 py-4 flex items-center gap-3 text-sm font-medium text-[#0A1628]">
+          <span className="w-4 h-4 border-2 border-[#0A1628] border-t-transparent rounded-full animate-spin" />
+          <span>Cargando...</span>
+        </div>
+      </div>
+    )
+  }
+
   if (view === 'login') return <LoginPage onGuestLogin={handleGuestLogin} />
 
+  const navItems: Array<{ id: BottomTab; label: string; icon: React.ReactNode }> = [
+    { id: 'inicio',  label: 'Inicio',  icon: <Home className="w-4 h-4" /> },
+    { id: 'citas',   label: 'Citas',   icon: <Calendar className="w-4 h-4" /> },
+    { id: 'alertas', label: 'Avisos',  icon: <Bell className="w-4 h-4" /> },
+    { id: 'perfil',  label: 'Cuenta',  icon: <User className="w-4 h-4" /> },
+  ]
+
   return (
-    <div className="relative min-h-screen">
-      {/* Pop-up Realtime global + Pestaña Alertas */}
+    <div className="relative min-h-screen pearl-bg">
       <Suspense fallback={null}>
         <NotificationCenter
           userId={user?.isGuest ? undefined : user?.id}
@@ -213,7 +254,7 @@ export default function App() {
       </Suspense>
 
       {tab !== 'alertas' && (
-        <Suspense fallback={<div className="min-h-screen bg-[#F0F2F5] flex items-center justify-center text-[#0A1628]">Cargando...</div>}>
+        <Suspense fallback={<div className="min-h-screen pearl-bg flex items-center justify-center text-[#0A1628] text-sm">Cargando...</div>}>
           {tab === 'citas' ? (
             <AppointmentsPage
               onExplore={() => { setTab('inicio'); setView('lobby'); setSelectedBiz(null) }}
@@ -222,10 +263,11 @@ export default function App() {
           ) : tab === 'perfil' ? (
             <ProfilePage
               userId={user?.isGuest ? undefined : user?.id}
-              userEmail={user?.email || 'invitado@elevatenode.com'}
-              userName={user?.isGuest ? 'Invitada' : (user?.email?.split('@')[0] || 'Clienta')}
+              userEmail={user?.isGuest ? '' : (user?.email || '')}
+              userName={user?.isGuest ? 'Visitante' : (user?.fullName || user?.email?.split('@')[0] || 'Cliente')}
               onGoToAppointments={() => setTab('citas')}
               onPhoneSaved={setClientPhone}
+              onRequestLogin={handleRequestLogin}
             />
           ) : view === 'business' && selectedBiz ? (
             <BusinessPage
@@ -234,7 +276,8 @@ export default function App() {
               tab={tab === 'inicio' ? 'inicio' : 'perfil'}
               onTabChange={(next) => setTab(next === 'ajustes' ? 'perfil' : next)}
               userId={user?.isGuest ? undefined : user?.id}
-              userName={user?.isGuest ? '' : (user?.email?.split('@')[0] || '')}
+              userName={user?.isGuest ? '' : (user?.fullName || user?.email?.split('@')[0] || '')}
+              userEmail={user?.isGuest ? '' : (user?.email || '')}
             />
           ) : (
             <LobbyPage onSelectBusiness={handleSelectBiz} />
@@ -242,37 +285,40 @@ export default function App() {
         </Suspense>
       )}
 
-      {/* Barra de navegación inferior global persistente */}
-      <nav className="fixed bottom-0 inset-x-0 bg-white border-t border-[#E2E6EC] z-40 max-w-2xl mx-auto">
-        <div className="flex">
-          {(['inicio', 'citas', 'alertas', 'perfil'] as const).map(t => {
-            const icons: Record<typeof t, string> = { inicio: '🏠', citas: '📅', alertas: '🔔', perfil: '👤' }
-            const labels: Record<typeof t, string> = { inicio: 'Inicio', citas: 'Citas', alertas: 'Alertas', perfil: 'Perfil' }
-            const isActive = tab === t
-            return (
-              <button
-                key={t}
-                onClick={() => {
-                  setTab(t)
-                  if (t === 'inicio' && !selectedBiz) setView('lobby')
-                }}
-                className={`relative flex-1 flex flex-col items-center gap-1 py-3 transition ${isActive ? 'text-[#0A1628]' : 'text-[#A0ADB8]'}`}
-              >
-                <span className="text-lg relative">
-                  {icons[t]}
-                  {t === 'alertas' && unreadCount > 0 && (
-                    <span className="absolute -top-1 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-black flex items-center justify-center">
-                      {unreadCount}
-                    </span>
-                  )}
-                </span>
-                <span className={`text-[10px] font-bold ${isActive ? 'text-[#0A1628]' : 'text-[#A0ADB8]'}`}>{labels[t]}</span>
-                {isActive && <div className="w-1 h-1 rounded-full bg-[#D4A017]" />}
-              </button>
-            )
-          })}
-        </div>
-      </nav>
+      {/* Glass Floating Dock */}
+      <div className="fixed bottom-3 inset-x-0 z-40 px-4 pointer-events-none">
+        <nav className="max-w-md mx-auto glass-dock-light rounded-2xl px-2 py-1.5 pointer-events-auto">
+          <div className="grid grid-cols-4 gap-1">
+            {navItems.map(item => {
+              const isActive = tab === item.id
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => {
+                    setTab(item.id)
+                    if (item.id === 'inicio' && !selectedBiz) setView('lobby')
+                  }}
+                  className={`relative flex flex-col items-center justify-center gap-1 py-2 rounded-xl transition cursor-pointer ${
+                    isActive
+                      ? 'bg-[#0A1628] text-[#F4D584] shadow-sm'
+                      : 'text-[#5C6D85] hover:text-[#0A1628] hover:bg-[#0A1628]/[0.04]'
+                  }`}
+                >
+                  <span className="relative">
+                    {item.icon}
+                    {item.id === 'alertas' && unreadCount > 0 && (
+                      <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">
+                        {unreadCount}
+                      </span>
+                    )}
+                  </span>
+                  <span className="text-[10px] font-semibold leading-none">{item.label}</span>
+                </button>
+              )
+            })}
+          </div>
+        </nav>
+      </div>
     </div>
   )
 }

@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '../lib/supabase'
 import type { ClientProfile } from '../types'
+import { DEMO_CLIENTS } from '../data/demoSandbox'
+import { translateUserError } from '../lib/uiUtils'
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -36,6 +38,11 @@ export function useManageClients(businessId?: string) {
   const [error, setError] = useState<string | null>(null)
 
   const fetchClients = useCallback(async () => {
+    if (businessId === 'demo-sandbox') {
+      setClients(DEMO_CLIENTS)
+      setLoading(false)
+      return
+    }
     if (!businessId || !UUID_REGEX.test(businessId)) {
       setClients([])
       setLoading(false)
@@ -70,7 +77,7 @@ export function useManageClients(businessId?: string) {
         }))
       )
     } catch (err: any) {
-      setError(err.message || 'Error cargando clientas')
+      setError(translateUserError(err?.message, 'No pudimos cargar los clientes.'))
     } finally {
       setLoading(false)
     }

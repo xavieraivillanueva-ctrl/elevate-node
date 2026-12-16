@@ -1,68 +1,25 @@
 import React, { useState } from 'react'
 import { ElevateLogo } from '../components/ElevateLogo'
-import { Eye, EyeOff, Lock, Mail, ArrowRight, Building2, Shield, Sparkles, Check } from 'lucide-react'
+import { CategoryIcon } from '../components/CategoryIcon'
+import { VERTICAL_LIST } from '../data/verticalPersonalities'
+import { translateUserError } from '../lib/uiUtils'
+import { Eye, EyeOff, Lock, Mail, ArrowRight, Building2, Check, Compass, ShieldCheck } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import type { VerticalKey } from '../types'
 
 interface LoginPageProps {
-  onLogin: (
-    partner: { name: string; business: string; email: string; type?: string },
-    targetSection?: 'cockpit' | 'agenda' | 'clientas' | 'escaparate' | 'servicios' | 'staff' | 'contabilidad' | 'inventario' | 'ajustes'
-  ) => void
+  onDemoLogin: () => void
+  onAuthSuccess?: (targetSection?: 'cockpit' | 'escaparate') => void
 }
 
 type AuthMode = 'login' | 'register' | 'recovery'
 
 const showDemoMode = import.meta.env.VITE_ENABLE_DEMO_MODE !== 'false'
 
-interface BusinessTypeOption {
-  id: string
-  label: string
-  icon: string
-  description: string
-}
-
-// Los 6 giros reales están soportados directamente en public.businesses.type (C1.1)
-
-const BUSINESS_TYPES: BusinessTypeOption[] = [
-  { id: 'barberia', label: 'Barbería', icon: '💈', description: 'Cortes, barba y grooming' },
-  { id: 'nails',    label: 'Salón de Uñas', icon: '💅', description: 'Manicure, gelish y acrílico' },
-  { id: 'spa',      label: 'Spa & Wellness', icon: '🌿', description: 'Masajes y relajación' },
-  { id: 'estetica', label: 'Clínica / Estética', icon: '✨', description: 'Tratamientos y faciales' },
-  { id: 'salon',    label: 'Salón / Peluquería', icon: '✂️', description: 'Colorimetría y peinado' },
-  { id: 'lashes',   label: 'Pestañas & Cejas', icon: '👁️', description: 'Extensiones y lifting' },
-]
-
-// Traductor integral de errores de autenticación a Español
-function translateAuthError(rawMsg: string): string {
-  const msg = rawMsg.toLowerCase()
-  if (msg.includes('database error saving new user')) {
-    return 'Accediendo al panel de configuración en modo seguro...'
-  }
-  if (msg.includes('user already registered') || msg.includes('already registered')) {
-    return 'Este correo ya se encuentra registrado. Por favor inicia sesión.'
-  }
-  if (msg.includes('invalid login credentials') || msg.includes('invalid credentials')) {
-    return 'Correo o contraseña incorrectos. Revisa tus credenciales.'
-  }
-  if (msg.includes('password should be at least') || msg.includes('password must be')) {
-    return 'La contraseña debe contener al menos 6 caracteres.'
-  }
-  if (msg.includes('email rate limit exceeded') || msg.includes('rate limit')) {
-    return 'Demasiados intentos seguidos. Por favor espera un momento e intenta de nuevo.'
-  }
-  if (msg.includes('signup requires a valid password') || msg.includes('missing password')) {
-    return 'Por favor ingresa una contraseña válida.'
-  }
-  if (msg.includes('invalid email')) {
-    return 'Por favor introduce un correo electrónico válido.'
-  }
-  return rawMsg
-}
-
-export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
+export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess }) => {
   const [mode, setMode] = useState<AuthMode>('login')
   const [businessName, setBusinessName] = useState('')
-  const [businessType, setBusinessType] = useState('barberia')
+  const [verticalKey, setVerticalKey] = useState<VerticalKey>('general')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPwd, setShowPwd] = useState(false)
@@ -70,6 +27,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
   const [googleLoading, setGoogleLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
   const [successMsg, setSuccessMsg] = useState('')
+
+  const selectedVertical = VERTICAL_LIST.find(v => v.id === verticalKey) || VERTICAL_LIST[0]
 
   const handleGoogleLogin = async () => {
     setGoogleLoading(true)
@@ -81,11 +40,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
         options: { redirectTo: window.location.origin },
       })
       if (error) {
-        setErrorMsg(translateAuthError(error.message))
+        setErrorMsg(translateUserError(error.message, 'No se pudo iniciar sesión con Google.'))
         setGoogleLoading(false)
       }
     } catch (err: any) {
-      setErrorMsg(translateAuthError(err?.message || 'No se pudo conectar con Google'))
+      setErrorMsg(translateUserError(err?.message, 'No se pudo conectar con Google.'))
       setGoogleLoading(false)
     }
   }
@@ -95,26 +54,21 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
     setLoading(true)
     setErrorMsg('')
     setSuccessMsg('')
-    
+
     try {
       const { data, error } = await supabase.auth.signInWithPassword({
-        email,
+        email: email.trim(),
         password,
       })
 
       if (error) {
-        setErrorMsg(translateAuthError(error.message))
-        setLoading(false)
-      } else if (data?.user) {
-        onLogin({
-          name: data.user.email?.split('@')[0] || 'Socio',
-          business: data.user.user_metadata?.business_name || 'Mi Negocio',
-          email: data.user.email || email,
-          type: data.user.user_metadata?.business_type || 'barberia',
-        }, 'cockpit')
+        setErrorMsg(translateUserError(error.message))
+      } else if (data?.session) {
+        onAuthSuccess?.('cockpit')
       }
     } catch (err: any) {
-      setErrorMsg(translateAuthError(err?.message || 'Error al iniciar sesión'))
+      setErrorMsg(translateUserError(err?.message, 'No pudimos iniciar sesión.'))
+    } finally {
       setLoading(false)
     }
   }
@@ -122,7 +76,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!email.trim()) {
-      setErrorMsg('Ingresa tu correo electrónico para enviarte el enlace de recuperación.')
+      setErrorMsg('Ingresa tu correo electrónico para enviarte el enlace.')
       return
     }
     setLoading(true)
@@ -133,12 +87,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
         redirectTo: window.location.origin,
       })
       if (error) {
-        setErrorMsg(translateAuthError(error.message))
+        setErrorMsg(translateUserError(error.message))
       } else {
-        setSuccessMsg('Te enviamos un correo con el enlace para restablecer tu contraseña.')
+        setSuccessMsg('Te enviamos un enlace seguro a tu correo para restablecer tu contraseña.')
       }
     } catch (err: any) {
-      setErrorMsg(translateAuthError(err?.message || 'No se pudo enviar el correo de recuperación'))
+      setErrorMsg(translateUserError(err?.message, 'No se pudo enviar el enlace de recuperación.'))
     } finally {
       setLoading(false)
     }
@@ -151,202 +105,176 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
     setSuccessMsg('')
 
     if (!businessName.trim()) {
-      setErrorMsg('Por favor ingresa el nombre de tu negocio.')
+      setErrorMsg('Ingresa el nombre comercial de tu negocio.')
       setLoading(false)
       return
     }
 
     try {
       const { data, error } = await supabase.auth.signUp({
-        email,
+        email: email.trim(),
         password,
         options: {
           data: {
             role: 'partner',
             business_name: businessName.trim(),
-            business_type: businessType,
-            category_key: businessType,
+            business_type: selectedVertical.dbType,
+            vertical_key: selectedVertical.id,
           },
         },
       })
-      
+
       if (error) {
-        const translated = translateAuthError(error.message)
-        // Si el fallo es de base de datos interno de Supabase al insertar auth user trigger,
-        // garantizamos la continuidad del socio permitiéndole ingresar inmediatamente a configurar su escaparate
-        if (error.message.toLowerCase().includes('database error')) {
-          onLogin(
-            {
-              name: businessName.trim(),
-              business: businessName.trim(),
-              email,
-              type: businessType,
-            },
-            'escaparate'
-          )
-          return
-        }
-        setErrorMsg(translated)
-        setLoading(false)
+        setErrorMsg(translateUserError(error.message, 'No se pudo completar el registro. Verifica tus datos.'))
+        return
+      }
+
+      if (data?.session) {
+        onAuthSuccess?.('escaparate')
       } else {
-        // Redirección inmediata garantizada al Escaparate B2C (Storefront Studio)
-        onLogin(
-          {
-            name: businessName.trim(),
-            business: businessName.trim(),
-            email: data?.user?.email || email,
-            type: businessType,
-          },
-          'escaparate'
-        )
+        setSuccessMsg('Cuenta creada. Revisa tu correo electrónico para confirmar tu acceso e iniciar sesión.')
+        setMode('login')
       }
     } catch (err: any) {
-      // Fallback de resiliencia: no bloquear el flujo de onboarding
-      onLogin(
-        {
-          name: businessName.trim(),
-          business: businessName.trim(),
-          email,
-          type: businessType,
-        },
-        'escaparate'
-      )
+      setErrorMsg(translateUserError(err?.message, 'No pudimos crear la cuenta en este momento.'))
     } finally {
       setLoading(false)
     }
   }
 
   return (
-    <div className="min-h-screen bg-[#070E1A] circuit-bg flex flex-col">
+    <div className="min-h-screen obsidian-bg flex flex-col justify-between relative overflow-hidden">
+      {/* Ambient top gold hairline */}
+      <div className="h-[2px] w-full bg-gradient-to-r from-transparent via-[#D8B25A]/70 to-transparent" />
 
-      {/* Cyan accent line top */}
-      <div className="h-1 w-full" style={{ background: 'linear-gradient(90deg, #00F0FF 0%, #E5A93C 50%, #00F0FF 100%)' }} />
-
-      <div className="flex-1 flex flex-col items-center justify-center px-4 py-8 md:py-12">
-
-        {/* Logo */}
-        <div className="mb-8 text-center">
-          <ElevateLogo variant="dark" size="lg" showTagline tagline="PLATAFORMA B2B DE GESTIÓN PARA NEGOCIOS DE BELLEZA" />
+      <div className="flex-1 flex flex-col items-center justify-center px-4 py-8 md:py-12 relative z-10">
+        {/* Official Logo */}
+        <div className="mb-7 text-center">
+          <ElevateLogo variant="dark" size="lg" showTagline tagline="GESTIÓN Y RESERVAS PARA TU NEGOCIO" />
         </div>
 
-        {/* Card principal */}
-        <div className="w-full max-w-lg bg-[#0D1B2E] border border-[#1C2F4A] rounded-3xl p-6 md:p-8 shadow-2xl shadow-black/70">
-
-          {/* Selector de Pestañas: Iniciar Sesión vs Registro */}
-          <div className="flex bg-[#111D35] p-1 rounded-2xl border border-[#1C2F4A] mb-6">
+        {/* Main Glass Card */}
+        <div className={`w-full ${mode === 'register' ? 'max-w-2xl' : 'max-w-md'} glass-card rounded-3xl p-6 sm:p-8 transition-all duration-300`}>
+          {/* Mode Tabs */}
+          <div className="flex bg-white/[0.04] p-1 rounded-2xl border border-white/[0.08] mb-6">
             <button
               type="button"
               onClick={() => { setMode('login'); setErrorMsg(''); setSuccessMsg('') }}
-              className={`flex-1 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition cursor-pointer ${
+              className={`flex-1 py-2.5 rounded-xl text-xs font-bold tracking-wide transition cursor-pointer ${
                 mode === 'login'
-                  ? 'bg-[#00F0FF] text-[#070E1A] shadow-[0_0_15px_rgba(0,240,255,0.4)]'
-                  : 'text-[#8CA4C0] hover:text-white'
+                  ? 'bg-[#D8B25A] text-[#070D19] shadow-[0_6px_20px_rgba(216,178,90,0.28)]'
+                  : 'text-[#9AB0CA] hover:text-white'
               }`}
             >
-              Iniciar Sesión
+              Iniciar sesión
             </button>
             <button
               type="button"
               onClick={() => { setMode('register'); setErrorMsg(''); setSuccessMsg('') }}
-              className={`flex-1 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition cursor-pointer ${
+              className={`flex-1 py-2.5 rounded-xl text-xs font-bold tracking-wide transition cursor-pointer ${
                 mode === 'register'
-                  ? 'bg-[#E5A93C] text-[#070E1A] shadow-[0_0_15px_rgba(229,169,60,0.4)]'
-                  : 'text-[#8CA4C0] hover:text-white'
+                  ? 'bg-[#D8B25A] text-[#070D19] shadow-[0_6px_20px_rgba(216,178,90,0.28)]'
+                  : 'text-[#9AB0CA] hover:text-white'
               }`}
             >
-              Registrar Negocio
+              Registrar negocio
             </button>
           </div>
 
-          {/* Badge seguridad */}
-          <div className="flex items-center justify-center gap-2 mb-4 py-1.5 px-3.5 bg-[#111D35]/80 border border-[#1C2F4A] rounded-2xl w-fit mx-auto">
-            <Shield className="w-3.5 h-3.5 text-[#00F0FF]" />
-            <span className="text-[11px] font-bold text-[#00F0FF] tracking-wider uppercase">
-              {mode === 'login' ? 'Acceso Autorizado de Socio' : 'Onboarding Express de Negocio'}
-            </span>
-          </div>
-
+          {/* Heading */}
           <div className="text-center mb-6">
-            <h1 className="text-2xl font-black text-white leading-tight">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.05] border border-white/[0.09] text-[11px] font-semibold text-[#D8B25A] mb-3">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>
+                {mode === 'login'
+                  ? 'Acceso para negocios afiliados'
+                  : mode === 'register'
+                    ? 'Configura tu negocio en un minuto'
+                    : 'Recuperación de cuenta'}
+              </span>
+            </div>
+            <h1 className="text-2xl font-bold text-white tracking-tight">
               {mode === 'login'
-                ? 'Panel del Socio'
+                ? 'Bienvenido de vuelta'
                 : mode === 'register'
-                  ? 'Comienza a Crecer con Elevate'
-                  : 'Recuperar Contraseña'}
+                  ? 'Crea tu cuenta comercial'
+                  : 'Restablecer contraseña'}
             </h1>
-            <p className="text-xs text-[#8CA4C0] mt-1">
+            <p className="text-xs text-[#9AB0CA] mt-1">
               {mode === 'login'
-                ? 'Ingresa tus credenciales de negocio para acceder al Cockpit'
+                ? 'Ingresa con tu cuenta para administrar tu agenda, equipo y cobros.'
                 : mode === 'register'
-                  ? 'Configura tu cuenta comercial en menos de un minuto'
-                  : 'Te enviaremos un enlace seguro a tu correo'}
+                  ? 'Elige tu giro para adaptar herramientas, vocabulario y reservas a tu medida.'
+                  : 'Te enviaremos un enlace seguro a tu correo electrónico.'}
             </p>
           </div>
 
           {successMsg && (
-            <div className="mb-4 text-xs text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 text-center flex items-center justify-center gap-2">
+            <div className="mb-4 text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-400/30 rounded-xl p-3.5 flex items-center gap-2">
               <Check className="w-4 h-4 shrink-0 text-emerald-400" />
               <span>{successMsg}</span>
             </div>
           )}
 
           {errorMsg && (
-            <div className="mb-4 text-xs text-red-400 bg-red-400/10 border border-red-400/20 rounded-xl p-3 text-center">
+            <div className="mb-4 text-xs text-rose-300 bg-rose-500/10 border border-rose-400/25 rounded-xl p-3.5 text-center">
               {errorMsg}
             </div>
           )}
 
-          {/* ────────────────── MODO INICIAR SESIÓN ────────────────── */}
+          {/* LOGIN */}
           {mode === 'login' && (
             <form onSubmit={handleLogin} className="space-y-4">
-              {/* Email */}
               <div>
-                <label className="text-xs font-bold text-[#8CA4C0] uppercase tracking-wider mb-1.5 block">
-                  Correo del Negocio
+                <label className="text-xs font-semibold text-[#B8C7DC] mb-1.5 block">
+                  Correo electrónico
                 </label>
-                <div className="flex items-center gap-2.5 bg-[#111D35] border border-[#1C2F4A] rounded-xl px-3.5 py-3 focus-within:border-[#00F0FF] transition">
-                  <Mail className="w-4 h-4 text-[#8CA4C0] shrink-0" />
+                <div className="flex items-center gap-2.5 glass-input rounded-xl px-3.5 py-3">
+                  <Mail className="w-4 h-4 text-[#8EA3BE] shrink-0" />
                   <input
                     type="email"
-                    placeholder="socio@negocio.com"
+                    placeholder="nombre@tunegocio.com"
                     value={email}
                     onChange={e => setEmail(e.target.value)}
                     required
-                    className="bg-transparent text-sm text-white outline-none w-full placeholder:text-[#3A4F6A]"
+                    className="bg-transparent text-sm text-white outline-none w-full placeholder:text-[#5B728F]"
                   />
                 </div>
               </div>
 
-              {/* Password */}
               <div>
-                <label className="text-xs font-bold text-[#8CA4C0] uppercase tracking-wider mb-1.5 block">
+                <label className="text-xs font-semibold text-[#B8C7DC] mb-1.5 block">
                   Contraseña
                 </label>
-                <div className="flex items-center gap-2.5 bg-[#111D35] border border-[#1C2F4A] rounded-xl px-3.5 py-3 focus-within:border-[#00F0FF] transition">
-                  <Lock className="w-4 h-4 text-[#8CA4C0] shrink-0" />
+                <div className="flex items-center gap-2.5 glass-input rounded-xl px-3.5 py-3">
+                  <Lock className="w-4 h-4 text-[#8EA3BE] shrink-0" />
                   <input
                     type={showPwd ? 'text' : 'password'}
                     placeholder="••••••••"
                     value={password}
                     onChange={e => setPassword(e.target.value)}
                     required
-                    className="bg-transparent text-sm text-white outline-none w-full placeholder:text-[#3A4F6A]"
+                    className="bg-transparent text-sm text-white outline-none w-full placeholder:text-[#5B728F]"
                   />
-                  <button type="button" onClick={() => setShowPwd(!showPwd)} className="text-[#8CA4C0] hover:text-white transition cursor-pointer">
+                  <button
+                    type="button"
+                    onClick={() => setShowPwd(!showPwd)}
+                    className="text-[#8EA3BE] hover:text-white transition cursor-pointer"
+                  >
                     {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
               </div>
 
-              <div className="flex justify-between items-center text-xs">
-                <label className="flex items-center gap-2 text-[#8CA4C0] cursor-pointer">
-                  <input type="checkbox" className="w-3.5 h-3.5 accent-[#00F0FF] rounded" defaultChecked />
+              <div className="flex justify-between items-center text-xs pt-0.5">
+                <label className="flex items-center gap-2 text-[#9AB0CA] cursor-pointer">
+                  <input type="checkbox" className="w-3.5 h-3.5 accent-[#D8B25A] rounded" defaultChecked />
                   Mantener sesión activa
                 </label>
                 <button
                   type="button"
                   onClick={() => { setMode('recovery'); setErrorMsg(''); setSuccessMsg('') }}
-                  className="text-[#E5A93C] hover:underline font-semibold cursor-pointer"
+                  className="text-[#D8B25A] hover:text-[#E8C875] font-semibold cursor-pointer transition"
                 >
                   ¿Olvidaste tu contraseña?
                 </button>
@@ -355,32 +283,29 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
               <button
                 type="submit"
                 disabled={loading || !email || !password}
-                className="w-full py-3.5 rounded-xl text-sm flex items-center justify-center gap-2 font-black mt-3
-                  bg-gradient-to-r from-[#0D1B2E] to-[#111D35] border border-[#00F0FF]
-                  text-[#00F0FF] uppercase tracking-wider hover:shadow-[0_0_20px_rgba(0,240,255,0.4)] transition
-                  disabled:opacity-50 cursor-pointer"
+                className="w-full py-3.5 rounded-xl text-sm flex items-center justify-center gap-2 btn-gold mt-2 disabled:opacity-50 cursor-pointer"
               >
                 {loading ? (
-                  <span className="w-4 h-4 border-2 border-[#00F0FF] border-t-transparent rounded-full animate-spin" />
+                  <span className="w-4 h-4 border-2 border-[#070D19] border-t-transparent rounded-full animate-spin" />
                 ) : (
                   <>
-                    <span>Acceder al Cockpit</span>
+                    <span>Entrar a mi panel</span>
                     <ArrowRight className="w-4 h-4" />
                   </>
                 )}
               </button>
 
               <div className="relative flex items-center py-1">
-                <div className="flex-grow border-t border-[#1C2F4A]" />
-                <span className="mx-3 text-[10px] font-bold uppercase tracking-wider text-[#4F688A]">o continúa con</span>
-                <div className="flex-grow border-t border-[#1C2F4A]" />
+                <div className="flex-grow border-t border-white/[0.08]" />
+                <span className="mx-3 text-[11px] font-medium text-[#7C93B0]">o continúa con</span>
+                <div className="flex-grow border-t border-white/[0.08]" />
               </div>
 
               <button
                 type="button"
                 disabled={googleLoading}
                 onClick={handleGoogleLogin}
-                className="w-full py-3 rounded-xl bg-white hover:bg-slate-100 text-[#0A1628] text-xs font-black flex items-center justify-center gap-2.5 transition cursor-pointer disabled:opacity-50"
+                className="w-full py-3 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] border border-white/[0.12] text-white text-xs font-semibold flex items-center justify-center gap-2.5 transition cursor-pointer disabled:opacity-50"
               >
                 <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
                   <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
@@ -388,40 +313,40 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                   <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z" />
                   <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.37 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z" />
                 </svg>
-                <span>{googleLoading ? 'Redirigiendo a Google...' : 'Continuar con Google'}</span>
+                <span>{googleLoading ? 'Conectando con Google...' : 'Continuar con Google'}</span>
               </button>
 
               {showDemoMode && (
-                <div className="pt-2">
+                <div className="pt-1">
                   <button
                     type="button"
-                    onClick={() => onLogin({ name: 'Xavier Villanueva', business: 'Urban Barbería', email: 'socio@elevatenode.com' })}
-                    className="w-full py-2.5 rounded-xl border border-[#00F0FF]/30 bg-[#00F0FF]/5 text-xs font-bold text-[#00F0FF] flex items-center justify-center gap-2 hover:bg-[#00F0FF]/15 transition cursor-pointer"
+                    onClick={onDemoLogin}
+                    className="w-full py-2.5 rounded-xl btn-glass text-xs font-semibold text-[#C8D6E8] flex items-center justify-center gap-2 cursor-pointer"
                   >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>Acceso Demo Directo al Cockpit</span>
+                    <Compass className="w-3.5 h-3.5 text-[#D8B25A]" />
+                    <span>Explorar demostración interactiva</span>
                   </button>
                 </div>
               )}
             </form>
           )}
 
-          {/* ────────────────── MODO RECUPERAR CONTRASEÑA ────────────────── */}
+          {/* RECOVERY */}
           {mode === 'recovery' && (
             <form onSubmit={handleResetPassword} className="space-y-4">
               <div>
-                <label className="text-xs font-bold text-[#8CA4C0] uppercase tracking-wider mb-1.5 block">
-                  Correo del Negocio
+                <label className="text-xs font-semibold text-[#B8C7DC] mb-1.5 block">
+                  Correo de tu cuenta
                 </label>
-                <div className="flex items-center gap-2.5 bg-[#111D35] border border-[#1C2F4A] rounded-xl px-3.5 py-3 focus-within:border-[#00F0FF] transition">
-                  <Mail className="w-4 h-4 text-[#8CA4C0] shrink-0" />
+                <div className="flex items-center gap-2.5 glass-input rounded-xl px-3.5 py-3">
+                  <Mail className="w-4 h-4 text-[#8EA3BE] shrink-0" />
                   <input
                     type="email"
-                    placeholder="socio@negocio.com"
+                    placeholder="nombre@tunegocio.com"
                     value={email}
                     onChange={e => setEmail(e.target.value)}
                     required
-                    className="bg-transparent text-sm text-white outline-none w-full placeholder:text-[#3A4F6A]"
+                    className="bg-transparent text-sm text-white outline-none w-full placeholder:text-[#5B728F]"
                   />
                 </div>
               </div>
@@ -429,9 +354,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
               <button
                 type="submit"
                 disabled={loading || !email}
-                className="w-full py-3.5 rounded-xl text-sm flex items-center justify-center gap-2 font-black
-                  bg-[#00F0FF] text-[#070E1A] uppercase tracking-wider hover:brightness-110 transition
-                  disabled:opacity-50 cursor-pointer"
+                className="w-full py-3.5 rounded-xl text-sm flex items-center justify-center gap-2 btn-gold disabled:opacity-50 cursor-pointer"
               >
                 {loading ? 'Enviando enlace...' : 'Enviar enlace de recuperación'}
               </button>
@@ -439,73 +362,73 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
               <button
                 type="button"
                 onClick={() => { setMode('login'); setErrorMsg(''); setSuccessMsg('') }}
-                className="w-full py-2 text-xs font-bold text-[#8CA4C0] hover:text-white transition cursor-pointer"
+                className="w-full py-2 text-xs font-semibold text-[#9AB0CA] hover:text-white transition cursor-pointer"
               >
-                ← Volver a Iniciar Sesión
+                ← Volver a iniciar sesión
               </button>
             </form>
           )}
 
-          {/* ────────────────── MODO REGISTRAR NEGOCIO (FASE 1) ────────────────── */}
+          {/* REGISTER */}
           {mode === 'register' && (
-            <form onSubmit={handleSignUp} className="space-y-4">
-              {/* Nombre del Negocio */}
+            <form onSubmit={handleSignUp} className="space-y-5">
               <div>
-                <label className="text-xs font-bold text-[#8CA4C0] uppercase tracking-wider mb-1.5 block">
-                  Nombre Comercial del Negocio
+                <label className="text-xs font-semibold text-[#B8C7DC] mb-1.5 block">
+                  Nombre comercial del negocio
                 </label>
-                <div className="flex items-center gap-2.5 bg-[#111D35] border border-[#1C2F4A] rounded-xl px-3.5 py-3 focus-within:border-[#E5A93C] transition">
-                  <Building2 className="w-4 h-4 text-[#8CA4C0] shrink-0" />
+                <div className="flex items-center gap-2.5 glass-input rounded-xl px-3.5 py-3">
+                  <Building2 className="w-4 h-4 text-[#8EA3BE] shrink-0" />
                   <input
                     type="text"
-                    placeholder="ej. Barbería Vintage Studio"
+                    placeholder="ej. Clínica Dental Centro o Atelier Norte"
                     value={businessName}
                     onChange={e => setBusinessName(e.target.value)}
                     required
-                    className="bg-transparent text-sm text-white outline-none w-full placeholder:text-[#3A4F6A]"
+                    className="bg-transparent text-sm text-white outline-none w-full placeholder:text-[#5B728F]"
                   />
                 </div>
               </div>
 
-              {/* Selector Visual de Giro del Negocio */}
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <label className="text-xs font-bold text-[#8CA4C0] uppercase tracking-wider">
-                    Giro del Negocio
+                  <label className="text-xs font-semibold text-[#B8C7DC]">
+                    Giro del negocio
                   </label>
-                  <span className="text-[10px] text-[#00F0FF] font-semibold flex items-center gap-1">
-                    <Sparkles className="w-3 h-3" /> Adaptación instantánea
+                  <span className="text-[11px] text-[#D8B25A] font-medium">
+                    Personaliza tu panel automáticamente
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2.5">
-                  {BUSINESS_TYPES.map(bt => {
-                    const isSelected = businessType === bt.id
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-60 overflow-y-auto pr-1">
+                  {VERTICAL_LIST.map(vt => {
+                    const isSelected = verticalKey === vt.id
                     return (
                       <button
-                        key={bt.id}
+                        key={vt.id}
                         type="button"
-                        onClick={() => setBusinessType(bt.id)}
-                        className={`p-3 rounded-2xl border text-left transition relative flex flex-col justify-between cursor-pointer ${
+                        onClick={() => setVerticalKey(vt.id)}
+                        className={`p-3 rounded-2xl border text-left transition relative flex flex-col gap-2 cursor-pointer ${
                           isSelected
-                            ? 'bg-[#111D35] border-[#00F0FF] shadow-[0_0_15px_rgba(0,240,255,0.25)] ring-1 ring-[#00F0FF]'
-                            : 'bg-[#111D35]/40 border-[#1C2F4A] hover:border-[#8CA4C0]/40 text-[#8CA4C0]'
+                            ? 'bg-[#D8B25A]/15 border-[#D8B25A] shadow-[0_0_20px_rgba(216,178,90,0.18)]'
+                            : 'bg-white/[0.03] border-white/[0.08] hover:border-white/25 hover:bg-white/[0.06]'
                         }`}
                       >
-                        <div className="flex items-start justify-between">
-                          <span className="text-2xl mb-1">{bt.icon}</span>
+                        <div className="flex items-center justify-between">
+                          <span className={`w-8 h-8 rounded-xl flex items-center justify-center ${
+                            isSelected ? 'bg-[#D8B25A] text-[#070D19]' : 'bg-white/[0.06] text-[#C8D6E8]'
+                          }`}>
+                            <CategoryIcon iconKey={vt.iconKey} className="w-4 h-4" />
+                          </span>
                           {isSelected && (
-                            <span className="w-4 h-4 rounded-full bg-[#00F0FF] text-[#070E1A] flex items-center justify-center text-[10px] font-bold">
-                              ✓
-                            </span>
+                            <Check className="w-3.5 h-3.5 text-[#D8B25A]" />
                           )}
                         </div>
                         <div>
-                          <p className={`text-xs font-bold ${isSelected ? 'text-white' : 'text-[#8CA4C0]'}`}>
-                            {bt.label}
+                          <p className={`text-xs font-bold leading-tight ${isSelected ? 'text-white' : 'text-[#D6E1F0]'}`}>
+                            {vt.label}
                           </p>
-                          <p className="text-[10px] text-[#4F688A] leading-tight mt-0.5">
-                            {bt.description}
+                          <p className="text-[10px] text-[#8EA3BE] leading-snug mt-0.5 line-clamp-2">
+                            {vt.description}
                           </p>
                         </div>
                       </button>
@@ -514,76 +437,75 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                 </div>
               </div>
 
-              {/* Correo */}
-              <div>
-                <label className="text-xs font-bold text-[#8CA4C0] uppercase tracking-wider mb-1.5 block">
-                  Correo Electrónico de Contacto
-                </label>
-                <div className="flex items-center gap-2.5 bg-[#111D35] border border-[#1C2F4A] rounded-xl px-3.5 py-3 focus-within:border-[#E5A93C] transition">
-                  <Mail className="w-4 h-4 text-[#8CA4C0] shrink-0" />
-                  <input
-                    type="email"
-                    placeholder="contacto@tunegocio.com"
-                    value={email}
-                    onChange={e => setEmail(e.target.value)}
-                    required
-                    className="bg-transparent text-sm text-white outline-none w-full placeholder:text-[#3A4F6A]"
-                  />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="text-xs font-semibold text-[#B8C7DC] mb-1.5 block">
+                    Correo electrónico
+                  </label>
+                  <div className="flex items-center gap-2.5 glass-input rounded-xl px-3.5 py-3">
+                    <Mail className="w-4 h-4 text-[#8EA3BE] shrink-0" />
+                    <input
+                      type="email"
+                      placeholder="contacto@tunegocio.com"
+                      value={email}
+                      onChange={e => setEmail(e.target.value)}
+                      required
+                      className="bg-transparent text-sm text-white outline-none w-full placeholder:text-[#5B728F]"
+                    />
+                  </div>
                 </div>
-              </div>
 
-              {/* Contraseña */}
-              <div>
-                <label className="text-xs font-bold text-[#8CA4C0] uppercase tracking-wider mb-1.5 block">
-                  Crea una Contraseña Segura
-                </label>
-                <div className="flex items-center gap-2.5 bg-[#111D35] border border-[#1C2F4A] rounded-xl px-3.5 py-3 focus-within:border-[#E5A93C] transition">
-                  <Lock className="w-4 h-4 text-[#8CA4C0] shrink-0" />
-                  <input
-                    type={showPwd ? 'text' : 'password'}
-                    placeholder="Mínimo 6 caracteres"
-                    value={password}
-                    onChange={e => setPassword(e.target.value)}
-                    required
-                    minLength={6}
-                    className="bg-transparent text-sm text-white outline-none w-full placeholder:text-[#3A4F6A]"
-                  />
-                  <button type="button" onClick={() => setShowPwd(!showPwd)} className="text-[#8CA4C0] hover:text-white transition cursor-pointer">
-                    {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
+                <div>
+                  <label className="text-xs font-semibold text-[#B8C7DC] mb-1.5 block">
+                    Contraseña
+                  </label>
+                  <div className="flex items-center gap-2.5 glass-input rounded-xl px-3.5 py-3">
+                    <Lock className="w-4 h-4 text-[#8EA3BE] shrink-0" />
+                    <input
+                      type={showPwd ? 'text' : 'password'}
+                      placeholder="Mínimo 6 caracteres"
+                      value={password}
+                      onChange={e => setPassword(e.target.value)}
+                      required
+                      minLength={6}
+                      className="bg-transparent text-sm text-white outline-none w-full placeholder:text-[#5B728F]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPwd(!showPwd)}
+                      className="text-[#8EA3BE] hover:text-white transition cursor-pointer"
+                    >
+                      {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
                 </div>
               </div>
 
               <button
                 type="submit"
                 disabled={loading || !businessName || !email || !password}
-                className="w-full py-3.5 rounded-xl text-sm flex items-center justify-center gap-2 font-black mt-3
-                  bg-gradient-to-r from-[#E5A93C] to-[#D4A017] text-[#070E1A] uppercase tracking-wider
-                  hover:shadow-[0_0_20px_rgba(229,169,60,0.5)] transition disabled:opacity-50 cursor-pointer"
+                className="w-full py-3.5 rounded-xl text-sm flex items-center justify-center gap-2 btn-gold disabled:opacity-50 cursor-pointer"
               >
                 {loading ? (
-                  <span className="w-4 h-4 border-2 border-[#070E1A] border-t-transparent rounded-full animate-spin" />
+                  <span className="w-4 h-4 border-2 border-[#070D19] border-t-transparent rounded-full animate-spin" />
                 ) : (
                   <>
                     <Building2 className="w-4 h-4" />
-                    <span>Registrar mi Negocio</span>
+                    <span>Crear cuenta y comenzar</span>
                   </>
                 )}
               </button>
             </form>
           )}
-
         </div>
-
-        {/* Footer */}
-        <p className="text-center text-[10px] text-[#3A4F6A] mt-8 leading-relaxed tracking-wider uppercase">
-          ELEVATE NODE | INFRAESTRUCTURA TECH MULTI-TENANT PARA NEGOCIOS DE BELLEZA<br />
-          www.elevatenode.com · Solo para Socios Autorizados
-        </p>
       </div>
 
-      {/* Cyan accent line bottom */}
-      <div className="h-0.5 w-full" style={{ background: 'linear-gradient(90deg, transparent, #00F0FF, transparent)' }} />
+      {/* Footer */}
+      <footer className="pb-6 px-4 text-center relative z-10">
+        <p className="text-[11px] text-[#7D93B2] tracking-wide">
+          Elevate Node · Plataforma de gestión y reservas para todo tipo de negocios · www.elevatenode.com
+        </p>
+      </footer>
     </div>
   )
 }

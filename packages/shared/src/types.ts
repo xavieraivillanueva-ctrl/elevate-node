@@ -1,5 +1,20 @@
 export type BusinessCategory = 'barberia' | 'lashes' | 'estetica' | 'spa' | 'nails' | 'salon' | 'general';
 
+export type VerticalKey =
+  | 'barberia'
+  | 'lashes'
+  | 'nails'
+  | 'estetica'
+  | 'spa'
+  | 'salon'
+  | 'salud'
+  | 'dental'
+  | 'fitness'
+  | 'veterinaria'
+  | 'consultoria'
+  | 'automotriz'
+  | 'general';
+
 export type DayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
 
 export type DepositType = 'none' | 'fixed' | 'percent';
@@ -115,6 +130,7 @@ export interface Business {
   id: string;
   name: string;
   category: BusinessCategory;
+  verticalKey?: VerticalKey;
   slug: string;
   logoUrl?: string;
   bannerUrl?: string;
@@ -356,11 +372,32 @@ export interface StockAlert {
   description: string;
 }
 
-export const CATEGORIES: { id: BusinessCategory; label: string; icon: string }[] = [
-  { id: 'barberia', label: 'Barbería', icon: '💈' },
-  { id: 'lashes', label: 'Pestañas', icon: '👁️' },
-  { id: 'nails', label: 'Uñas', icon: '💅' },
-  { id: 'estetica', label: 'Estética', icon: '✂️' },
-  { id: 'spa', label: 'Spa', icon: '🌿' },
-  { id: 'salon', label: 'Salón', icon: '💇' },
+export type CategoryIconKey =
+  | 'scissors'
+  | 'eye'
+  | 'sparkles'
+  | 'leaf'
+  | 'palette'
+  | 'stethoscope'
+  | 'smile'
+  | 'dumbbell'
+  | 'paw'
+  | 'briefcase'
+  | 'car'
+  | 'store';
+
+export const CATEGORIES: { id: VerticalKey; dbCategory: BusinessCategory; label: string; iconKey: CategoryIconKey }[] = [
+  { id: 'barberia',    dbCategory: 'barberia', label: 'Barbería',    iconKey: 'scissors' },
+  { id: 'lashes',      dbCategory: 'lashes',   label: 'Pestañas',    iconKey: 'eye' },
+  { id: 'nails',       dbCategory: 'nails',    label: 'Uñas',        iconKey: 'sparkles' },
+  { id: 'estetica',    dbCategory: 'estetica', label: 'Estética',    iconKey: 'palette' },
+  { id: 'spa',         dbCategory: 'spa',      label: 'Spa',         iconKey: 'leaf' },
+  { id: 'salon',       dbCategory: 'salon',    label: 'Salón',       iconKey: 'scissors' },
+  { id: 'salud',       dbCategory: 'general',  label: 'Salud',       iconKey: 'stethoscope' },
+  { id: 'dental',      dbCategory: 'general',  label: 'Dental',      iconKey: 'smile' },
+  { id: 'fitness',     dbCategory: 'general',  label: 'Fitness',     iconKey: 'dumbbell' },
+  { id: 'veterinaria', dbCategory: 'general',  label: 'Veterinaria', iconKey: 'paw' },
+  { id: 'consultoria', dbCategory: 'general',  label: 'Consultoría', iconKey: 'briefcase' },
+  { id: 'automotriz',  dbCategory: 'general',  label: 'Automotriz',  iconKey: 'car' },
+  { id: 'general',     dbCategory: 'general',  label: 'Otros',       iconKey: 'store' },
 ];

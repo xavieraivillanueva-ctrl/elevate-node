@@ -2,22 +2,26 @@ import React, { useState, useEffect, Suspense, lazy } from 'react'
 import './index.css'
 import { LoginPage } from './pages/LoginPage'
 import { supabase } from './lib/supabase'
+import { translateUserError } from './lib/uiUtils'
 
 const CockpitPage = lazy(() => import('./pages/CockpitPage').then(m => ({ default: m.CockpitPage })))
 
+type Section = 'cockpit' | 'agenda' | 'clientas' | 'escaparate' | 'servicios' | 'staff' | 'contabilidad' | 'inventario' | 'perfil' | 'ajustes'
+
 export default function App() {
   const [session, setSession] = useState<any>(null)
-  const [demoUser, setDemoUser] = useState<string | null>(null)
-  const [partnerData, setPartnerData] = useState<{ name: string; business: string; email: string; type?: string } | null>(null)
+  const [isDemoMode, setIsDemoMode] = useState(false)
   const [loading, setLoading] = useState(true)
   const [recoveryMode, setRecoveryMode] = useState(false)
   const [newPassword, setNewPassword] = useState('')
   const [recoveryMsg, setRecoveryMsg] = useState('')
   const [recoverySaving, setRecoverySaving] = useState(false)
+  const [initialSection, setInitialSection] = useState<Section>('cockpit')
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session)
+      if (session) setIsDemoMode(false)
       setLoading(false)
     })
 
@@ -25,6 +29,7 @@ export default function App() {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
       setSession(session)
+      if (session) setIsDemoMode(false)
       if (event === 'PASSWORD_RECOVERY') {
         setRecoveryMode(true)
       }
@@ -32,8 +37,6 @@ export default function App() {
 
     return () => subscription.unsubscribe()
   }, [])
-
-  const [initialSection, setInitialSection] = useState<'cockpit' | 'agenda' | 'clientas' | 'escaparate' | 'servicios' | 'staff' | 'contabilidad' | 'inventario' | 'perfil' | 'ajustes'>('cockpit')
 
   const handleUpdateRecoveredPassword = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -46,7 +49,7 @@ export default function App() {
     const { error } = await supabase.auth.updateUser({ password: newPassword })
     setRecoverySaving(false)
     if (error) {
-      setRecoveryMsg(error.message)
+      setRecoveryMsg(translateUserError(error.message))
     } else {
       setRecoveryMode(false)
       setNewPassword('')
@@ -54,15 +57,22 @@ export default function App() {
   }
 
   if (loading) {
-    return <div className="min-h-screen bg-[#070E1A] flex items-center justify-center text-[#00F0FF]">Cargando...</div>
+    return (
+      <div className="min-h-screen obsidian-bg flex items-center justify-center">
+        <div className="glass-card rounded-2xl px-6 py-4 flex items-center gap-3">
+          <span className="w-4 h-4 border-2 border-[#D8B25A] border-t-transparent rounded-full animate-spin" />
+          <span className="text-sm font-medium text-[#E8EDF5]">Cargando tu espacio...</span>
+        </div>
+      </div>
+    )
   }
 
   if (recoveryMode) {
     return (
-      <div className="min-h-screen bg-[#070E1A] flex items-center justify-center px-4">
-        <form onSubmit={handleUpdateRecoveredPassword} className="w-full max-w-sm bg-[#0D1B2E] border border-[#1C2F4A] rounded-3xl p-6 space-y-4">
-          <h1 className="text-lg font-black text-white">Nueva Contraseña</h1>
-          <p className="text-xs text-[#8CA4C0]">Ingresa tu nueva contraseña para acceder a tu Cockpit.</p>
+      <div className="min-h-screen obsidian-bg flex items-center justify-center px-4">
+        <form onSubmit={handleUpdateRecoveredPassword} className="w-full max-w-sm glass-card rounded-3xl p-7 space-y-4">
+          <h1 className="text-xl font-bold text-white">Nueva contraseña</h1>
+          <p className="text-xs text-[#9AB0CA]">Ingresa una contraseña segura para acceder a tu negocio.</p>
           <input
             type="password"
             minLength={6}
@@ -70,46 +80,65 @@ export default function App() {
             placeholder="Mínimo 6 caracteres"
             value={newPassword}
             onChange={e => setNewPassword(e.target.value)}
-            className="w-full bg-[#111D35] border border-[#1C2F4A] rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-[#00F0FF]"
+            className="w-full glass-input rounded-xl px-4 py-3 text-sm"
           />
-          {recoveryMsg && <p className="text-xs text-red-400 font-bold">{recoveryMsg}</p>}
+          {recoveryMsg && <p className="text-xs text-rose-400 font-semibold">{recoveryMsg}</p>}
           <button
             type="submit"
             disabled={recoverySaving}
-            className="w-full py-3 rounded-xl bg-[#00F0FF] text-[#070E1A] text-xs font-black uppercase cursor-pointer disabled:opacity-50"
+            className="w-full py-3 rounded-xl btn-gold text-xs uppercase tracking-wider cursor-pointer disabled:opacity-50"
           >
-            {recoverySaving ? 'Actualizando...' : 'Guardar Nueva Contraseña'}
+            {recoverySaving ? 'Actualizando...' : 'Guardar nueva contraseña'}
           </button>
         </form>
       </div>
     )
   }
 
-  if (!session && !demoUser) {
+  if (!session && !isDemoMode) {
     return (
       <LoginPage
-        onLogin={(partner, targetSection) => {
+        onDemoLogin={() => {
+          setInitialSection('cockpit')
+          setIsDemoMode(true)
+        }}
+        onAuthSuccess={(targetSection) => {
           if (targetSection) setInitialSection(targetSection)
-          setPartnerData(partner)
-          setDemoUser(partner.name || partner.email)
+          setIsDemoMode(false)
         }}
       />
     )
   }
 
+  const partnerName =
+    isDemoMode
+      ? 'Sofía Mendoza'
+      : (session?.user?.user_metadata?.full_name ||
+         session?.user?.user_metadata?.name ||
+         session?.user?.email?.split('@')[0] ||
+         'Socio')
+
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#070E1A] flex items-center justify-center text-[#00F0FF]">Cargando Cockpit...</div>}>
+    <Suspense
+      fallback={
+        <div className="min-h-screen obsidian-bg flex items-center justify-center">
+          <div className="glass-card rounded-2xl px-6 py-4 flex items-center gap-3">
+            <span className="w-4 h-4 border-2 border-[#D8B25A] border-t-transparent rounded-full animate-spin" />
+            <span className="text-sm font-medium text-[#E8EDF5]">Preparando panel...</span>
+          </div>
+        </div>
+      }
+    >
       <CockpitPage
-        partnerName={partnerData?.name || session?.user?.user_metadata?.business_name || session?.user?.email?.split('@')[0] || demoUser || 'Socio'}
-        partnerBusiness={partnerData?.business || session?.user?.user_metadata?.business_name}
-        partnerType={partnerData?.type || session?.user?.user_metadata?.business_type || session?.user?.user_metadata?.category_key}
+        partnerName={partnerName}
         initialSection={initialSection}
-        isDemoMode={!session && Boolean(demoUser)}
+        isDemoMode={isDemoMode && !session}
         onLogout={async () => {
-          setDemoUser(null)
-          setPartnerData(null)
+          setIsDemoMode(false)
           setInitialSection('cockpit')
-          await supabase.auth.signOut()
+          if (session) {
+            await supabase.auth.signOut()
+          }
         }}
       />
     </Suspense>

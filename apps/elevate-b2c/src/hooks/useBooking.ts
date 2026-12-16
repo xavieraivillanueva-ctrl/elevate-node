@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { supabase } from '../lib/supabase'
 import type { ExtendedPaymentStatus, PaymentCaptureMode, PaymentMethodType } from '../types'
+import { translateUserError } from '../lib/uiUtils'
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -54,7 +55,7 @@ export function useBooking() {
     setError(null)
 
     if (!payload.clientName.trim() || !payload.clientPhone.trim()) {
-      setError('Ingresa tu nombre y número de WhatsApp para confirmar la cita.')
+      setError('Ingresa tu nombre y teléfono para confirmar la cita.')
       setState('error')
       return null
     }
@@ -114,7 +115,7 @@ export function useBooking() {
 
     // Si el stripe-webhook ya insertó la cita (código 23505 en stripe_session_id), es éxito idempotente
     if (sbError && sbError.code !== '23505') {
-      setError(sbError.message)
+      setError(translateUserError(sbError.message, 'No pudimos guardar tu reserva. Intenta nuevamente.'))
       setState('error')
       return null
     }

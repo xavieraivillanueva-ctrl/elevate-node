@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '../lib/supabase'
 import type { MediaType, Promotion } from '../types'
+import { DEMO_PROMOTIONS } from '../data/demoSandbox'
+import { translateUserError } from '../lib/uiUtils'
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -11,6 +13,11 @@ export function useManagePromotions(businessId?: string) {
   const [error, setError] = useState<string | null>(null)
 
   const fetchPromotions = useCallback(async () => {
+    if (businessId === 'demo-sandbox') {
+      setPromotions(DEMO_PROMOTIONS)
+      setLoading(false)
+      return
+    }
     if (!businessId || !UUID_REGEX.test(businessId)) {
       setPromotions([])
       setLoading(false)
@@ -44,7 +51,7 @@ export function useManagePromotions(businessId?: string) {
         }))
       )
     } catch (err: any) {
-      setError(err.message || 'Error cargando promociones')
+      setError(translateUserError(err?.message, 'No pudimos cargar las promociones.'))
     } finally {
       setLoading(false)
     }

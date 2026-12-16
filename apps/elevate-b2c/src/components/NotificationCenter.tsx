@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react'
-import { Bell, CheckCheck, X, Calendar, CreditCard, AlertTriangle, Sparkles, Clock } from 'lucide-react'
+import { Bell, CheckCheck, X, Calendar, CreditCard, AlertTriangle, Clock } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { ElevateLogo } from './ElevateLogo'
 import type { AppNotification } from '../types'
 
 interface NotificationCenterProps {
@@ -110,28 +111,28 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
         return <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
       case 'reminder_24h':
       case 'reminder_2h':
-        return <Clock className="w-4 h-4 text-blue-600 shrink-0" />
+        return <Clock className="w-4 h-4 text-sky-600 shrink-0" />
       case 'new_booking':
       case 'reschedule':
         return <Calendar className="w-4 h-4 text-[#0A1628] shrink-0" />
       default:
-        return <Sparkles className="w-4 h-4 text-[#D4A017] shrink-0" />
+        return <Bell className="w-4 h-4 text-[#C89624] shrink-0" />
     }
   }
 
   const popupBanner = popup && (
-    <div className="fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-50 bg-[#0A1628] text-white border border-[#D4A017]/50 rounded-2xl p-4 shadow-2xl flex items-start gap-3 animate-in fade-in slide-in-from-top-2">
-      <div className="w-9 h-9 rounded-xl bg-[#D4A017]/20 text-[#D4A017] flex items-center justify-center shrink-0">
+    <div className="fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-50 bg-[#0A1628]/95 backdrop-blur-xl text-white border border-[#D8B25A]/45 rounded-2xl p-4 shadow-2xl flex items-start gap-3">
+      <div className="w-9 h-9 rounded-xl bg-[#D8B25A]/20 text-[#F4D584] flex items-center justify-center shrink-0">
         <Bell className="w-4 h-4" />
       </div>
       <div className="flex-1 min-w-0">
-        <p className="text-xs font-black text-[#D4A017] uppercase tracking-wider">{popup.title}</p>
+        <p className="text-xs font-bold text-[#F4D584]">{popup.title}</p>
         <p className="text-xs text-white/90 mt-0.5 leading-snug">{popup.body}</p>
       </div>
       <button
         type="button"
         onClick={() => setPopup(null)}
-        className="text-white/60 hover:text-white p-1"
+        className="text-white/60 hover:text-white p-1 cursor-pointer"
       >
         <X className="w-4 h-4" />
       </button>
@@ -145,46 +146,42 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
   const unreadCount = items.filter(i => !i.is_read).length
 
   return (
-    <div className="min-h-screen bg-[#F0F2F5] flex flex-col pb-28">
+    <div className="min-h-screen pearl-bg flex flex-col pb-28">
       {popupBanner}
-      <header className="bg-white border-b border-[#E2E6EC] px-5 pt-5 pb-4 sticky top-0 z-30 shadow-sm">
-        <div className="max-w-2xl mx-auto flex items-center justify-between gap-2">
-          <div>
-            <h1 className="text-base font-black text-[#0A1628] flex items-center gap-2">
-              <Bell className="w-4 h-4 text-[#D4A017]" />
-              <span>Centro de Notificaciones</span>
-              {unreadCount > 0 && (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-[#D4A017] text-[#0A1628]">
-                  {unreadCount} nuevas
-                </span>
-              )}
-            </h1>
-            <p className="text-[11px] text-[#6B7B8F]">Recordatorios de citas, validaciones SPEI y saldo a favor</p>
+      <header className="glass-header-light px-5 pt-5 pb-4 sticky top-0 z-30">
+        <div className="max-w-3xl mx-auto flex items-center justify-between gap-2">
+          <div className="flex items-center gap-3">
+            <ElevateLogo variant="light" size="md" showTagline tagline="AVISOS Y RECORDATORIOS" />
+            {unreadCount > 0 && (
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#0A1628] text-[#F4D584]">
+                {unreadCount} nuevos
+              </span>
+            )}
           </div>
           {unreadCount > 0 && (
             <button
               type="button"
               onClick={handleMarkAllRead}
-              className="px-3 py-1.5 rounded-xl bg-[#0A1628] text-white text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer"
+              className="px-3 py-1.5 rounded-xl bg-[#0A1628] text-[#F4D584] text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer"
             >
               <CheckCheck className="w-3.5 h-3.5" />
-              <span>Marcar leído</span>
+              <span>Marcar leídos</span>
             </button>
           )}
         </div>
       </header>
 
-      <main className="flex-1 max-w-2xl mx-auto w-full px-5 py-5 space-y-3">
+      <main className="flex-1 max-w-3xl mx-auto w-full px-5 py-6 space-y-3">
         {loading ? (
-          <div className="bg-white rounded-3xl border border-[#E2E6EC] p-10 text-center text-xs text-[#6B7B8F]">
-            Cargando notificaciones...
+          <div className="glass-card-light rounded-3xl p-10 text-center text-xs text-[#5C6D85]">
+            Cargando avisos...
           </div>
         ) : items.length === 0 ? (
-          <div className="bg-white rounded-3xl border border-[#E2E6EC] p-10 text-center space-y-2">
-            <Bell className="w-10 h-10 text-[#C0C9D6] mx-auto" />
-            <p className="text-sm font-black text-[#0A1628]">Sin notificaciones todavía</p>
-            <p className="text-xs text-[#6B7B8F]">
-              Aquí recibirás recordatorios 24h y 2h antes de tu cita, validación de pagos SPEI y avisos de saldo a favor.
+          <div className="glass-card-light rounded-3xl p-10 text-center space-y-2">
+            <Bell className="w-10 h-10 text-[#9AB0CA] mx-auto" />
+            <p className="text-sm font-bold text-[#0A1628]">Sin avisos por ahora</p>
+            <p className="text-xs text-[#5C6D85]">
+              Aquí verás tus recordatorios de citas, confirmaciones de pago y saldo a favor disponible.
             </p>
           </div>
         ) : (
@@ -194,22 +191,20 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
               onClick={() => {
                 if (notif.action_url && onNavigate) onNavigate(notif.action_url)
               }}
-              className={`rounded-2xl border p-4 transition flex items-start gap-3 ${
-                notif.is_read
-                  ? 'bg-white border-[#E2E6EC]'
-                  : 'bg-amber-50/60 border-[#D4A017]/50 shadow-sm'
-              } ${notif.action_url ? 'cursor-pointer hover:border-[#0A1628]' : ''}`}
+              className={`glass-card-light rounded-2xl p-4 transition flex items-start gap-3 ${
+                !notif.is_read ? 'border-[#C89624]/45' : ''
+              } ${notif.action_url ? 'cursor-pointer hover:border-[#0A1628]/25' : ''}`}
             >
-              <div className="w-9 h-9 rounded-xl bg-[#F0F2F5] flex items-center justify-center shrink-0 mt-0.5">
+              <div className="w-9 h-9 rounded-xl bg-[#0A1628]/[0.05] flex items-center justify-center shrink-0 mt-0.5">
                 {getIcon(notif.type)}
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-black text-[#0A1628]">{notif.title}</p>
-                  {!notif.is_read && <span className="w-2 h-2 rounded-full bg-[#D4A017] shrink-0" />}
+                  <p className="text-xs font-bold text-[#0A1628]">{notif.title}</p>
+                  {!notif.is_read && <span className="w-2 h-2 rounded-full bg-[#C89624] shrink-0" />}
                 </div>
-                <p className="text-xs text-[#6B7B8F] mt-1 leading-relaxed">{notif.body}</p>
-                <p className="text-[10px] text-[#A0ADB8] mt-1.5">
+                <p className="text-xs text-[#5C6D85] mt-1 leading-relaxed">{notif.body}</p>
+                <p className="text-[10px] text-[#8E9DB3] mt-1.5">
                   {new Date(notif.created_at).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })}
                 </p>
               </div>

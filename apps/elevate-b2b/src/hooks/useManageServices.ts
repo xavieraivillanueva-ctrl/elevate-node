@@ -1,6 +1,8 @@
 ﻿import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
 import type { MediaType, ServiceKind } from '../types'
+import { DEMO_SERVICES } from '../data/demoSandbox'
+import { translateUserError } from '../lib/uiUtils'
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -29,6 +31,11 @@ export function useManageServices(businessId?: string) {
   const [error, setError] = useState<string | null>(null)
 
   const fetchServices = async () => {
+    if (businessId === 'demo-sandbox') {
+      setServices(DEMO_SERVICES)
+      setLoading(false)
+      return
+    }
     if (!businessId || !UUID_REGEX.test(businessId)) {
       setServices([])
       setLoading(false)
@@ -66,7 +73,7 @@ export function useManageServices(businessId?: string) {
         )
       }
     } catch (err: any) {
-      setError(err.message)
+      setError(translateUserError(err?.message))
     } finally {
       setLoading(false)
     }

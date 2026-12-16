@@ -1,11 +1,14 @@
 import React, { useState, useEffect, useRef, Suspense, lazy } from 'react'
 import { ElevateLogo } from '../components/ElevateLogo'
+import { CategoryIcon } from '../components/CategoryIcon'
 import {
-  TrendingUp, AlertTriangle, Zap, Power, BarChart2, Users, ShoppingCart, Settings,
-  LogOut, Bell, DollarSign, Clock, ChevronRight, Check, Save, Loader2, Smartphone,
-  Pencil, Upload, Scissors, Plus, Globe, PauseCircle, Rocket, Camera, Sparkles, X,
-  Store, Palette, Image, MousePointerClick, Calendar, Copy, Crown, UserCheck, Menu, User, Landmark
+  LayoutDashboard, Calendar, UserCheck, Briefcase, Users, Package, Store,
+  Wallet, User, Settings, LogOut, Bell, AlertTriangle, Check, Save, Loader2,
+  Smartphone, Pencil, Upload, Plus, Globe, PauseCircle, Rocket, Camera, X,
+  Palette, Image as ImageIcon, MousePointerClick, Copy, Crown, Menu, Landmark,
+  TrendingUp, Activity, Building2, ArrowRight
 } from 'lucide-react'
+import { getVerticalPersonality, VERTICAL_LIST } from '../data/verticalPersonalities'
 import { CATEGORY_PRESETS } from '../data/categoryPresets'
 import { useRealtimeStaff } from '../hooks/useRealtimeStaff'
 import { useBusinessConfig, PromoBanner } from '../hooks/useBusinessConfig'
@@ -15,7 +18,8 @@ import { useStorageUpload } from '../hooks/useStorageUpload'
 import { useBusinessAnalytics } from '../hooks/useBusinessAnalytics'
 import { useManageInventory } from '../hooks/useManageInventory'
 import { useManageClients, isClientDueForRetouch } from '../hooks/useManageClients'
-import { DEFAULT_WORKING_HOURS, type DayKey, type DepositType, type MediaType, type ServiceKind, type WorkingHours } from '../types'
+import { useManagePromotions } from '../hooks/useManagePromotions'
+import { DEFAULT_WORKING_HOURS, type DayKey, type DepositType, type MediaType, type ServiceKind, type VerticalKey, type WorkingHours } from '../types'
 
 const AppPreviewModal = lazy(() => import('../components/AppPreviewModal').then(m => ({ default: m.AppPreviewModal })))
 const AgendaSection = lazy(() => import('../components/AgendaSection').then(m => ({ default: m.AgendaSection })))
@@ -38,27 +42,13 @@ const DAY_LABELS: { key: DayKey; label: string }[] = [
 ]
 
 const statusConfig = {
-  disponible: { label: 'Disponible', cellClass: 'cell-libre', color: '#00D4AA' },
-  ocupado:    { label: 'En Cita',    cellClass: 'cell-servicio', color: '#EF5350' },
-  descanso:   { label: 'Descanso',   cellClass: 'cell-descanso', color: '#F59E0B' },
-}
-
-const stateCell = {
-  libre:       'cell-libre',
-  en_servicio: 'cell-servicio',
-  descanso:    'cell-descanso',
-}
-
-const stateLabel = {
-  libre:       'Libre',
-  en_servicio: 'En Servicio',
-  descanso:    'Descanso',
+  disponible: { label: 'Disponible', cellClass: 'cell-libre' },
+  ocupado:    { label: 'En atención', cellClass: 'cell-servicio' },
+  descanso:   { label: 'Descanso',   cellClass: 'cell-descanso' },
 }
 
 interface CockpitProps {
   partnerName: string
-  partnerBusiness?: string
-  partnerType?: string
   onLogout: () => void
   initialSection?: Section
   isDemoMode?: boolean
@@ -66,8 +56,6 @@ interface CockpitProps {
 
 export const CockpitPage: React.FC<CockpitProps> = ({
   partnerName,
-  partnerBusiness,
-  partnerType,
   onLogout,
   initialSection = 'cockpit',
   isDemoMode = false,
@@ -78,12 +66,23 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   const [showPreviewModal, setShowPreviewModal] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
   const [notifUnread, setNotifUnread] = useState(0)
+  const [periodDays, setPeriodDays] = useState<7 | 30 | 90>(30)
+  const [demoNotice, setDemoNotice] = useState<string | null>(null)
 
-  // 1. Motor Multi-tenant y Configuración del Negocio con Fallback Inmediato de Onboarding
+  // Setup state for real accounts without a linked business yet
+  const [setupBizName, setSetupBizName] = useState('')
+  const [setupVerticalKey, setSetupVerticalKey] = useState<VerticalKey>('general')
+
   const {
     business,
+    linkedBusinesses,
+    selectBusiness,
+    needsSetup,
+    createInitialBusiness,
+    loading: loadingConfig,
     saving: savingConfig,
     error: configError,
+    clearError,
     toggleBusinessOpen,
     updateBusinessProfile,
     updateWorkingHours,
@@ -94,35 +93,28 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     updateBookingRules,
     updateBannerUrl,
     updateStorefrontConfig,
-  } = useBusinessConfig(undefined, partnerBusiness ? {
-    name: partnerBusiness,
-    type: partnerType || 'barberia',
-  } : undefined)
+  } = useBusinessConfig(undefined, { isDemoMode })
+
   const isBusinessOpen = business ? business.isOpen : false
+  const personality = getVerticalPersonality(business?.type, business?.verticalKey)
+  const categoryPreset = CATEGORY_PRESETS[personality.id] || CATEGORY_PRESETS.general
 
-  // Preset dinámico por giro de negocio (Multimodalidad)
-  const currentCategoryKey = (business?.type || 'barberia').toLowerCase()
-  const categoryPreset = CATEGORY_PRESETS[currentCategoryKey] || CATEGORY_PRESETS['barberia']
+  const [storefrontPrimaryColor, setStorefrontPrimaryColor] = useState(personality.primaryColor)
+  const [storefrontAccentColor, setStorefrontAccentColor] = useState(personality.accentColor)
+  const [storefrontCtaText, setStorefrontCtaText] = useState(personality.defaultCtaText)
+  const [storefrontLogoUrl, setStorefrontLogoUrl] = useState('')
+  const [storefrontBanners, setStorefrontBanners] = useState<PromoBanner[]>([])
+  const [storefrontSaved, setStorefrontSaved] = useState(false)
 
-  // 1.1 Estado del Escaparate B2C (Storefront Studio)
-  const [storefrontPrimaryColor, setStorefrontPrimaryColor] = useState(business?.primaryColor || categoryPreset.primaryColor)
-  const [storefrontAccentColor, setStorefrontAccentColor]   = useState(business?.accentColor || categoryPreset.accentColor)
-  const [storefrontCtaText, setStorefrontCtaText]           = useState(business?.ctaText || categoryPreset.defaultCtaText)
-  const [storefrontLogoUrl, setStorefrontLogoUrl]           = useState(business?.logoUrl || '')
-  const [storefrontBanners, setStorefrontBanners]           = useState<PromoBanner[]>(business?.promoBanners && business.promoBanners.length > 0 ? business.promoBanners : categoryPreset.defaultBanners.map((b, i) => ({ id: `b-${i}`, ...b })))
-  const [storefrontSaved, setStorefrontSaved]               = useState(false)
-  
-  // Nuevo banner modal o inputs
-  const [showAddBanner, setShowAddBanner]                   = useState(false)
-  const [newBannerTitle, setNewBannerTitle]                 = useState('')
-  const [newBannerSubtitle, setNewBannerSubtitle]           = useState('')
-  const [newBannerTag, setNewBannerTag]                     = useState('')
-  const [newBannerPrice, setNewBannerPrice]                 = useState('')
-  const [newBannerMediaUrl, setNewBannerMediaUrl]           = useState('')
-  const [newBannerMediaType, setNewBannerMediaType]         = useState<MediaType>('image')
+  const [showAddBanner, setShowAddBanner] = useState(false)
+  const [newBannerTitle, setNewBannerTitle] = useState('')
+  const [newBannerSubtitle, setNewBannerSubtitle] = useState('')
+  const [newBannerTag, setNewBannerTag] = useState('')
+  const [newBannerPrice, setNewBannerPrice] = useState('')
+  const [newBannerMediaUrl, setNewBannerMediaUrl] = useState('')
+  const [newBannerMediaType, setNewBannerMediaType] = useState<MediaType>('image')
   const newBannerFileRef = useRef<HTMLInputElement>(null)
 
-  // 2. Motor de Staff en Vivo (Base de Datos + Mutaciones)
   const {
     staff: dbStaff,
     toggleStaffStatus,
@@ -130,8 +122,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     addStaffMember,
     saving: savingStaff,
   } = useManageStaff(business?.id)
-  
-  // 3. Motor de Servicios (Base de Datos + Mutaciones)
+
   const {
     services: dbServices,
     updateServicePrice,
@@ -141,12 +132,11 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     saving: savingServices,
   } = useManageServices(business?.id)
 
-  // 4. Hook para Subida de Multimedia WebP/Video a Supabase Storage (elevate-media <= 20 MB)
+  const { promotions } = useManagePromotions(business?.id)
   const { uploadMedia, uploadRichMedia, uploading: uploadingMedia, error: uploadError } = useStorageUpload()
-
-  // 5. Realtime staff para alertas en vivo + Analítica real + Inventario real + CRM real (C1.2 cero mocks)
   const { liveCount } = useRealtimeStaff([], business?.id)
-  const { analytics, loading: loadingAnalytics } = useBusinessAnalytics(business?.id, 30)
+  const { analytics, loading: loadingAnalytics } = useBusinessAnalytics(business?.id, periodDays)
+
   const {
     items: inventoryItems,
     loading: loadingInventory,
@@ -157,6 +147,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     adjustStock,
     deleteItem: deleteInventoryItem,
   } = useManageInventory(business?.id)
+
   const {
     clients,
     loading: loadingClients,
@@ -167,38 +158,36 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     fetchClientHistory,
   } = useManageClients(business?.id)
 
-  const retouchDueCount = clients.filter(isClientDueForRetouch).length
+  const retouchDueCount = personality.supportsRetouches ? clients.filter(isClientDueForRetouch).length : 0
 
-  // 6. Formulario de Ajustes del Negocio, Operación y Políticas (C1.1 + C1.2)
-  const [editName, setEditName]               = useState('')
-  const [editAddress, setEditAddress]         = useState('')
-  const [editSubtitle, setEditSubtitle]       = useState('')
-  const [editWhatsapp, setEditWhatsapp]       = useState('')
+  const [editName, setEditName] = useState('')
+  const [editAddress, setEditAddress] = useState('')
+  const [editSubtitle, setEditSubtitle] = useState('')
+  const [editWhatsapp, setEditWhatsapp] = useState('')
+  const [editVerticalKey, setEditVerticalKey] = useState<VerticalKey>('general')
   const [editWorkingHours, setEditWorkingHours] = useState<WorkingHours>(DEFAULT_WORKING_HOURS)
   const [editDepositType, setEditDepositType] = useState<DepositType>('none')
   const [editDepositValue, setEditDepositValue] = useState('0')
   const [editCancelHours, setEditCancelHours] = useState('12')
-  const [policiesSaved, setPoliciesSaved]     = useState(false)
-  const [hoursSaved, setHoursSaved]           = useState(false)
-  const [profileSaved, setProfileSaved]       = useState(false)
+  const [policiesSaved, setPoliciesSaved] = useState(false)
+  const [hoursSaved, setHoursSaved] = useState(false)
+  const [profileSaved, setProfileSaved] = useState(false)
   const [copiedAgendaLink, setCopiedAgendaLink] = useState(false)
 
-  // 7. Edición explícita de Finanzas / CLABE
   const [editingClabe, setEditingClabe] = useState(false)
-  const [clabeInput, setClabeInput]     = useState('')
-  const [clabeSaved, setClabeSaved]     = useState(false)
+  const [clabeInput, setClabeInput] = useState('')
+  const [clabeSaved, setClabeSaved] = useState(false)
 
-  // 8. Edición de Precios de Servicios
   const [editingPriceId, setEditingPriceId] = useState<string | null>(null)
-  const [tempPrice, setTempPrice]           = useState<number>(0)
+  const [tempPrice, setTempPrice] = useState<number>(0)
   const [showAddService, setShowAddService] = useState(false)
-  const [newSvcName, setNewSvcName]         = useState('')
-  const [newSvcPrice, setNewSvcPrice]       = useState('')
-  const [newSvcCategory, setNewSvcCategory] = useState(currentCategoryKey === 'spa' ? 'Masajes' : currentCategoryKey === 'nails' ? 'Uñas' : 'Corte')
+  const [newSvcName, setNewSvcName] = useState('')
+  const [newSvcPrice, setNewSvcPrice] = useState('')
+  const [newSvcCategory, setNewSvcCategory] = useState(personality.defaultServiceCategory)
   const [newSvcDuration, setNewSvcDuration] = useState('45')
-  const [newSvcBuffer, setNewSvcBuffer]     = useState('10')
-  const [newSvcVip, setNewSvcVip]           = useState(false)
-  const [newSvcKind, setNewSvcKind]         = useState<ServiceKind>('base')
+  const [newSvcBuffer, setNewSvcBuffer] = useState('10')
+  const [newSvcVip, setNewSvcVip] = useState(false)
+  const [newSvcKind, setNewSvcKind] = useState<ServiceKind>('base')
   const [newSvcParentId, setNewSvcParentId] = useState('')
   const [newSvcRenewalDays, setNewSvcRenewalDays] = useState('90')
   const [newSvcMediaUrl, setNewSvcMediaUrl] = useState('')
@@ -206,13 +195,11 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   const svcNewFileRef = useRef<HTMLInputElement>(null)
   const svcCardFileRefs = useRef<{ [key: string]: HTMLInputElement | null }>({})
 
-  // 9. Edición / Añadir Staff
-  const [showAddStaff, setShowAddStaff]     = useState(false)
-  const [newStaffName, setNewStaffName]     = useState('')
-  const [newStaffRole, setNewStaffRole]     = useState(currentCategoryKey === 'spa' ? 'Terapeuta' : currentCategoryKey === 'nails' ? 'Nail Artist' : 'Master Barber')
+  const [showAddStaff, setShowAddStaff] = useState(false)
+  const [newStaffName, setNewStaffName] = useState('')
+  const [newStaffRole, setNewStaffRole] = useState(personality.defaultStaffRole)
   const [newStaffAvatar, setNewStaffAvatar] = useState('')
 
-  // 10. Referencias para subir archivos
   const bannerFileRef = useRef<HTMLInputElement>(null)
   const logoFileRef = useRef<HTMLInputElement>(null)
   const avatarFileRefs = useRef<{ [key: string]: HTMLInputElement | null }>({})
@@ -221,35 +208,37 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
   useEffect(() => {
     if (business) {
-      setEditName(business.name || 'Mi Negocio')
+      const p = getVerticalPersonality(business.type, business.verticalKey)
+      setEditName(business.name || '')
       setEditAddress(business.address || '')
       setEditSubtitle(business.subtitle || '')
       setEditWhatsapp(business.whatsappPhone || '')
+      setEditVerticalKey(p.id)
       setEditWorkingHours(business.workingHours || DEFAULT_WORKING_HOURS)
       setEditDepositType(business.depositType || 'none')
       setEditDepositValue(String(business.depositValue ?? 0))
       setEditCancelHours(String(business.cancellationWindowHours ?? 12))
       setClabeInput(business.clabePayout || '')
 
-      if (business.primaryColor) setStorefrontPrimaryColor(business.primaryColor)
-      else setStorefrontPrimaryColor(categoryPreset.primaryColor)
-
-      if (business.accentColor) setStorefrontAccentColor(business.accentColor)
-      else setStorefrontAccentColor(categoryPreset.accentColor)
-
-      if (business.ctaText) setStorefrontCtaText(business.ctaText)
-      else setStorefrontCtaText(categoryPreset.defaultCtaText)
-
-      if (business.logoUrl) setStorefrontLogoUrl(business.logoUrl)
-      if (business.promoBanners && business.promoBanners.length > 0) {
-        setStorefrontBanners(business.promoBanners)
-      } else {
-        setStorefrontBanners(categoryPreset.defaultBanners.map((b, i) => ({ id: `b-${i}`, ...b })))
-      }
+      setStorefrontPrimaryColor(business.primaryColor || p.primaryColor)
+      setStorefrontAccentColor(business.accentColor || p.accentColor)
+      setStorefrontCtaText((business.ctaText || p.defaultCtaText).replace(/^✦\s*/, ''))
+      setStorefrontLogoUrl(business.logoUrl || '')
+      setStorefrontBanners(Array.isArray(business.promoBanners) ? business.promoBanners : [])
+      setNewSvcCategory(p.defaultServiceCategory)
+      setNewStaffRole(p.defaultStaffRole)
     }
-  }, [business, currentCategoryKey])
+  }, [business])
+
+  const guardDemo = () => {
+    if (!isDemoMode) return false
+    setDemoNotice('Estás explorando una demostración. Inicia sesión o registra tu negocio para guardar cambios.')
+    setTimeout(() => setDemoNotice(null), 4000)
+    return true
+  }
 
   const handleSaveStorefront = async () => {
+    if (guardDemo()) return
     const ok = await updateStorefrontConfig({
       primaryColor: storefrontPrimaryColor,
       accentColor: storefrontAccentColor,
@@ -264,6 +253,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   }
 
   const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (guardDemo()) return
     const file = e.target.files?.[0]
     if (!file) return
     const publicUrl = await uploadMedia(file, 'banners')
@@ -281,14 +271,13 @@ export const CockpitPage: React.FC<CockpitProps> = ({
       id: `banner-${Date.now()}`,
       title: newBannerTitle.trim(),
       subtitle: newBannerSubtitle.trim() || 'Promoción especial',
-      tag: newBannerTag.trim() || 'Especial',
+      tag: newBannerTag.trim() || 'Destacado',
       price: newBannerPrice.trim() || undefined,
       imageUrl: newBannerMediaUrl || undefined,
       mediaType: newBannerMediaType,
-      bgStyle: 'teal',
+      bgStyle: 'gold',
     }
-    const updated = [...storefrontBanners, newB]
-    setStorefrontBanners(updated)
+    setStorefrontBanners(prev => [...prev, newB])
     setNewBannerTitle('')
     setNewBannerSubtitle('')
     setNewBannerTag('')
@@ -299,6 +288,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   }
 
   const handleNewBannerMediaUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (guardDemo()) return
     const file = e.target.files?.[0]
     if (!file) return
     const res = await uploadRichMedia(file, 'banners')
@@ -314,11 +304,13 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (guardDemo()) return
     const ok = await updateBusinessProfile({
       name: editName,
       address: editAddress,
       subtitle: editSubtitle,
       whatsappPhone: editWhatsapp,
+      verticalKey: editVerticalKey,
     })
     if (ok) {
       setProfileSaved(true)
@@ -327,6 +319,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   }
 
   const handleSaveWorkingHours = async () => {
+    if (guardDemo()) return
     const ok = await updateWorkingHours(editWorkingHours)
     if (ok) {
       setHoursSaved(true)
@@ -335,6 +328,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   }
 
   const handleSaveBookingPolicies = async () => {
+    if (guardDemo()) return
     const ok = await updateBookingPolicies({
       depositType: editDepositType,
       depositValue: Number(editDepositValue) || 0,
@@ -347,19 +341,20 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   }
 
   const handleCopyDirectLink = async () => {
-    const url = `https://elevate-b2c.vercel.app/?b=${encodeURIComponent(business?.slug || 'urban-barberia')}`
+    const slug = business?.slug
+    const url = slug ? `https://elevate-b2c.vercel.app/?b=${encodeURIComponent(slug)}` : 'https://elevate-b2c.vercel.app'
     try {
       await navigator.clipboard.writeText(url)
       setCopiedAgendaLink(true)
       setTimeout(() => setCopiedAgendaLink(false), 2500)
     } catch {
-      window.prompt('Copia tu enlace directo de agenda:', url)
+      window.prompt('Copia tu enlace directo de reservas:', url)
     }
   }
 
   const handleSaveClabe = async () => {
-    if (!clabeInput.trim()) return
-    const ok = await updateClabePayout(clabeInput.trim())
+    if (guardDemo()) return
+    const ok = await updateClabePayout(clabeInput)
     if (ok) {
       setEditingClabe(false)
       setClabeSaved(true)
@@ -368,17 +363,31 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   }
 
   const handleBannerUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (guardDemo()) return
     const file = e.target.files?.[0]
     if (!file) return
     const res = await uploadRichMedia(file, 'banners')
     if (res) {
-      await updateBannerUrl(res.url, res.mediaType)
-      setBannerSuccess(true)
-      setTimeout(() => setBannerSuccess(false), 3500)
+      const ok = await updateBannerUrl(res.url, res.mediaType)
+      if (ok) {
+        setBannerSuccess(true)
+        setTimeout(() => setBannerSuccess(false), 3000)
+      }
+    }
+  }
+
+  const handleStaffAvatarUpload = async (staffId: string, e: React.ChangeEvent<HTMLInputElement>) => {
+    if (guardDemo()) return
+    const file = e.target.files?.[0]
+    if (!file) return
+    const publicUrl = await uploadMedia(file, 'avatars')
+    if (publicUrl) {
+      await updateStaffAvatar(staffId, publicUrl)
     }
   }
 
   const handleNewServiceMediaUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (guardDemo()) return
     const file = e.target.files?.[0]
     if (!file) return
     const res = await uploadRichMedia(file, 'services')
@@ -389,6 +398,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   }
 
   const handleExistingServiceMediaUpload = async (serviceId: string, e: React.ChangeEvent<HTMLInputElement>) => {
+    if (guardDemo()) return
     const file = e.target.files?.[0]
     if (!file) return
     const res = await uploadRichMedia(file, 'services')
@@ -397,76 +407,186 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     }
   }
 
-  const handleStaffAvatarUpload = async (staffId: string, e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    const publicUrl = await uploadMedia(file, 'avatars')
-    if (publicUrl) {
-      await updateStaffAvatar(staffId, publicUrl)
-    }
-  }
-
   const handleCreateNewService = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!business?.id || !newSvcName.trim()) return
+    if (guardDemo() || !business?.id || !newSvcName.trim() || !newSvcPrice) return
     const ok = await createService({
       businessId: business.id,
       name: newSvcName.trim(),
-      price: Number(newSvcPrice) || 200,
-      category: newSvcCategory,
+      price: Number(newSvcPrice),
+      category: newSvcCategory.trim() || personality.defaultServiceCategory,
       durationMinutes: Number(newSvcDuration) || 45,
-      bufferMinutes: Number(newSvcBuffer) || 10,
+      bufferMinutes: Math.max(0, Number(newSvcBuffer) || 0),
       isVip: newSvcVip,
-      serviceKind: newSvcKind,
-      parentServiceId: newSvcKind === 'retouch_2w' || newSvcKind === 'retouch_3w' ? (newSvcParentId || null) : null,
-      renewalCycleDays: Number(newSvcRenewalDays) || 90,
+      serviceKind: personality.supportsRetouches ? newSvcKind : 'base',
+      parentServiceId: (newSvcKind === 'retouch_2w' || newSvcKind === 'retouch_3w') ? (newSvcParentId || null) : null,
+      renewalCycleDays: Math.max(1, Number(newSvcRenewalDays) || 90),
       mediaUrl: newSvcMediaUrl || undefined,
       mediaType: newSvcMediaType,
     })
     if (ok) {
       setNewSvcName('')
       setNewSvcPrice('')
-      setNewSvcBuffer('10')
       setNewSvcVip(false)
       setNewSvcKind('base')
       setNewSvcParentId('')
       setNewSvcMediaUrl('')
-      setNewSvcMediaType('image')
       setShowAddService(false)
     }
   }
 
   const handleCreateNewStaff = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!business?.id || !newStaffName.trim()) return
+    if (guardDemo() || !business?.id || !newStaffName.trim()) return
     const ok = await addStaffMember({
       businessId: business.id,
       name: newStaffName.trim(),
-      role: newStaffRole.trim() || 'Especialista',
-      avatarUrl: newStaffAvatar.trim() || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=80&auto=format&fit=crop',
+      role: newStaffRole.trim() || personality.defaultStaffRole,
+      avatarUrl: newStaffAvatar.trim() || '',
     })
     if (ok) {
       setNewStaffName('')
-      setNewStaffRole('Especialista')
+      setNewStaffRole(personality.defaultStaffRole)
       setNewStaffAvatar('')
       setShowAddStaff(false)
     }
   }
 
-  const nav = [
-    { id: 'cockpit',       icon: <BarChart2 className="w-4 h-4" />,    label: 'Cockpit' },
-    { id: 'agenda',        icon: <Calendar className="w-4 h-4 text-[#00F0FF]" />, label: 'Agenda' },
-    { id: 'clientas',      icon: <UserCheck className="w-4 h-4 text-[#00F0FF]" />, label: 'Clientas' },
-    { id: 'escaparate',    icon: <Store className="w-4 h-4 text-[#00F0FF]" />, label: 'Escaparate' },
-    { id: 'servicios',     icon: <Scissors className="w-4 h-4" />,     label: 'Servicios' },
-    { id: 'staff',         icon: <Users className="w-4 h-4" />,        label: 'Staff' },
-    { id: 'contabilidad',  icon: <DollarSign className="w-4 h-4" />,   label: 'Finanzas' },
-    { id: 'inventario',    icon: <ShoppingCart className="w-4 h-4" />, label: 'Inventario' },
-    { id: 'perfil',        icon: <User className="w-4 h-4 text-[#00F0FF]" />, label: 'Mi Perfil' },
-    { id: 'ajustes',       icon: <Settings className="w-4 h-4" />,     label: 'Ajustes' },
-  ] as const
+  // Ordered Navigation Groups
+  const navGroups: Array<{
+    title: string
+    items: Array<{ id: Section; label: string; icon: React.ReactNode }>
+  }> = [
+    {
+      title: 'Operación',
+      items: [
+        { id: 'cockpit',  label: 'Inicio',                    icon: <LayoutDashboard className="w-4 h-4" /> },
+        { id: 'agenda',   label: 'Agenda',                    icon: <Calendar className="w-4 h-4" /> },
+        { id: 'clientas', label: personality.clientPlural,    icon: <UserCheck className="w-4 h-4" /> },
+      ],
+    },
+    {
+      title: 'Tu negocio',
+      items: [
+        { id: 'servicios',  label: 'Servicios',      icon: <Briefcase className="w-4 h-4" /> },
+        { id: 'staff',      label: 'Equipo',         icon: <Users className="w-4 h-4" /> },
+        { id: 'inventario', label: 'Inventario',     icon: <Package className="w-4 h-4" /> },
+        { id: 'escaparate', label: 'Página Pública', icon: <Store className="w-4 h-4" /> },
+      ],
+    },
+    {
+      title: 'Administración',
+      items: [
+        { id: 'contabilidad', label: 'Finanzas',  icon: <Wallet className="w-4 h-4" /> },
+        { id: 'perfil',       label: 'Mi Perfil', icon: <User className="w-4 h-4" /> },
+        { id: 'ajustes',      label: 'Ajustes',   icon: <Settings className="w-4 h-4" /> },
+      ],
+    },
+  ]
 
-  // Datos reales para el simulador de App
+  const allNavItems = navGroups.flatMap(g => g.items)
+
+  // Loading state
+  if (loadingConfig && !business) {
+    return (
+      <div className="min-h-screen obsidian-bg flex items-center justify-center">
+        <div className="glass-card rounded-2xl px-6 py-4 flex items-center gap-3">
+          <Loader2 className="w-5 h-5 animate-spin text-[#D8B25A]" />
+          <span className="text-sm font-medium text-white">Cargando tu negocio...</span>
+        </div>
+      </div>
+    )
+  }
+
+  // Real authenticated user without linked business yet
+  if (!isDemoMode && (needsSetup || !business)) {
+    return (
+      <div className="min-h-screen obsidian-bg flex flex-col items-center justify-center px-4 py-10">
+        <div className="mb-6">
+          <ElevateLogo variant="dark" size="md" showTagline tagline="CONFIGURA TU NEGOCIO" />
+        </div>
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault()
+            await createInitialBusiness({ name: setupBizName, verticalKey: setupVerticalKey })
+          }}
+          className="w-full max-w-xl glass-card rounded-3xl p-6 sm:p-8 space-y-5"
+        >
+          <div>
+            <h1 className="text-xl font-bold text-white">Vincula tu primer negocio</h1>
+            <p className="text-xs text-[#8EA3BE] mt-1">
+              Tu cuenta aún no tiene un negocio activo. Completa estos dos datos para abrir tu panel personalizado.
+            </p>
+          </div>
+
+          {configError && (
+            <div className="p-3 rounded-xl bg-amber-500/12 border border-amber-400/30 text-xs text-amber-200 flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+              <span>{configError}</span>
+            </div>
+          )}
+
+          <div>
+            <label className="text-xs font-semibold text-[#B8C7DC] mb-1.5 block">Nombre comercial</label>
+            <div className="flex items-center gap-2.5 glass-input rounded-xl px-3.5 py-3">
+              <Building2 className="w-4 h-4 text-[#8EA3BE] shrink-0" />
+              <input
+                type="text"
+                required
+                placeholder="ej. Consultorio Integral o Salón Central"
+                value={setupBizName}
+                onChange={e => setSetupBizName(e.target.value)}
+                className="bg-transparent text-sm text-white outline-none w-full placeholder:text-[#5B728F]"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="text-xs font-semibold text-[#B8C7DC] mb-2 block">Giro del negocio</label>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-56 overflow-y-auto pr-1">
+              {VERTICAL_LIST.map(vt => {
+                const selected = setupVerticalKey === vt.id
+                return (
+                  <button
+                    key={vt.id}
+                    type="button"
+                    onClick={() => setSetupVerticalKey(vt.id)}
+                    className={`p-3 rounded-2xl border text-left transition flex flex-col gap-1.5 cursor-pointer ${
+                      selected
+                        ? 'bg-[#D8B25A]/15 border-[#D8B25A]'
+                        : 'glass-subcard hover:border-white/25'
+                    }`}
+                  >
+                    <CategoryIcon iconKey={vt.iconKey} className={`w-4 h-4 ${selected ? 'text-[#D8B25A]' : 'text-[#9AB0CA]'}`} />
+                    <span className="text-xs font-bold text-white leading-tight">{vt.label}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
+            <button
+              type="submit"
+              disabled={savingConfig || !setupBizName.trim()}
+              className="flex-1 py-3 rounded-xl btn-gold text-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+            >
+              {savingConfig ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowRight className="w-4 h-4" />}
+              <span>Crear y entrar a mi panel</span>
+            </button>
+            <button
+              type="button"
+              onClick={onLogout}
+              className="px-4 py-3 rounded-xl btn-glass text-xs font-semibold text-[#B6C6DA] cursor-pointer"
+            >
+              Cerrar sesión
+            </button>
+          </div>
+        </form>
+      </div>
+    )
+  }
+
   const activeStaffList = dbStaff.map(s => ({
     id: s.id,
     name: s.name,
@@ -475,133 +595,198 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     avatarUrl: s.avatarUrl,
   }))
 
-  const activeServicesList = dbServices
+  // Metrics computations
+  const totalOutcomeCount = (analytics.completed_count || 0) + (analytics.cancelled_count || 0) + (analytics.no_show_count || 0)
+  const attendanceRate = totalOutcomeCount > 0
+    ? Math.round((analytics.completed_count / totalOutcomeCount) * 100)
+    : 100
+  const totalApptsBar = Math.max(
+    1,
+    (analytics.confirmed_count || 0) +
+      (analytics.in_progress_count || 0) +
+      (analytics.completed_count || 0) +
+      (analytics.cancelled_count || 0) +
+      (analytics.no_show_count || 0)
+  )
+  const maxMoneyBar = Math.max(
+    1,
+    analytics.total_revenue || 0,
+    analytics.net_business_deposits || 0,
+    analytics.remaining_receivable || 0
+  )
 
   return (
-    <div className="min-h-screen bg-[#070E1A] flex flex-col md:flex-row">
-
-      {/* ── Sidebar (desktop) / Bottom nav (mobile) ─────────── */}
-      <aside className="hidden md:flex flex-col w-56 bg-[#0D1B2E] border-r border-[#1C2F4A] shrink-0">
-        <div className="p-5 border-b border-[#1C2F4A]">
-          <ElevateLogo variant="dark" size="sm" showTagline tagline={business?.name || 'Mi Negocio'} />
-        </div>
-        <nav className="flex-1 p-3 space-y-1">
-          {nav.map(n => (
-            <button
-              key={n.id}
-              onClick={() => setSection(n.id as Section)}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold transition cursor-pointer ${
-                section === n.id
-                  ? 'bg-[#111D35] text-[#00F0FF] border border-[#1C2F4A]'
-                  : 'text-[#8CA4C0] hover:text-white hover:bg-[#111D35]'
-              }`}
+    <div className="min-h-screen obsidian-bg flex flex-col md:flex-row overflow-x-hidden">
+      {/* ── Sidebar (Desktop) ─────────────────────────────────── */}
+      <aside className="hidden md:flex flex-col w-60 glass-sidebar shrink-0 sticky top-0 h-screen">
+        <div className="p-5 border-b border-white/[0.07]">
+          <ElevateLogo variant="dark" size="sm" showTagline tagline={business?.name || 'Mi negocio'} />
+          {linkedBusinesses.length > 1 && (
+            <select
+              value={business?.id || ''}
+              onChange={e => selectBusiness(e.target.value)}
+              className="mt-3 w-full glass-input rounded-xl px-2.5 py-1.5 text-xs font-medium"
             >
-              {n.icon} {n.label}
-            </button>
+              {linkedBusinesses.map(b => (
+                <option key={b.id} value={b.id} className="bg-[#0B1528]">{b.name}</option>
+              ))}
+            </select>
+          )}
+        </div>
+
+        <nav className="flex-1 overflow-y-auto p-3 space-y-5">
+          {navGroups.map(group => (
+            <div key={group.title} className="space-y-1">
+              <p className="px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-[#68809E]">
+                {group.title}
+              </p>
+              {group.items.map(n => {
+                const isActive = section === n.id
+                return (
+                  <button
+                    key={n.id}
+                    onClick={() => setSection(n.id)}
+                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13px] font-semibold transition cursor-pointer ${
+                      isActive
+                        ? 'glass-subcard border-[#D8B25A]/45 text-[#E8C875] shadow-[0_4px_16px_rgba(0,0,0,0.2)]'
+                        : 'text-[#9AB0CA] hover:text-white hover:bg-white/[0.04]'
+                    }`}
+                  >
+                    <span className={isActive ? 'text-[#D8B25A]' : 'text-[#7F96B3]'}>{n.icon}</span>
+                    <span className="truncate">{n.label}</span>
+                  </button>
+                )
+              })}
+            </div>
           ))}
         </nav>
-        <button
-          onClick={onLogout}
-          className="m-3 flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm font-bold text-[#E53935] hover:bg-[#E53935]/10 transition cursor-pointer"
-        >
-          <LogOut className="w-4 h-4" /> Cerrar Sesión
-        </button>
+
+        <div className="p-3 border-t border-white/[0.07]">
+          <button
+            onClick={onLogout}
+            className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-rose-300 hover:bg-rose-500/12 transition cursor-pointer"
+          >
+            <LogOut className="w-4 h-4" /> Cerrar sesión
+          </button>
+        </div>
       </aside>
 
-      {/* ── Main content ─────────────────────────────────────── */}
+      {/* ── Main Content ─────────────────────────────────────── */}
       <div className="flex-1 flex flex-col min-w-0">
-
-        {/* Top bar con Botón WOW de Vista Previa */}
-        <header className="bg-[#0D1B2E] border-b border-[#1C2F4A] px-3 sm:px-4 md:px-6 py-3 flex items-center justify-between shrink-0 gap-2">
-          <div className="flex items-center gap-2 md:hidden shrink-0 max-w-[145px] overflow-hidden">
-            <ElevateLogo variant="dark" size="sm" showTagline={false} />
+        <header className="glass-header px-3 sm:px-4 md:px-6 py-2.5 sm:py-3 flex items-center justify-between shrink-0 gap-2 sm:gap-3 sticky top-0 z-30">
+          <div className="flex items-center gap-2 md:hidden min-w-0">
+            <ElevateLogo variant="dark" size="sm" layout="emblem-only" className="shrink-0" />
+            <div className="min-w-0 leading-tight">
+              <div className="text-[11px] font-extrabold tracking-[0.07em] text-white uppercase truncate">
+                ELEVATE <span className="font-normal text-[#CBD7E8]">NODE</span>
+              </div>
+              {business?.name && (
+                <div className="text-[9px] font-semibold tracking-[0.08em] text-[#D8B25A] uppercase truncate">
+                  {business.name}
+                </div>
+              )}
+            </div>
           </div>
 
-          {/* Estado de Publicación: Borrador vs Publicado */}
           <div className="hidden md:flex items-center gap-2.5">
-            <div className={`w-2.5 h-2.5 rounded-full ${isBusinessOpen ? 'bg-[#00F0FF] animate-pulse' : 'bg-amber-400'}`} />
+            <span className={`w-2.5 h-2.5 rounded-full ${isBusinessOpen ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
             <div className="flex flex-col">
-              <span className={`text-xs font-black uppercase tracking-wider ${isBusinessOpen ? 'text-[#00F0FF]' : 'text-amber-400'}`}>
-                {isBusinessOpen ? 'Publicado & En Vivo en App B2C' : 'Modo Borrador (Offline)'}
+              <span className={`text-xs font-bold ${isBusinessOpen ? 'text-white' : 'text-amber-300'}`}>
+                {isBusinessOpen ? 'Reservas activas en línea' : 'Página en borrador'}
               </span>
-              <span className="text-[10px] text-[#8CA4C0]">
-                {isBusinessOpen ? 'Recibiendo reservas de clientes' : 'Catálogo oculto mientras editas'}
+              <span className="text-[11px] text-[#8EA3BE]">
+                {personality.label} · {isBusinessOpen ? 'Visible para clientes' : 'Oculta mientras editas'}
               </span>
             </div>
           </div>
 
-          {/* Acciones Superiores: Enlace directo + Simulador WOW + Usuario */}
-          <div className="flex items-center gap-1.5 sm:gap-3 ml-auto shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 ml-auto shrink-0">
             <button
               onClick={handleCopyDirectLink}
-              className="flex items-center gap-1.5 p-2 sm:px-3 sm:py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-black hover:bg-emerald-500/25 transition cursor-pointer shrink-0"
-              title="Copiar enlace directo de tu agenda para WhatsApp Business"
+              className="flex items-center gap-1.5 p-2 sm:px-3 sm:py-2 rounded-xl btn-glass text-emerald-300 text-xs font-semibold cursor-pointer shrink-0"
+              title="Copiar enlace directo de reservas"
             >
               {copiedAgendaLink ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-              <span className="hidden lg:inline">{copiedAgendaLink ? '¡Enlace copiado!' : 'Copiar enlace de agenda'}</span>
+              <span className="hidden lg:inline">{copiedAgendaLink ? 'Enlace copiado' : 'Copiar enlace'}</span>
             </button>
 
-            {/* FASE 3: BOTÓN DESTACADO DE VISTA PREVIA DE APP */}
             <button
               onClick={() => setShowPreviewModal(true)}
-              className="flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#00F0FF]/15 via-[#00D4AA]/20 to-[#00F0FF]/15 border border-[#00F0FF]/60 text-[#00F0FF] text-[11px] sm:text-xs font-black uppercase tracking-wider hover:bg-[#00F0FF]/25 hover:shadow-[0_0_20px_rgba(0,240,255,0.4)] transition cursor-pointer shrink-0"
+              className="flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl btn-gold text-[11px] sm:text-xs cursor-pointer shrink-0"
             >
-              <Smartphone className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-              <span className="hidden sm:inline">Vista Previa de App</span>
-              <span className="sm:hidden">Preview</span>
+              <Smartphone className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Vista previa de app</span>
+              <span className="sm:hidden">Vista previa</span>
             </button>
 
             <button
               type="button"
               onClick={() => setNotifOpen(true)}
-              className="relative text-[#8CA4C0] hover:text-white p-2 rounded-xl hover:bg-[#111D35] transition cursor-pointer shrink-0"
-              title="Notificaciones en vivo"
+              className="relative text-[#9AB0CA] hover:text-white p-1.5 sm:p-2 rounded-xl btn-glass cursor-pointer shrink-0"
+              title="Avisos recientes"
             >
               <Bell className="w-4 h-4" />
               {notifUnread > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#00F0FF] text-[#070E1A] text-[9px] font-black flex items-center justify-center">
+                <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#D8B25A] text-[#070D19] text-[10px] font-bold flex items-center justify-center">
                   {notifUnread}
                 </span>
               )}
             </button>
+
             <button
               type="button"
               onClick={() => setSection('perfil')}
-              className="flex items-center gap-2 pl-1 border-l border-[#1C2F4A] shrink-0 cursor-pointer hover:opacity-90"
-              title="Mi Perfil, CLABE SPEI y Reglas"
+              className="flex items-center gap-2 pl-1.5 sm:pl-2 border-l border-white/10 shrink-0 cursor-pointer hover:opacity-90"
+              title="Mi perfil y pagos"
             >
-              <div className="w-8 h-8 rounded-full bg-[#1C2F4A] border border-[#00F0FF]/40 flex items-center justify-center text-xs font-bold text-[#00F0FF] uppercase">
+              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full glass-subcard border-[#D8B25A]/40 flex items-center justify-center text-xs font-bold text-[#D8B25A] uppercase">
                 {partnerName[0]}
               </div>
-              <span className="text-sm font-bold text-white hidden lg:block">{partnerName}</span>
+              <span className="text-xs font-semibold text-white hidden lg:block">{partnerName}</span>
             </button>
           </div>
         </header>
 
         {isDemoMode && (
-          <div className="bg-amber-500/15 border-b border-amber-500/30 px-4 py-2 text-[11px] text-amber-200 flex items-center justify-between gap-2 shrink-0">
+          <div className="bg-[#D8B25A]/12 border-b border-[#D8B25A]/25 px-4 py-2 text-xs text-[#F4D992] flex items-center justify-between gap-3 shrink-0">
             <span>
-              <strong>Modo Demo (Solo lectura):</strong> Estás explorando datos públicos. Inicia sesión o registra tu negocio para guardar cambios en la nube.
+              <strong>Demostración interactiva ({business?.name}):</strong> Estás viendo datos ficticios de ejemplo. Inicia sesión para administrar tu propio negocio.
             </span>
             <button
               type="button"
               onClick={onLogout}
-              className="px-2.5 py-1 rounded-lg bg-amber-400 text-[#070E1A] font-black text-[10px] uppercase shrink-0 cursor-pointer"
+              className="px-3 py-1 rounded-lg btn-gold text-[11px] shrink-0 cursor-pointer"
             >
-              Iniciar Sesión
+              Iniciar sesión
             </button>
           </div>
         )}
 
-        {/* ─────────────────── AGENDA / CITAS / BLOQUEOS / WAITLIST (C1.1 + C1.2) ─────────────────────── */}
+        {(configError || uploadError || demoNotice) && (
+          <div className="mx-4 md:mx-6 mt-4 p-3.5 rounded-xl bg-amber-500/12 border border-amber-400/30 text-xs text-amber-200 flex items-center justify-between gap-3">
+            <span className="flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+              <span>{demoNotice || configError || uploadError}</span>
+            </span>
+            {configError && (
+              <button type="button" onClick={clearError} className="text-amber-300 hover:text-white cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* ── AGENDA ──────────────────────────────────────────── */}
         {section === 'agenda' && (
-          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-6 overflow-auto">
-            <Suspense fallback={<div className="py-12 text-center text-xs text-[#8CA4C0]">Cargando Agenda...</div>}>
+          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-8 overflow-auto">
+            <Suspense fallback={<div className="py-12 text-center text-xs text-[#8EA3BE]">Cargando agenda...</div>}>
               <AgendaSection
                 businessId={business?.id}
-                businessName={business?.name || 'Mi Negocio'}
-                businessSlug={business?.slug || 'urban-barberia'}
+                businessName={business?.name || 'Mi negocio'}
+                businessSlug={business?.slug || ''}
                 staff={dbStaff}
+                personality={personality}
+                isDemoMode={isDemoMode}
                 onOpenClient={(phone) => {
                   setSelectedClientPhone(phone)
                   setSection('clientas')
@@ -611,17 +796,19 @@ export const CockpitPage: React.FC<CockpitProps> = ({
           </main>
         )}
 
-        {/* ─────────────────── CLIENTAS CRM (C1.2) ─────────────────────── */}
+        {/* ── CLIENTES ────────────────────────────────────────── */}
         {section === 'clientas' && (
-          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-6 overflow-auto">
-            <Suspense fallback={<div className="py-12 text-center text-xs text-[#8CA4C0]">Cargando Clientas CRM...</div>}>
+          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-8 overflow-auto">
+            <Suspense fallback={<div className="py-12 text-center text-xs text-[#8EA3BE]">Cargando directorio...</div>}>
               <ClientsSection
                 clients={clients}
                 loading={loadingClients}
                 saving={savingClients}
                 error={clientsError}
-                businessName={business?.name || 'Mi Negocio'}
-                businessSlug={business?.slug || 'urban-barberia'}
+                businessName={business?.name || 'Mi negocio'}
+                businessSlug={business?.slug || ''}
+                personality={personality}
+                isDemoMode={isDemoMode}
                 initialSelectedPhone={selectedClientPhone}
                 onClearInitialPhone={() => setSelectedClientPhone(null)}
                 onUpsertClient={upsertClient}
@@ -632,89 +819,228 @@ export const CockpitPage: React.FC<CockpitProps> = ({
           </main>
         )}
 
-        {/* ─────────────────── COCKPIT (100% ANALÍTICA REAL) ─────────────────────── */}
+        {/* ── INICIO / MÉTRICAS AL SOCIO ──────────────────────── */}
         {section === 'cockpit' && (
-          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-6 overflow-auto space-y-6">
-
-            {/* Metrics cards reales desde get_business_analytics */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              {[
-                {
-                  label: 'Ocupación Hoy',
-                  value: `${analytics.occupancy_rate}%`,
-                  sub: `${dbStaff.length} especialista${dbStaff.length === 1 ? '' : 's'} activo${dbStaff.length === 1 ? '' : 's'}`,
-                  color: '#00F0FF',
-                },
-                {
-                  label: 'Ingreso Hoy',
-                  value: `$${analytics.today_revenue.toLocaleString()} MXN`,
-                  sub: `30d: $${analytics.total_revenue.toLocaleString()} MXN`,
-                  color: '#00D4AA',
-                },
-                {
-                  label: 'Citas Hoy',
-                  value: `${analytics.today_appointments}`,
-                  sub: `${analytics.confirmed_count} confirmadas · ${analytics.completed_count} completadas`,
-                  color: '#E5A93C',
-                },
-                {
-                  label: 'Retención CRM',
-                  value: `${analytics.retention_rate}%`,
-                  sub: `Ticket prom: $${analytics.avg_ticket.toLocaleString()} MXN`,
-                  color: '#8CA4C0',
-                },
-              ].map(m => (
-                <div key={m.label} className="bg-[#0D1B2E] border border-[#1C2F4A] rounded-2xl p-4">
-                  <p className="text-[11px] font-bold text-[#8CA4C0] uppercase tracking-wider">{m.label}</p>
-                  <p className="text-2xl font-black mt-1" style={{ color: m.color }}>
-                    {loadingAnalytics ? '...' : m.value}
-                  </p>
-                  <p className="text-[10px] text-[#8CA4C0] mt-1">{m.sub}</p>
-                </div>
-              ))}
+          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-8 overflow-auto space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h1 className="text-xl font-bold text-white">Resumen de {business?.name}</h1>
+                <p className="text-xs text-[#8EA3BE] mt-0.5">
+                  Indicadores reales de ocupación, ingresos y atención para tu {personality.venueNoun}.
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 glass-subcard p-1 rounded-xl w-fit">
+                {([7, 30, 90] as const).map(d => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setPeriodDays(d)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                      periodDays === d
+                        ? 'bg-[#D8B25A] text-[#070D19]'
+                        : 'text-[#8EA3BE] hover:text-white'
+                    }`}
+                  >
+                    {d} días
+                  </button>
+                ))}
+              </div>
             </div>
 
-            {/* Estado real del Equipo en Vivo */}
-            <div className="bg-[#0D1B2E] border border-[#1C2F4A] rounded-2xl p-4 overflow-x-auto">
+            {/* Fila 1: 4 KPIs */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+              <div className="glass-card rounded-2xl p-4">
+                <p className="text-xs font-medium text-[#8EA3BE]">Ingresos ({periodDays} días)</p>
+                <p className="text-2xl font-bold text-emerald-400 mt-1.5 tabular-nums">
+                  {loadingAnalytics ? '...' : `$${analytics.total_revenue.toLocaleString()} MXN`}
+                </p>
+                <p className="text-[11px] text-[#9AB0CA] mt-1 tabular-nums">
+                  Hoy: ${analytics.today_revenue.toLocaleString()} MXN
+                </p>
+              </div>
+
+              <div className="glass-card rounded-2xl p-4">
+                <p className="text-xs font-medium text-[#8EA3BE]">Citas ({periodDays} días)</p>
+                <p className="text-2xl font-bold text-[#E8C875] mt-1.5 tabular-nums">
+                  {loadingAnalytics ? '...' : analytics.total_appointments}
+                </p>
+                <p className="text-[11px] text-[#9AB0CA] mt-1 tabular-nums">
+                  Hoy: {analytics.today_appointments} · Promedio: ${analytics.avg_ticket.toLocaleString()}
+                </p>
+              </div>
+
+              <div className="glass-card rounded-2xl p-4">
+                <p className="text-xs font-medium text-[#8EA3BE]">Ocupación hoy</p>
+                <p className="text-2xl font-bold text-white mt-1.5 tabular-nums">
+                  {loadingAnalytics ? '...' : `${analytics.occupancy_rate}%`}
+                </p>
+                <p className="text-[11px] text-[#9AB0CA] mt-1">
+                  {dbStaff.length} {dbStaff.length === 1 ? personality.staffSingular.toLowerCase() : personality.staffPlural.toLowerCase()} activos
+                </p>
+              </div>
+
+              <div className="glass-card rounded-2xl p-4">
+                <p className="text-xs font-medium text-[#8EA3BE]">{personality.clientPlural} recurrentes</p>
+                <p className="text-2xl font-bold text-sky-300 mt-1.5 tabular-nums">
+                  {loadingAnalytics ? '...' : `${analytics.retention_rate}%`}
+                </p>
+                <p className="text-[11px] text-[#9AB0CA] mt-1 tabular-nums">
+                  {clients.length} registrados en directorio
+                </p>
+              </div>
+            </div>
+
+            {/* Fila 2: Gráficas ejecutivas del socio */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {/* Desempeño de citas */}
+              <div className="glass-card rounded-2xl p-5 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Activity className="w-4 h-4 text-[#D8B25A]" />
+                    <h2 className="text-sm font-bold text-white">Desempeño de citas</h2>
+                  </div>
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30 tabular-nums">
+                    Asistencia: {attendanceRate}%
+                  </span>
+                </div>
+
+                {/* Barra segmentada */}
+                <div className="h-3 rounded-full bg-white/[0.06] overflow-hidden flex">
+                  <div
+                    style={{ width: `${(analytics.completed_count / totalApptsBar) * 100}%` }}
+                    className="bg-emerald-400 transition-all duration-500"
+                    title="Completadas"
+                  />
+                  <div
+                    style={{ width: `${(analytics.confirmed_count / totalApptsBar) * 100}%` }}
+                    className="bg-[#D8B25A] transition-all duration-500"
+                    title="Confirmadas"
+                  />
+                  <div
+                    style={{ width: `${(analytics.in_progress_count / totalApptsBar) * 100}%` }}
+                    className="bg-sky-400 transition-all duration-500"
+                    title="En atención"
+                  />
+                  <div
+                    style={{ width: `${((analytics.cancelled_count + (analytics.no_show_count || 0)) / totalApptsBar) * 100}%` }}
+                    className="bg-rose-400 transition-all duration-500"
+                    title="Canceladas / Inasistencias"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                  <div className="glass-subcard rounded-xl p-2.5">
+                    <span className="text-[11px] text-[#8EA3BE] block">Completadas</span>
+                    <span className="text-base font-bold text-emerald-400 tabular-nums">{analytics.completed_count}</span>
+                  </div>
+                  <div className="glass-subcard rounded-xl p-2.5">
+                    <span className="text-[11px] text-[#8EA3BE] block">Confirmadas</span>
+                    <span className="text-base font-bold text-[#E8C875] tabular-nums">{analytics.confirmed_count}</span>
+                  </div>
+                  <div className="glass-subcard rounded-xl p-2.5">
+                    <span className="text-[11px] text-[#8EA3BE] block">En atención</span>
+                    <span className="text-base font-bold text-sky-300 tabular-nums">{analytics.in_progress_count}</span>
+                  </div>
+                  <div className="glass-subcard rounded-xl p-2.5">
+                    <span className="text-[11px] text-[#8EA3BE] block">Cancel. / Faltas</span>
+                    <span className="text-base font-bold text-rose-300 tabular-nums">
+                      {analytics.cancelled_count + (analytics.no_show_count || 0)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Resumen de ingresos y cobros */}
+              <div className="glass-card rounded-2xl p-5 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <TrendingUp className="w-4 h-4 text-emerald-400" />
+                    <h2 className="text-sm font-bold text-white">Flujo de ingresos ({periodDays} días)</h2>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSection('contabilidad')}
+                    className="text-xs font-semibold text-[#D8B25A] hover:underline cursor-pointer"
+                  >
+                    Ver finanzas →
+                  </button>
+                </div>
+
+                <div className="space-y-3">
+                  {[
+                    {
+                      label: 'Anticipos netos recibidos',
+                      value: Number(analytics.net_business_deposits ?? analytics.deposits_received ?? 0),
+                      color: 'bg-emerald-400',
+                    },
+                    {
+                      label: `Saldo por cobrar en ${personality.venueNoun}`,
+                      value: Number(analytics.remaining_receivable ?? 0),
+                      color: 'bg-[#D8B25A]',
+                    },
+                    {
+                      label: 'Cobrado en línea con tarjeta',
+                      value: Number(analytics.stripe_revenue ?? 0),
+                      color: 'bg-sky-400',
+                    },
+                  ].map(row => (
+                    <div key={row.label} className="space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-[#B6C6DA]">{row.label}</span>
+                        <span className="font-bold text-white tabular-nums">${row.value.toLocaleString()} MXN</span>
+                      </div>
+                      <div className="h-2 rounded-full bg-white/[0.06] overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${row.color} transition-all duration-500`}
+                          style={{ width: `${Math.min(100, Math.round((row.value / maxMoneyBar) * 100))}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Fila 3: Equipo en vivo */}
+            <div className="glass-card rounded-2xl p-5">
               <div className="flex items-center gap-2 mb-4">
-                <div className="w-2 h-2 rounded-full bg-[#00F0FF] animate-pulse" />
-                <h3 className="text-sm font-black text-white">Especialistas en Vivo</h3>
-                <span className="ml-auto text-xs text-[#8CA4C0]">Supabase Realtime activo</span>
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                <h3 className="text-sm font-bold text-white">{personality.staffPlural} en turno</h3>
+                <span className="ml-auto text-xs text-emerald-400 font-medium">En vivo</span>
                 {liveCount > 0 && (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-[#00F0FF]/20 text-[#00F0FF] border border-[#00F0FF]/40">
-                    +{liveCount} cita{liveCount > 1 ? 's' : ''} en vivo
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#D8B25A]/15 text-[#E8C875] border border-[#D8B25A]/30">
+                    {liveCount} en atención
                   </span>
                 )}
               </div>
 
               {dbStaff.length === 0 ? (
-                <div className="py-4 text-center space-y-2">
-                  <p className="text-xs text-[#8CA4C0]">Aún no has registrado especialistas en tu equipo.</p>
+                <div className="py-4 text-center space-y-2.5">
+                  <p className="text-xs text-[#8EA3BE]">
+                    Aún no has agregado {personality.staffPlural.toLowerCase()} a tu equipo.
+                  </p>
                   <button
                     type="button"
                     onClick={() => setSection('staff')}
-                    className="px-3.5 py-2 rounded-xl bg-[#00F0FF]/15 border border-[#00F0FF]/40 text-[#00F0FF] text-xs font-bold cursor-pointer"
+                    className="px-4 py-2 rounded-xl btn-glass text-[#E8C875] text-xs font-semibold cursor-pointer"
                   >
-                    + Agregar Especialistas
+                    + Agregar {personality.staffSingular.toLowerCase()}
                   </button>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                   {dbStaff.map(sp => (
-                    <div key={sp.id} className="bg-[#111D35] border border-[#1C2F4A] rounded-xl p-3 flex items-center gap-3">
+                    <div key={sp.id} className="glass-subcard rounded-xl p-3 flex items-center gap-3">
                       <img
-                        src={sp.avatarUrl || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=80&auto=format&fit=crop'}
+                        src={sp.avatarUrl || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=120&auto=format&fit=crop'}
                         alt={sp.name}
-                        className="w-10 h-10 rounded-full object-cover border border-[#1C2F4A]"
+                        className="w-10 h-10 rounded-full object-cover border border-white/15 shrink-0"
                       />
                       <div className="min-w-0 flex-1">
-                        <p className="text-xs font-black text-white truncate">{sp.name}</p>
-                        <p className="text-[10px] text-[#8CA4C0] truncate">{sp.role}</p>
+                        <p className="text-xs font-bold text-white truncate">{sp.name}</p>
+                        <p className="text-[11px] text-[#8EA3BE] truncate">{sp.role}</p>
                       </div>
-                      <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${statusConfig[sp.status].cellClass}`}
-                        style={{ color: statusConfig[sp.status].color }}
-                      >
+                      <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full shrink-0 ${statusConfig[sp.status].cellClass}`}>
                         {statusConfig[sp.status].label}
                       </span>
                     </div>
@@ -723,152 +1049,152 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               )}
             </div>
 
-            {/* Bottom grid: Alertas Reales de Inventario + Acción Inteligente de Retoque */}
+            {/* Fila 4: Grid equilibrado 2 columnas */}
             <div className="grid md:grid-cols-2 gap-4">
+              {/* Columna izquierda: Alertas + Seguimiento */}
+              <div className="space-y-4">
+                <div className="glass-card rounded-2xl p-5">
+                  <div className="flex items-center justify-between mb-3">
+                    <div className="flex items-center gap-2">
+                      <AlertTriangle className="w-4 h-4 text-amber-400" />
+                      <h4 className="text-sm font-bold text-white">Alertas de insumos</h4>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSection('inventario')}
+                      className="text-xs text-[#D8B25A] font-semibold hover:underline cursor-pointer"
+                    >
+                      Gestionar →
+                    </button>
+                  </div>
+                  {inventoryItems.length === 0 ? (
+                    <p className="text-xs text-[#8EA3BE]">
+                      Sin insumos registrados. Agrega artículos en Inventario para controlar tus existencias mínimas.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {inventoryItems.filter(a => a.currentStock <= a.minStock).slice(0, 4).map(a => (
+                        <div key={a.id} className="flex items-center justify-between text-xs">
+                          <span className="text-[#E8EDF5] font-medium truncate pr-2">{a.itemName}</span>
+                          <span className="text-rose-400 font-bold tabular-nums shrink-0">{a.currentStock}/{a.minStock}</span>
+                        </div>
+                      ))}
+                      {inventoryItems.filter(a => a.currentStock <= a.minStock).length === 0 && (
+                        <p className="text-xs text-emerald-400 font-medium flex items-center gap-1.5">
+                          <Check className="w-3.5 h-3.5" /> Todos tus insumos ({inventoryItems.length}) están por encima del mínimo.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
 
-              {/* Alertas reales de stock desde public.inventory_stock */}
-              <div className="bg-[#0D1B2E] border border-[#1C2F4A] rounded-2xl p-4">
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center gap-2">
-                    <AlertTriangle className="w-4 h-4 text-[#F59E0B]" />
-                    <h4 className="text-sm font-black text-white">Alertas de Insumos ({categoryPreset.label})</h4>
+                <div className="glass-card-gold rounded-2xl p-5 flex flex-col justify-between gap-3">
+                  <div>
+                    <p className="text-[11px] font-semibold text-[#D8B25A] uppercase tracking-wider">
+                      {retouchDueCount > 0
+                        ? `${retouchDueCount} ${retouchDueCount === 1 ? personality.clientSingular : personality.clientPlural} por contactar`
+                        : 'Agenda al día'}
+                    </p>
+                    <p className="text-xs font-medium text-white mt-1">
+                      {retouchDueCount > 0
+                        ? `Tienes ${personality.clientPlural.toLowerCase()} listas para su siguiente retoque. Invítalas por WhatsApp.`
+                        : `${analytics.confirmed_count} citas confirmadas · ${analytics.in_progress_count} en atención · ${analytics.pending_spei_count || 0} transferencias por validar`}
+                    </p>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setSection('inventario')}
-                    className="text-[10px] text-[#00F0FF] font-bold hover:underline cursor-pointer"
+                    onClick={() => setSection(retouchDueCount > 0 ? 'clientas' : 'agenda')}
+                    className="w-full py-2.5 rounded-xl btn-glass text-xs font-semibold text-[#E8C875] cursor-pointer"
                   >
-                    Gestionar →
+                    {retouchDueCount > 0 ? `Ver ${personality.clientPlural.toLowerCase()} →` : 'Ir a la agenda →'}
                   </button>
                 </div>
-                {inventoryItems.length === 0 ? (
-                  <p className="text-xs text-[#8CA4C0]">
-                    Sin insumos registrados. Agrega tus insumos en Inventario para monitorear stock mínimo.
-                  </p>
-                ) : (
-                  <div className="space-y-2">
-                    {inventoryItems.filter(a => a.currentStock <= a.minStock).slice(0, 4).map(a => (
-                      <div key={a.id} className="flex items-center justify-between text-xs">
-                        <div className="flex items-center gap-2">
-                          <AlertTriangle className="w-3 h-3 text-[#E53935] shrink-0" />
-                          <span className="text-[#E8EDF5] font-semibold">{a.itemName}</span>
-                        </div>
-                        <span className="text-red-400 font-black">{a.currentStock}/{a.minStock}</span>
-                      </div>
-                    ))}
-                    {inventoryItems.filter(a => a.currentStock <= a.minStock).length === 0 && (
-                      <p className="text-xs text-emerald-400 font-semibold">
-                        ✓ Todos tus insumos ({inventoryItems.length}) están por encima del mínimo.
-                      </p>
-                    )}
-                  </div>
-                )}
               </div>
 
-              {/* Recomendación Operativa Real (Retoques / Agenda) */}
-              <div className="bg-[#0D1B2E] border border-[#E5A93C]/40 rounded-2xl p-4 flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center gap-2 mb-3">
-                    <Zap className="w-4 h-4 text-[#E5A93C]" />
-                    <h4 className="text-sm font-black text-white">Pulso Operativo & Retoques</h4>
-                  </div>
-                  <div className="bg-[#111D35] border border-[#E5A93C]/20 rounded-xl p-3 mb-3">
-                    <p className="text-[10px] font-black text-[#E5A93C] uppercase tracking-wider">
-                      {retouchDueCount > 0
-                        ? `${retouchDueCount} CLIENTA${retouchDueCount > 1 ? 'S' : ''} POR RETOCAR`
-                        : 'AGENDA ACTIVA AL DÍA'}
-                    </p>
-                    <p className="text-xs font-bold text-white mt-1">
-                      {retouchDueCount > 0
-                        ? 'Invita a tus clientas a agendar su retoque en 1 clic por WhatsApp'
-                        : `${analytics.confirmed_count} citas confirmadas · ${analytics.in_progress_count} en curso`}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSection(retouchDueCount > 0 ? 'clientas' : 'agenda')}
-                  className="w-full py-2.5 rounded-xl text-xs font-black text-[#E5A93C] border border-[#E5A93C]
-                    hover:bg-[#E5A93C]/10 transition uppercase tracking-wider cursor-pointer"
-                >
-                  {retouchDueCount > 0 ? 'Ir a Clientas Por Retocar →' : 'Ver Agenda en Vivo →'}
-                </button>
-              </div>
-
-              {/* ────────────────── FASE 4: EL BOTÓN DE PUBLICACIÓN (BORRADOR VS PUBLICADO) ── */}
-              <div className="bg-[#0D1B2E] border border-[#1C2F4A] rounded-2xl p-4 flex flex-col justify-between">
+              {/* Columna derecha: Estado de publicación */}
+              <div className="glass-card rounded-2xl p-5 flex flex-col justify-between gap-4">
                 <div>
                   <div className="flex items-center justify-between mb-3">
                     <div className="flex items-center gap-2">
                       {isBusinessOpen ? (
-                        <Globe className="w-4 h-4 text-[#00F0FF]" />
-                      ) : (
-                        <Power className="w-4 h-4 text-amber-400" />
-                      )}
-                      <h4 className="text-sm font-black text-white">Estado en App B2C</h4>
-                    </div>
-                    <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider ${
-                      isBusinessOpen
-                        ? 'bg-[#00F0FF]/20 text-[#00F0FF] border border-[#00F0FF]/40'
-                        : 'bg-amber-500/20 text-amber-400 border border-amber-500/40'
-                    }`}>
-                      {isBusinessOpen ? '● Publicado' : '● Borrador'}
-                    </span>
-                  </div>
-
-                  <p className="text-xs text-[#8CA4C0] leading-relaxed mb-4">
-                    {isBusinessOpen
-                      ? 'Tu negocio está recibiendo reservas y visible para clientes en tiempo real.'
-                      : 'Modo Borrador activo. Personaliza servicios, staff y portada con privacidad total antes de salir en vivo.'}
-                  </p>
-                </div>
-
-                <div>
-                  {isBusinessOpen ? (
-                    <button
-                      disabled={savingConfig}
-                      onClick={async () => await toggleBusinessOpen(false)}
-                      className="w-full py-3.5 px-4 rounded-xl flex items-center justify-center gap-2 font-black text-xs uppercase tracking-wider border border-amber-500/50 bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 transition cursor-pointer disabled:opacity-50"
-                    >
-                      {savingConfig ? (
-                        <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
+                        <Globe className="w-4 h-4 text-emerald-400" />
                       ) : (
                         <PauseCircle className="w-4 h-4 text-amber-400" />
                       )}
-                      <span>Pausar Reservas</span>
+                      <h4 className="text-sm font-bold text-white">Visibilidad para reservas</h4>
+                    </div>
+                    <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${
+                      isBusinessOpen
+                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30'
+                        : 'bg-amber-500/15 text-amber-300 border-amber-400/30'
+                    }`}>
+                      {isBusinessOpen ? 'Publicada' : 'En pausa'}
+                    </span>
+                  </div>
+
+                  <p className="text-xs text-[#8EA3BE] leading-relaxed">
+                    {isBusinessOpen
+                      ? `Tu página pública está activa y recibiendo citas en línea para tu ${personality.venueNoun}.`
+                      : 'Tu página está en modo borrador. Ajusta servicios, precios y horarios con tranquilidad antes de publicarla.'}
+                  </p>
+                </div>
+
+                <div className="space-y-2.5">
+                  {isBusinessOpen ? (
+                    <button
+                      disabled={savingConfig}
+                      onClick={() => !guardDemo() && toggleBusinessOpen(false)}
+                      className="w-full py-3 px-4 rounded-xl flex items-center justify-center gap-2 font-semibold text-xs border border-amber-400/40 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 transition cursor-pointer disabled:opacity-50"
+                    >
+                      {savingConfig ? <Loader2 className="w-4 h-4 animate-spin" /> : <PauseCircle className="w-4 h-4" />}
+                      <span>Pausar reservas temporalmente</span>
                     </button>
                   ) : (
                     <button
                       disabled={savingConfig}
-                      onClick={async () => await toggleBusinessOpen(true)}
-                      className="w-full py-3.5 px-4 rounded-xl flex items-center justify-center gap-2 font-black text-xs uppercase tracking-wider bg-gradient-to-r from-[#00F0FF] to-[#00D4AA] text-[#070E1A] shadow-[0_0_20px_rgba(0,240,255,0.4)] hover:shadow-[0_0_30px_rgba(0,240,255,0.6)] transition cursor-pointer disabled:opacity-50"
+                      onClick={() => !guardDemo() && toggleBusinessOpen(true)}
+                      className="w-full py-3 px-4 rounded-xl btn-gold flex items-center justify-center gap-2 text-xs cursor-pointer disabled:opacity-50"
                     >
-                      {savingConfig ? (
-                        <Loader2 className="w-4 h-4 animate-spin text-[#070E1A]" />
-                      ) : (
-                        <Rocket className="w-4 h-4 text-[#070E1A]" />
-                      )}
-                      <span>Guardar y Publicar en la App</span>
+                      {savingConfig ? <Loader2 className="w-4 h-4 animate-spin" /> : <Rocket className="w-4 h-4" />}
+                      <span>Publicar página de reservas</span>
                     </button>
                   )}
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={handleCopyDirectLink}
+                      className="py-2.5 px-3 rounded-xl btn-glass text-xs font-semibold text-[#C8D6E8] flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>{copiedAgendaLink ? 'Copiado' : 'Copiar enlace'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowPreviewModal(true)}
+                      className="py-2.5 px-3 rounded-xl btn-glass text-xs font-semibold text-[#E8C875] flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Smartphone className="w-3.5 h-3.5" />
+                      <span>Vista previa</span>
+                    </button>
+                  </div>
                 </div>
               </div>
-
             </div>
           </main>
         )}
 
-        {/* ─────────────────── STOREFRONT STUDIO: MI ESCAPARATE B2C ────────────────── */}
+        {/* ── PÁGINA PÚBLICA (antes Escaparate) ────────────────── */}
         {section === 'escaparate' && (
-          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-6 overflow-auto space-y-6">
+          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-8 overflow-auto space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="text-xl">{categoryPreset.icon}</span>
-                  <h2 className="text-lg font-black text-white">Mi Escaparate B2C (Storefront Studio)</h2>
+                  <CategoryIcon iconKey={personality.iconKey} className="w-5 h-5 text-[#D8B25A]" />
+                  <h2 className="text-lg font-bold text-white">Mi página pública</h2>
                 </div>
-                <p className="text-xs text-[#8CA4C0] mt-0.5">
-                  Personaliza exactamente cómo verán los clientes tu negocio en la app ({categoryPreset.label})
+                <p className="text-xs text-[#8EA3BE] mt-0.5">
+                  Personaliza colores, logotipo y promociones tal como los verán tus {personality.clientPlural.toLowerCase()} al reservar.
                 </p>
               </div>
 
@@ -876,45 +1202,43 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowPreviewModal(true)}
-                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#111D35] border border-[#00F0FF]/40 text-[#00F0FF] text-xs font-black uppercase tracking-wider hover:bg-[#00F0FF]/10 transition cursor-pointer"
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl btn-glass text-[#E8C875] text-xs font-semibold cursor-pointer"
                 >
                   <Smartphone className="w-3.5 h-3.5" />
-                  <span>Simular Móvil</span>
+                  <span>Vista previa</span>
                 </button>
                 <button
                   type="button"
                   disabled={savingConfig}
                   onClick={handleSaveStorefront}
-                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#00F0FF] text-[#070E1A] text-xs font-black uppercase tracking-wider hover:shadow-[0_0_15px_rgba(0,240,255,0.4)] transition cursor-pointer disabled:opacity-50"
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl btn-gold text-xs cursor-pointer disabled:opacity-50"
                 >
                   {savingConfig ? <Loader2 className="w-4 h-4 animate-spin" /> : storefrontSaved ? <Check className="w-4 h-4" /> : <Save className="w-4 h-4" />}
-                  <span>{storefrontSaved ? 'Guardado' : 'Guardar Escaparate'}</span>
+                  <span>{storefrontSaved ? 'Guardado' : 'Guardar cambios'}</span>
                 </button>
               </div>
             </div>
 
             {storefrontSaved && (
-              <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-bold flex items-center gap-2">
-                <Check className="w-4 h-4" /> Los cambios del escaparate se guardaron y sincronizaron con la nube de Elevate Node.
+              <div className="p-3 rounded-xl bg-emerald-500/12 border border-emerald-400/30 text-emerald-300 text-xs font-semibold flex items-center gap-2">
+                <Check className="w-4 h-4" /> Tu página pública se actualizó correctamente.
               </div>
             )}
 
-            {/* Grid de Personalización */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-
-              {/* Card 1: Paleta de Colores de Marca */}
-              <div className="bg-[#0D1B2E] border border-[#1C2F4A] rounded-2xl p-5 space-y-4">
+              {/* Identidad Visual */}
+              <div className="glass-card rounded-2xl p-5 space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <Palette className="w-4 h-4 text-[#00F0FF]" />
-                    <h3 className="text-sm font-black text-white">Identidad Visual & Colores</h3>
+                    <Palette className="w-4 h-4 text-[#D8B25A]" />
+                    <h3 className="text-sm font-bold text-white">Colores de tu marca</h3>
                   </div>
-                  <span className="text-[10px] text-[#8CA4C0] uppercase tracking-wider font-semibold">Giro: {categoryPreset.label}</span>
+                  <span className="text-[11px] text-[#8EA3BE] font-medium">{personality.label}</span>
                 </div>
 
                 <div className="space-y-3">
                   <div>
-                    <label className="text-xs font-bold text-[#8CA4C0] uppercase block mb-1.5">Color Primario (Encabezados y Fondo)</label>
+                    <label className="text-xs font-medium text-[#B6C6DA] block mb-1.5">Color principal (encabezado y acentos)</label>
                     <div className="flex items-center gap-3">
                       <input
                         type="color"
@@ -926,13 +1250,13 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                         type="text"
                         value={storefrontPrimaryColor}
                         onChange={e => setStorefrontPrimaryColor(e.target.value)}
-                        className="bg-[#111D35] border border-[#1C2F4A] rounded-xl px-3 py-2 text-xs font-mono text-white flex-1 outline-none focus:border-[#00F0FF]"
+                        className="glass-input rounded-xl px-3 py-2 text-xs font-mono flex-1"
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className="text-xs font-bold text-[#8CA4C0] uppercase block mb-1.5">Color de Acento (Botones y Badges)</label>
+                    <label className="text-xs font-medium text-[#B6C6DA] block mb-1.5">Color secundario (botones y etiquetas)</label>
                     <div className="flex items-center gap-3">
                       <input
                         type="color"
@@ -944,63 +1268,54 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                         type="text"
                         value={storefrontAccentColor}
                         onChange={e => setStorefrontAccentColor(e.target.value)}
-                        className="bg-[#111D35] border border-[#1C2F4A] rounded-xl px-3 py-2 text-xs font-mono text-white flex-1 outline-none focus:border-[#00F0FF]"
+                        className="glass-input rounded-xl px-3 py-2 text-xs font-mono flex-1"
                       />
                     </div>
                   </div>
 
-                  {/* Paleta sugerida con 1 clic */}
-                  <div className="pt-2">
-                    <p className="text-[10px] font-bold text-[#8CA4C0] uppercase mb-1.5">Paleta recomendada para {categoryPreset.label}:</p>
+                  <div className="pt-1">
                     <button
                       type="button"
                       onClick={() => {
-                        setStorefrontPrimaryColor(categoryPreset.primaryColor)
-                        setStorefrontAccentColor(categoryPreset.accentColor)
+                        setStorefrontPrimaryColor(personality.primaryColor)
+                        setStorefrontAccentColor(personality.accentColor)
                       }}
-                      className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#111D35] border border-[#1C2F4A] hover:border-[#00F0FF] text-xs text-white transition cursor-pointer"
+                      className="flex items-center gap-2 px-3 py-1.5 rounded-xl btn-glass text-xs text-white cursor-pointer"
                     >
-                      <span className="w-3 h-3 rounded-full" style={{ backgroundColor: categoryPreset.primaryColor }} />
-                      <span className="w-3 h-3 rounded-full" style={{ backgroundColor: categoryPreset.accentColor }} />
-                      <span>Restaurar recomendación ({categoryPreset.label})</span>
+                      <span className="w-3 h-3 rounded-full" style={{ backgroundColor: personality.primaryColor }} />
+                      <span className="w-3 h-3 rounded-full" style={{ backgroundColor: personality.accentColor }} />
+                      <span>Usar paleta sugerida ({personality.label})</span>
                     </button>
                   </div>
                 </div>
               </div>
 
-              {/* Card 2: Logotipo y Botón de Acción Principal (CTA) */}
-              <div className="bg-[#0D1B2E] border border-[#1C2F4A] rounded-2xl p-5 space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <MousePointerClick className="w-4 h-4 text-[#E5A93C]" />
-                    <h3 className="text-sm font-black text-white">Botón de Reserva (CTA)</h3>
-                  </div>
-                  <span className="text-[10px] text-[#00F0FF] font-semibold flex items-center gap-1">
-                    <Pencil className="w-3 h-3" /> Editable
-                  </span>
+              {/* Logotipo y botón */}
+              <div className="glass-card rounded-2xl p-5 space-y-4">
+                <div className="flex items-center gap-2">
+                  <MousePointerClick className="w-4 h-4 text-[#D8B25A]" />
+                  <h3 className="text-sm font-bold text-white">Botón principal y logotipo</h3>
                 </div>
 
                 <div>
-                  <label className="text-xs font-bold text-[#8CA4C0] uppercase block mb-1.5">Texto del Botón en la App B2C</label>
+                  <label className="text-xs font-medium text-[#B6C6DA] block mb-1.5">Texto del botón para agendar</label>
                   <input
                     type="text"
                     value={storefrontCtaText}
                     onChange={e => setStorefrontCtaText(e.target.value)}
-                    placeholder="ej. ✦ RESERVAR SESIÓN DE SPA"
-                    className="w-full bg-[#111D35] border border-[#1C2F4A] rounded-xl px-3.5 py-2.5 text-xs text-white outline-none focus:border-[#00F0FF]"
+                    placeholder={`ej. ${personality.defaultCtaText}`}
+                    className="w-full glass-input rounded-xl px-3.5 py-2.5 text-xs"
                   />
-                  <p className="text-[10px] text-[#8CA4C0] mt-1">Este texto aparecerá en el botón principal flotante que presiona el cliente para agendar.</p>
                 </div>
 
-                {/* Subida de Logotipo Oficial */}
-                <div className="pt-2 border-t border-[#1C2F4A]">
-                  <label className="text-xs font-bold text-[#8CA4C0] uppercase block mb-1.5">Logotipo del Negocio</label>
+                <div className="pt-2 border-t border-white/[0.08]">
+                  <label className="text-xs font-medium text-[#B6C6DA] block mb-2">Logotipo de tu negocio</label>
                   <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-xl bg-[#111D35] border border-[#1C2F4A] flex items-center justify-center overflow-hidden shrink-0">
+                    <div className="w-12 h-12 rounded-xl glass-subcard flex items-center justify-center overflow-hidden shrink-0">
                       {storefrontLogoUrl ? (
-                        <img src={storefrontLogoUrl} alt="Logo" className="w-full h-full object-contain" />
+                        <img src={storefrontLogoUrl} alt="Logotipo" className="w-full h-full object-contain" />
                       ) : (
-                        <Store className="w-5 h-5 text-[#8CA4C0]" />
+                        <Store className="w-5 h-5 text-[#8EA3BE]" />
                       )}
                     </div>
 
@@ -1015,77 +1330,87 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                       type="button"
                       onClick={() => logoFileRef.current?.click()}
                       disabled={uploadingMedia}
-                      className="px-3 py-2 rounded-xl border border-[#1C2F4A] text-xs font-bold text-[#00F0FF] hover:bg-[#00F0FF]/10 transition flex items-center gap-1.5 cursor-pointer"
+                      className="px-3.5 py-2 rounded-xl btn-glass text-xs font-semibold text-[#E8C875] flex items-center gap-1.5 cursor-pointer"
                     >
                       {uploadingMedia ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-                      <span>{storefrontLogoUrl ? 'Cambiar Logo' : 'Subir Logotipo'}</span>
+                      <span>{storefrontLogoUrl ? 'Cambiar logotipo' : 'Subir logotipo'}</span>
                     </button>
-                    {logoSuccess && <span className="text-[10px] text-emerald-400 font-bold">✓ Subido</span>}
+                    {logoSuccess && <span className="text-xs text-emerald-400 font-semibold">Actualizado</span>}
                   </div>
                 </div>
               </div>
-
             </div>
 
-            {/* Card 3: Creador y Gestor de Banners Promocionales */}
-            <div className="bg-[#0D1B2E] border border-[#1C2F4A] rounded-2xl p-5 space-y-4">
-              <div className="flex items-center justify-between">
+            {/* Banners en portada */}
+            <div className="glass-card rounded-2xl p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Image className="w-4 h-4 text-[#00D4AA]" />
-                  <h3 className="text-sm font-black text-white">Banners Promocionales en Portada</h3>
+                  <ImageIcon className="w-4 h-4 text-[#D8B25A]" />
+                  <h3 className="text-sm font-bold text-white">Avisos destacados en portada</h3>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowAddBanner(!showAddBanner)}
-                  className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#00F0FF]/10 border border-[#00F0FF]/30 text-xs font-bold text-[#00F0FF] hover:bg-[#00F0FF]/20 transition cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Nuevo Banner</span>
-                </button>
+                <div className="flex items-center gap-2">
+                  {storefrontBanners.length === 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setStorefrontBanners(categoryPreset.defaultBanners.map((b, i) => ({ id: `b-${i}`, ...b })))}
+                      className="px-3 py-1.5 rounded-xl btn-glass text-xs font-semibold text-[#C8D6E8] cursor-pointer"
+                    >
+                      Usar ejemplos sugeridos
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowAddBanner(!showAddBanner)}
+                    className="flex items-center gap-1 px-3 py-1.5 rounded-xl btn-gold text-xs cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Nuevo aviso</span>
+                  </button>
+                </div>
               </div>
 
               {showAddBanner && (
-                <div className="bg-[#111D35] border border-[#00F0FF]/30 rounded-xl p-4 space-y-3 animate-in fade-in duration-150">
-                  <h4 className="text-xs font-bold text-white uppercase tracking-wider">Crear Nuevo Banner</h4>
+                <div className="glass-subcard rounded-2xl p-4 space-y-3 border border-[#D8B25A]/30">
+                  <h4 className="text-xs font-bold text-white">Crear aviso en portada</h4>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="text-[10px] font-bold text-[#8CA4C0] uppercase block mb-1">Título</label>
+                      <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Título</label>
                       <input
                         type="text"
-                        placeholder="ej. 2x1 en Masaje de Espalda"
+                        placeholder={personality.promoPlaceholder}
                         value={newBannerTitle}
                         onChange={e => setNewBannerTitle(e.target.value)}
-                        className="w-full bg-[#0D1B2E] border border-[#1C2F4A] rounded-lg px-2.5 py-1.5 text-xs text-white outline-none focus:border-[#00F0FF]"
+                        className="w-full glass-input rounded-lg px-3 py-2 text-xs"
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] font-bold text-[#8CA4C0] uppercase block mb-1">Subtítulo</label>
+                      <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Subtítulo</label>
                       <input
                         type="text"
-                        placeholder="ej. Solo martes y miércoles"
+                        placeholder="ej. Válido de lunes a jueves"
                         value={newBannerSubtitle}
                         onChange={e => setNewBannerSubtitle(e.target.value)}
-                        className="w-full bg-[#0D1B2E] border border-[#1C2F4A] rounded-lg px-2.5 py-1.5 text-xs text-white outline-none focus:border-[#00F0FF]"
+                        className="w-full glass-input rounded-lg px-3 py-2 text-xs"
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] font-bold text-[#8CA4C0] uppercase block mb-1">Etiqueta (Tag)</label>
+                      <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Etiqueta breve</label>
                       <input
                         type="text"
-                        placeholder="ej. Promo Spa / Más Vendido"
+                        placeholder="ej. Recomendado o Nuevo"
                         value={newBannerTag}
                         onChange={e => setNewBannerTag(e.target.value)}
-                        className="w-full bg-[#0D1B2E] border border-[#1C2F4A] rounded-lg px-2.5 py-1.5 text-xs text-white outline-none focus:border-[#00F0FF]"
+                        className="w-full glass-input rounded-lg px-3 py-2 text-xs"
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] font-bold text-[#8CA4C0] uppercase block mb-1">Precio Promocional (Opcional)</label>
+                      <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Precio o beneficio (opcional)</label>
                       <input
                         type="text"
                         placeholder="ej. $450 MXN"
                         value={newBannerPrice}
                         onChange={e => setNewBannerPrice(e.target.value)}
-                        className="w-full bg-[#0D1B2E] border border-[#1C2F4A] rounded-lg px-2.5 py-1.5 text-xs text-white outline-none focus:border-[#00F0FF]"
+                        className="w-full glass-input rounded-lg px-3 py-2 text-xs"
                       />
                     </div>
                   </div>
@@ -1101,186 +1426,203 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                       type="button"
                       disabled={uploadingMedia}
                       onClick={() => newBannerFileRef.current?.click()}
-                      className="px-3 py-1.5 rounded-lg bg-[#0D1B2E] border border-[#1C2F4A] text-[11px] font-bold text-[#00F0FF] flex items-center gap-1.5 cursor-pointer"
+                      className="px-3 py-1.5 rounded-lg btn-glass text-xs font-semibold text-[#E8C875] flex items-center gap-1.5 cursor-pointer"
                     >
                       <Upload className="w-3.5 h-3.5" />
-                      <span>{uploadingMedia ? 'Subiendo...' : 'Subir Foto WebP / Video (≤20 MB)'}</span>
+                      <span>{uploadingMedia ? 'Subiendo...' : 'Subir foto o video'}</span>
                     </button>
                     {newBannerMediaUrl && (
-                      <span className="text-[11px] text-emerald-400 font-bold">✓ Media lista ({newBannerMediaType.toUpperCase()})</span>
+                      <span className="text-xs text-emerald-400 font-semibold">Archivo listo</span>
                     )}
                   </div>
                   <div className="flex justify-end gap-2 pt-2">
                     <button
                       type="button"
                       onClick={() => setShowAddBanner(false)}
-                      className="px-3 py-1.5 rounded-lg text-xs font-bold text-[#8CA4C0] hover:text-white"
+                      className="px-3 py-1.5 rounded-lg text-xs font-semibold text-[#8EA3BE] hover:text-white cursor-pointer"
                     >
                       Cancelar
                     </button>
                     <button
                       type="button"
                       onClick={handleAddCustomBanner}
-                      className="px-3.5 py-1.5 rounded-lg bg-[#00F0FF] text-[#070E1A] text-xs font-black uppercase cursor-pointer"
+                      className="px-3.5 py-1.5 rounded-lg btn-gold text-xs cursor-pointer"
                     >
-                      Añadir Banner
+                      Agregar aviso
                     </button>
                   </div>
                 </div>
               )}
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {storefrontBanners.map(b => (
-                  <div
-                    key={b.id}
-                    className="p-3.5 rounded-xl border border-[#1C2F4A] bg-[#111D35] flex items-center justify-between gap-3 relative"
-                  >
-                    <div className="min-w-0 flex-1">
-                      {b.tag && (
-                        <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-[#00F0FF]/15 text-[#00F0FF] uppercase mb-1 inline-block">
-                          {b.tag}
-                        </span>
-                      )}
-                      <p className="text-xs font-black text-white truncate">{b.title}</p>
-                      <p className="text-[10px] text-[#8CA4C0] truncate">{b.subtitle}</p>
-                      {b.price && <p className="text-xs font-black text-[#E5A93C] mt-0.5">{b.price}</p>}
+              {storefrontBanners.length === 0 ? (
+                <p className="text-xs text-[#8EA3BE] py-2">
+                  No tienes avisos en portada todavía. Agrega uno o usa ejemplos sugeridos y guarda tus cambios.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {storefrontBanners.map(b => (
+                    <div key={b.id} className="glass-subcard p-3.5 rounded-xl flex items-center justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        {b.tag && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#D8B25A]/15 text-[#E8C875] mb-1 inline-block">
+                            {b.tag}
+                          </span>
+                        )}
+                        <p className="text-xs font-bold text-white truncate">{b.title}</p>
+                        <p className="text-[11px] text-[#8EA3BE] truncate">{b.subtitle}</p>
+                        {b.price && <p className="text-xs font-bold text-[#E8C875] mt-0.5 tabular-nums">{b.price}</p>}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveBanner(b.id)}
+                        className="p-1.5 rounded-lg btn-glass text-[#8EA3BE] hover:text-rose-400 cursor-pointer shrink-0"
+                        title="Eliminar aviso"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
                     </div>
-
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveBanner(b.id)}
-                      className="p-1.5 rounded-lg bg-[#1C2F4A]/60 text-[#8CA4C0] hover:text-[#E53935] transition cursor-pointer shrink-0"
-                      title="Eliminar Banner"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
 
-            {/* Card 4: Módulo CRUD Promociones (public.promotions) */}
-            <Suspense fallback={<div className="p-6 text-center text-xs text-[#8CA4C0]">Cargando promociones...</div>}>
-              <PromotionsSection businessId={business?.id} />
+            <Suspense fallback={<div className="p-6 text-center text-xs text-[#8EA3BE]">Cargando promociones...</div>}>
+              <PromotionsSection businessId={business?.id} personality={personality} isDemoMode={isDemoMode} />
             </Suspense>
-
           </main>
         )}
 
-        {/* ─────────────────── FASE 2: GESTIÓN DE SERVICIOS (EDICIÓN EXPLÍCITA) ──────── */}
+        {/* ── CATÁLOGO DE SERVICIOS (Tarjetas de 2 niveles sin solapamientos) ─────── */}
         {section === 'servicios' && (
-          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-6 overflow-auto space-y-5">
-            <div className="flex items-center justify-between">
+          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-8 overflow-auto space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-lg font-black text-white">Catálogo de Servicios</h2>
-                <p className="text-xs text-[#8CA4C0] mt-0.5">Define precios, duración y visibilidad en tiempo real para clientes</p>
+                <h2 className="text-lg font-bold text-white">Catálogo de servicios</h2>
+                <p className="text-xs text-[#8EA3BE] mt-0.5">
+                  Define precios, duración y disponibilidad para tus {personality.clientPlural.toLowerCase()}.
+                </p>
               </div>
               <button
                 onClick={() => setShowAddService(!showAddService)}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#00F0FF] text-[#070E1A] text-xs font-black uppercase tracking-wider hover:shadow-[0_0_15px_rgba(0,240,255,0.4)] transition cursor-pointer"
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl btn-gold text-xs cursor-pointer"
               >
-                <Plus className="w-4 h-4" /> Nuevo Servicio
+                <Plus className="w-4 h-4" /> Nuevo servicio
               </button>
             </div>
 
-            {/* Formulario para nuevo servicio */}
             {showAddService && (
-              <form onSubmit={handleCreateNewService} className="bg-[#0D1B2E] border border-[#00F0FF]/40 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 animate-in fade-in duration-150">
+              <form onSubmit={handleCreateNewService} className="glass-card-gold rounded-2xl p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                 <div className="sm:col-span-2">
-                  <label className="text-[10px] font-bold text-[#8CA4C0] uppercase block mb-1">Nombre del Servicio</label>
+                  <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Nombre del servicio *</label>
                   <input
                     type="text"
                     required
-                    placeholder="ej. Corte Fade & Barba"
+                    placeholder={personality.servicePlaceholder}
                     value={newSvcName}
                     onChange={e => setNewSvcName(e.target.value)}
-                    className="w-full bg-[#111D35] border border-[#1C2F4A] rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#00F0FF]"
+                    className="w-full glass-input rounded-xl px-3 py-2 text-xs"
                   />
                 </div>
                 <div>
-                  <label className="text-[10px] font-bold text-[#8CA4C0] uppercase block mb-1">Precio (MXN)</label>
+                  <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Precio (MXN) *</label>
                   <input
                     type="number"
                     required
+                    min={0}
                     placeholder="350"
                     value={newSvcPrice}
                     onChange={e => setNewSvcPrice(e.target.value)}
-                    className="w-full bg-[#111D35] border border-[#1C2F4A] rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#00F0FF]"
+                    className="w-full glass-input rounded-xl px-3 py-2 text-xs"
                   />
                 </div>
                 <div>
-                  <label className="text-[10px] font-bold text-[#8CA4C0] uppercase block mb-1">Duración / Buffer (min)</label>
-                  <div className="flex gap-1.5">
-                    <input
-                      type="number"
-                      placeholder="45"
-                      value={newSvcDuration}
-                      onChange={e => setNewSvcDuration(e.target.value)}
-                      className="w-1/2 bg-[#111D35] border border-[#1C2F4A] rounded-xl px-2.5 py-2 text-xs text-white outline-none focus:border-[#00F0FF]"
-                      title="Duración en minutos"
-                    />
-                    <input
-                      type="number"
-                      placeholder="15"
-                      value={newSvcBuffer}
-                      onChange={e => setNewSvcBuffer(e.target.value)}
-                      className="w-1/2 bg-[#111D35] border border-[#1C2F4A] rounded-xl px-2.5 py-2 text-xs text-white outline-none focus:border-[#00F0FF]"
-                      title="Buffer entre citas (min)"
-                    />
-                  </div>
+                  <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Categoría</label>
+                  <input
+                    type="text"
+                    value={newSvcCategory}
+                    onChange={e => setNewSvcCategory(e.target.value)}
+                    className="w-full glass-input rounded-xl px-3 py-2 text-xs"
+                  />
                 </div>
-                <div className="sm:col-span-2 flex items-center gap-2">
-                  <label className="flex items-center gap-2 text-xs text-amber-300 font-bold cursor-pointer">
+                <div>
+                  <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Duración (min)</label>
+                  <input
+                    type="number"
+                    min={5}
+                    placeholder="45"
+                    value={newSvcDuration}
+                    onChange={e => setNewSvcDuration(e.target.value)}
+                    className="w-full glass-input rounded-xl px-3 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Tiempo entre citas (min)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    placeholder="10"
+                    value={newSvcBuffer}
+                    onChange={e => setNewSvcBuffer(e.target.value)}
+                    className="w-full glass-input rounded-xl px-3 py-2 text-xs"
+                  />
+                </div>
+
+                {personality.supportsRetouches && (
+                  <>
+                    <div>
+                      <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Tipo de servicio</label>
+                      <select
+                        value={newSvcKind}
+                        onChange={e => setNewSvcKind(e.target.value as ServiceKind)}
+                        className="w-full glass-input rounded-xl px-3 py-2 text-xs"
+                      >
+                        <option value="base" className="bg-[#0B1528]">Servicio base</option>
+                        <option value="retouch_2w" className="bg-[#0B1528]">Retoque 2 semanas</option>
+                        <option value="retouch_3w" className="bg-[#0B1528]">Retoque 3 semanas</option>
+                        <option value="renewal" className="bg-[#0B1528]">Renovación completa</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">
+                        {(newSvcKind === 'retouch_2w' || newSvcKind === 'retouch_3w') ? 'Servicio base asociado' : 'Ciclo de renovación (días)'}
+                      </label>
+                      {(newSvcKind === 'retouch_2w' || newSvcKind === 'retouch_3w') ? (
+                        <select
+                          value={newSvcParentId}
+                          onChange={e => setNewSvcParentId(e.target.value)}
+                          required
+                          className="w-full glass-input rounded-xl px-3 py-2 text-xs"
+                        >
+                          <option value="" className="bg-[#0B1528]">Selecciona servicio base...</option>
+                          {dbServices.filter(s => s.serviceKind === 'base').map(base => (
+                            <option key={base.id} value={base.id} className="bg-[#0B1528]">{base.name}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          type="number"
+                          min={1}
+                          value={newSvcRenewalDays}
+                          onChange={e => setNewSvcRenewalDays(e.target.value)}
+                          className="w-full glass-input rounded-xl px-3 py-2 text-xs"
+                        />
+                      )}
+                    </div>
+                  </>
+                )}
+
+                <div className="sm:col-span-2 flex flex-wrap items-center gap-3">
+                  <label className="flex items-center gap-2 text-xs text-[#E8C875] font-semibold cursor-pointer">
                     <input
                       type="checkbox"
                       checked={newSvcVip}
                       onChange={e => setNewSvcVip(e.target.checked)}
-                      className="accent-amber-400"
+                      className="accent-[#D8B25A]"
                     />
                     <Crown className="w-3.5 h-3.5" />
-                    <span>Marcar como Servicio VIP / Urgencia</span>
+                    <span>Destacar como VIP</span>
                   </label>
-                </div>
-                <div>
-                  <label className="text-[10px] font-bold text-[#8CA4C0] uppercase block mb-1">Tipo de Servicio</label>
-                  <select
-                    value={newSvcKind}
-                    onChange={e => setNewSvcKind(e.target.value as ServiceKind)}
-                    className="w-full bg-[#111D35] border border-[#1C2F4A] rounded-xl px-3 py-2 text-xs text-white outline-none"
-                  >
-                    <option value="base">Servicio Base</option>
-                    <option value="retouch_2w">Retoque 2 semanas</option>
-                    <option value="retouch_3w">Retoque 3 semanas</option>
-                    <option value="renewal">Renovación</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="text-[10px] font-bold text-[#8CA4C0] uppercase block mb-1">
-                    {(newSvcKind === 'retouch_2w' || newSvcKind === 'retouch_3w') ? 'Servicio Base Padre' : 'Ciclo Renovación (días)'}
-                  </label>
-                  {(newSvcKind === 'retouch_2w' || newSvcKind === 'retouch_3w') ? (
-                    <select
-                      value={newSvcParentId}
-                      onChange={e => setNewSvcParentId(e.target.value)}
-                      required
-                      className="w-full bg-[#111D35] border border-[#1C2F4A] rounded-xl px-3 py-2 text-xs text-white outline-none"
-                    >
-                      <option value="">Selecciona servicio base...</option>
-                      {dbServices.filter(s => s.serviceKind === 'base').map(base => (
-                        <option key={base.id} value={base.id}>{base.name}</option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input
-                      type="number"
-                      min={1}
-                      value={newSvcRenewalDays}
-                      onChange={e => setNewSvcRenewalDays(e.target.value)}
-                      className="w-full bg-[#111D35] border border-[#1C2F4A] rounded-xl px-3 py-2 text-xs text-white outline-none"
-                    />
-                  )}
-                </div>
-                <div className="sm:col-span-2 flex items-center gap-2">
+
                   <input
                     ref={svcNewFileRef}
                     type="file"
@@ -1292,236 +1634,254 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                     type="button"
                     disabled={uploadingMedia}
                     onClick={() => svcNewFileRef.current?.click()}
-                    className="px-3 py-2 rounded-xl border border-[#1C2F4A] bg-[#111D35] text-xs font-bold text-[#00F0FF] flex items-center gap-1.5 cursor-pointer"
+                    className="px-3 py-2 rounded-xl btn-glass text-xs font-semibold text-[#E8C875] flex items-center gap-1.5 cursor-pointer"
                   >
                     <Upload className="w-3.5 h-3.5" />
-                    <span>{newSvcMediaUrl ? `Media (${newSvcMediaType})` : 'Foto / Video servicio'}</span>
+                    <span>{newSvcMediaUrl ? 'Archivo cargado' : 'Foto o video'}</span>
                   </button>
                 </div>
-                <div className="sm:col-span-2 flex items-end gap-2">
-                  <button
-                    type="submit"
-                    disabled={savingServices}
-                    className="flex-1 py-2 rounded-xl bg-[#00F0FF] text-[#070E1A] text-xs font-black uppercase tracking-wider cursor-pointer"
-                  >
-                    {savingServices ? 'Guardando...' : 'Crear'}
-                  </button>
+
+                <div className="sm:col-span-2 flex items-end justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setShowAddService(false)}
-                    className="p-2 rounded-xl border border-[#1C2F4A] text-[#8CA4C0] hover:text-white cursor-pointer"
+                    className="px-4 py-2 rounded-xl btn-glass text-[#8EA3BE] text-xs font-semibold cursor-pointer"
                   >
-                    <X className="w-4 h-4" />
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingServices}
+                    className="px-5 py-2 rounded-xl btn-gold text-xs cursor-pointer disabled:opacity-50"
+                  >
+                    {savingServices ? 'Guardando...' : 'Crear servicio'}
                   </button>
                 </div>
               </form>
             )}
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {(dbServices.length > 0 ? dbServices : activeServicesList).map(svc => (
-                <div key={svc.id} className="bg-[#0D1B2E] border border-[#1C2F4A] rounded-2xl p-4 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    {(svc as any).mediaUrl ? (
-                      (svc as any).mediaType === 'video' ? (
-                        <video src={(svc as any).mediaUrl} autoPlay muted loop playsInline controls={false} className="w-10 h-10 rounded-xl object-cover shrink-0 border border-[#1C2F4A]" />
+            {dbServices.length === 0 ? (
+              <div className="glass-card rounded-2xl p-8 text-center space-y-2">
+                <Briefcase className="w-8 h-8 text-[#506684] mx-auto" />
+                <p className="text-sm font-bold text-white">Tu catálogo está vacío</p>
+                <p className="text-xs text-[#8EA3BE]">
+                  Agrega tus servicios con precio y duración para que tus {personality.clientPlural.toLowerCase()} puedan reservar.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                {dbServices.map(svc => (
+                  <div key={svc.id} className="glass-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4">
+                    {/* Nivel superior: media + nombre completo + metadatos */}
+                    <div className="flex items-start gap-3.5 min-w-0">
+                      {svc.mediaUrl ? (
+                        svc.mediaType === 'video' ? (
+                          <video src={svc.mediaUrl} autoPlay muted loop playsInline controls={false} className="w-12 h-12 rounded-xl object-cover shrink-0 border border-white/15" />
+                        ) : (
+                          <img src={svc.mediaUrl} alt={svc.name} className="w-12 h-12 rounded-xl object-cover shrink-0 border border-white/15" />
+                        )
                       ) : (
-                        <img src={(svc as any).mediaUrl} alt={svc.name} className="w-10 h-10 rounded-xl object-cover shrink-0 border border-[#1C2F4A]" />
-                      )
-                    ) : (
-                      <div className="w-10 h-10 rounded-xl bg-[#111D35] border border-[#1C2F4A] flex items-center justify-center text-lg shrink-0">
-                        {(svc as any).serviceKind === 'retouch_2w' || (svc as any).serviceKind === 'retouch_3w' ? '🔄' : '✨'}
-                      </div>
-                    )}
-                    <div className="min-w-0">
-                      <p className="text-sm font-black text-white truncate flex items-center gap-1.5">
-                        <span>{svc.name}</span>
-                        {(svc as any).serviceKind && (svc as any).serviceKind !== 'base' && (
-                          <span className="px-1.5 py-0.5 rounded-full text-[9px] font-black bg-cyan-500/15 text-[#00F0FF] border border-cyan-500/30">
-                            {(svc as any).serviceKind === 'retouch_2w' ? 'Retoque 2s' : (svc as any).serviceKind === 'retouch_3w' ? 'Retoque 3s' : 'Renovación'}
-                          </span>
-                        )}
-                        {(svc as any).isVip && (
-                          <span className="px-1.5 py-0.5 rounded-full text-[9px] font-black bg-amber-400/20 text-amber-300 border border-amber-400/40">
-                            VIP
-                          </span>
-                        )}
-                      </p>
-                      <p className="text-xs text-[#8CA4C0]">
-                        {svc.durationMinutes} min · +{(svc as any).bufferMinutes ?? 10}m buffer · {svc.category || 'General'}
-                      </p>
-                    </div>
-                  </div>
+                        <div className="w-12 h-12 rounded-xl glass-subcard flex items-center justify-center shrink-0 text-[#D8B25A]">
+                          {svc.isVip ? <Crown className="w-5 h-5" /> : <Briefcase className="w-5 h-5" />}
+                        </div>
+                      )}
 
-                  {/* Edición explícita de Precio */}
-                  <div className="flex items-center gap-2 shrink-0">
-                    {editingPriceId === svc.id ? (
-                      <div className="flex items-center gap-1">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="text-sm sm:text-[15px] font-bold text-white leading-snug break-words">
+                            {svc.name}
+                          </h3>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {svc.serviceKind !== 'base' && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-400/30 whitespace-nowrap">
+                                {svc.serviceKind === 'retouch_2w' ? 'Retoque 2s' : svc.serviceKind === 'retouch_3w' ? 'Retoque 3s' : 'Renovación'}
+                              </span>
+                            )}
+                            {svc.isVip && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#D8B25A]/20 text-[#E8C875] border border-[#D8B25A]/40">
+                                VIP
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <p className="text-xs text-[#8EA3BE] mt-1">
+                          {svc.durationMinutes} min{svc.bufferMinutes > 0 ? ` · ${svc.bufferMinutes} min entre citas` : ''} · {svc.category || 'General'}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Nivel inferior: Precio + Acciones sin solapamiento */}
+                    <div className="pt-3 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
+                      {editingPriceId === svc.id ? (
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="number"
+                            value={tempPrice}
+                            onChange={e => setTempPrice(Number(e.target.value))}
+                            className="w-24 glass-input rounded-lg px-2.5 py-1.5 text-xs tabular-nums"
+                          />
+                          <button
+                            onClick={async () => {
+                              if (!guardDemo()) {
+                                await updateServicePrice(svc.id, tempPrice)
+                                setEditingPriceId(null)
+                              }
+                            }}
+                            className="p-1.5 rounded-lg btn-gold cursor-pointer"
+                            title="Guardar precio"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => setEditingPriceId(null)}
+                            className="p-1.5 rounded-lg btn-glass text-white cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-2">
+                          <span className="text-base font-bold text-[#E8C875] tabular-nums">
+                            ${svc.price.toLocaleString()} MXN
+                          </span>
+                          <button
+                            onClick={() => {
+                              setEditingPriceId(svc.id)
+                              setTempPrice(svc.price)
+                            }}
+                            className="p-1.5 rounded-lg btn-glass text-[#9AB0CA] hover:text-white cursor-pointer"
+                            title="Editar precio"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
+
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         <input
-                          type="number"
-                          value={tempPrice}
-                          onChange={e => setTempPrice(Number(e.target.value))}
-                          className="w-20 bg-[#111D35] border border-[#00F0FF] rounded-lg px-2 py-1 text-xs text-white outline-none"
+                          type="file"
+                          accept="image/*,video/mp4,video/webm"
+                          ref={el => { svcCardFileRefs.current[svc.id] = el }}
+                          onChange={e => handleExistingServiceMediaUpload(svc.id, e)}
+                          className="hidden"
                         />
                         <button
-                          onClick={async () => {
-                            await updateServicePrice(svc.id, tempPrice)
-                            setEditingPriceId(null)
-                          }}
-                          className="p-1 rounded bg-[#00F0FF] text-[#070E1A] hover:opacity-90 cursor-pointer"
-                          title="Confirmar precio"
+                          type="button"
+                          onClick={() => svcCardFileRefs.current[svc.id]?.click()}
+                          disabled={uploadingMedia}
+                          className="p-1.5 rounded-lg btn-glass text-[#9AB0CA] hover:text-white cursor-pointer"
+                          title="Subir foto o video"
                         >
-                          <Check className="w-3.5 h-3.5" />
+                          <Camera className="w-3.5 h-3.5" />
                         </button>
+
                         <button
-                          onClick={() => setEditingPriceId(null)}
-                          className="p-1 rounded bg-[#1C2F4A] text-white hover:opacity-90 cursor-pointer"
+                          onClick={() => !guardDemo() && updateServiceOptions(svc.id, { isVip: !svc.isVip })}
+                          className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg border transition cursor-pointer ${
+                            svc.isVip
+                              ? 'bg-[#D8B25A]/20 text-[#E8C875] border-[#D8B25A]/45'
+                              : 'glass-subcard text-[#8EA3BE] hover:text-white'
+                          }`}
+                          title="Destacar servicio"
                         >
-                          <X className="w-3.5 h-3.5" />
+                          VIP
+                        </button>
+
+                        <button
+                          onClick={() => !guardDemo() && toggleServiceActive(svc.id, !svc.isActive)}
+                          className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg border transition cursor-pointer ${
+                            svc.isActive !== false
+                              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35'
+                              : 'bg-rose-500/15 text-rose-300 border-rose-400/35'
+                          }`}
+                        >
+                          {svc.isActive !== false ? 'Activo' : 'Pausado'}
                         </button>
                       </div>
-                    ) : (
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-sm font-black text-[#E5A93C]">${svc.price.toLocaleString()} MXN</span>
-                        <button
-                          onClick={() => {
-                            setEditingPriceId(svc.id)
-                            setTempPrice(svc.price)
-                          }}
-                          className="p-1.5 rounded-lg bg-[#111D35] text-[#8CA4C0] hover:text-[#00F0FF] border border-[#1C2F4A] hover:border-[#00F0FF] transition cursor-pointer"
-                          title="Editar Precio"
-                        >
-                          <Pencil className="w-3 h-3" />
-                        </button>
-                      </div>
-                    )}
-
-                    <input
-                      type="file"
-                      accept="image/*,video/mp4,video/webm"
-                      ref={el => { svcCardFileRefs.current[svc.id] = el }}
-                      onChange={e => handleExistingServiceMediaUpload(svc.id, e)}
-                      className="hidden"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => svcCardFileRefs.current[svc.id]?.click()}
-                      disabled={uploadingMedia}
-                      className="p-1.5 rounded-lg bg-[#111D35] text-[#8CA4C0] hover:text-[#00F0FF] border border-[#1C2F4A] transition cursor-pointer"
-                      title="Subir foto/video"
-                    >
-                      <Camera className="w-3.5 h-3.5" />
-                    </button>
-
-                    {/* Toggle VIP */}
-                    <button
-                      onClick={() => updateServiceOptions(svc.id, { isVip: !(svc as any).isVip })}
-                      className={`text-[10px] font-bold px-2 py-1 rounded-lg border transition cursor-pointer ${
-                        (svc as any).isVip
-                          ? 'bg-amber-400/20 text-amber-300 border-amber-400/40'
-                          : 'bg-[#111D35] text-[#8CA4C0] border-[#1C2F4A]'
-                      }`}
-                      title="Marcar/Desmarcar Servicio VIP"
-                    >
-                      VIP
-                    </button>
-
-                    {/* Toggle activo */}
-                    <button
-                      onClick={() => toggleServiceActive(svc.id, !svc.isActive)}
-                      className={`text-[10px] font-bold px-2 py-1 rounded-lg border transition cursor-pointer ${
-                        svc.isActive !== false
-                          ? 'bg-[#00D4AA]/15 text-[#00D4AA] border-[#00D4AA]/40'
-                          : 'bg-red-500/15 text-red-400 border-red-500/40'
-                      }`}
-                    >
-                      {svc.isActive !== false ? 'Activo' : 'Pausado'}
-                    </button>
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </main>
         )}
 
-        {/* ─────────────────── FASE 2: GESTIÓN DE STAFF & SUBIDA DE AVATARES ──────── */}
+        {/* ── EQUIPO ──────────────────────────────────────────── */}
         {section === 'staff' && (
-          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-6 overflow-auto space-y-5">
-            <div className="flex items-center justify-between">
+          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-8 overflow-auto space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-lg font-black text-white">Gestión de Especialistas & Avatares</h2>
-                <p className="text-xs text-[#8CA4C0] mt-0.5">Actualiza turnos, edita roles y sube fotos directamente a elevate-media</p>
+                <h2 className="text-lg font-bold text-white">Equipo de {personality.staffPlural.toLowerCase()}</h2>
+                <p className="text-xs text-[#8EA3BE] mt-0.5">
+                  Actualiza disponibilidad en turno, roles y fotografías de perfil.
+                </p>
               </div>
               <button
                 onClick={() => setShowAddStaff(!showAddStaff)}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#00F0FF] text-[#070E1A] text-xs font-black uppercase tracking-wider hover:shadow-[0_0_15px_rgba(0,240,255,0.4)] transition cursor-pointer"
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl btn-gold text-xs cursor-pointer"
               >
-                <Plus className="w-4 h-4" /> Añadir Especialista
+                <Plus className="w-4 h-4" /> Añadir {personality.staffSingular.toLowerCase()}
               </button>
             </div>
 
-            {/* Formulario para añadir miembro de staff */}
             {showAddStaff && (
-              <form onSubmit={handleCreateNewStaff} className="bg-[#0D1B2E] border border-[#00F0FF]/40 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 animate-in fade-in duration-150">
+              <form onSubmit={handleCreateNewStaff} className="glass-card-gold rounded-2xl p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="text-[10px] font-bold text-[#8CA4C0] uppercase block mb-1">Nombre Completo</label>
+                  <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Nombre completo</label>
                   <input
                     type="text"
                     required
                     placeholder="ej. Mariana Torres"
                     value={newStaffName}
                     onChange={e => setNewStaffName(e.target.value)}
-                    className="w-full bg-[#111D35] border border-[#1C2F4A] rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#00F0FF]"
+                    className="w-full glass-input rounded-xl px-3 py-2 text-xs"
                   />
                 </div>
                 <div>
-                  <label className="text-[10px] font-bold text-[#8CA4C0] uppercase block mb-1">Puesto / Rol</label>
+                  <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Puesto o especialidad</label>
                   <input
                     type="text"
                     required
-                    placeholder="ej. Estilista Senior"
+                    placeholder={personality.rolePlaceholder}
                     value={newStaffRole}
                     onChange={e => setNewStaffRole(e.target.value)}
-                    className="w-full bg-[#111D35] border border-[#1C2F4A] rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#00F0FF]"
+                    className="w-full glass-input rounded-xl px-3 py-2 text-xs"
                   />
                 </div>
                 <div className="flex items-end gap-2">
                   <button
                     type="submit"
                     disabled={savingStaff}
-                    className="flex-1 py-2 rounded-xl bg-[#00F0FF] text-[#070E1A] text-xs font-black uppercase tracking-wider cursor-pointer"
+                    className="flex-1 py-2 rounded-xl btn-gold text-xs cursor-pointer"
                   >
-                    {savingStaff ? 'Guardando...' : 'Añadir'}
+                    {savingStaff ? 'Guardando...' : 'Agregar'}
                   </button>
                   <button
                     type="button"
                     onClick={() => setShowAddStaff(false)}
-                    className="p-2 rounded-xl border border-[#1C2F4A] text-[#8CA4C0] hover:text-white cursor-pointer"
+                    className="p-2 rounded-xl btn-glass text-[#8EA3BE] hover:text-white cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
               </form>
             )}
-            
+
             <div className="space-y-3">
               {dbStaff.length === 0 ? (
-                <div className="bg-[#0D1B2E] border border-[#1C2F4A] rounded-2xl p-8 text-center text-xs text-[#8CA4C0]">
-                  Aún no hay especialistas registrados. Usa "+ Nuevo Especialista" para agregar tu equipo.
+                <div className="glass-card rounded-2xl p-8 text-center text-xs text-[#8EA3BE]">
+                  Aún no hay {personality.staffPlural.toLowerCase()} registrados. Usa "Añadir {personality.staffSingular.toLowerCase()}" para crear tu equipo.
                 </div>
               ) : dbStaff.map(sp => {
                 const currentStatus = sp.status as 'disponible' | 'ocupado' | 'descanso'
                 return (
-                  <div key={sp.id} className="bg-[#0D1B2E] border border-[#1C2F4A] rounded-2xl p-4 flex flex-col md:flex-row md:items-center gap-4">
-                    
-                    {/* Avatar con botón visual de Subir Imagen */}
-                    <div className="relative group shrink-0">
+                  <div key={sp.id} className="glass-card rounded-2xl p-4 flex flex-col md:flex-row md:items-center gap-4">
+                    <div className="relative group shrink-0 w-fit">
                       <img
-                        src={sp.avatarUrl || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=80&auto=format&fit=crop'}
+                        src={sp.avatarUrl || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=120&auto=format&fit=crop'}
                         alt={sp.name}
-                        className="w-14 h-14 rounded-full object-cover border-2 border-[#1C2F4A]"
+                        className="w-14 h-14 rounded-full object-cover border-2 border-white/15"
                       />
-                      
-                      {/* Input file oculto */}
                       <input
                         type="file"
                         accept="image/*"
@@ -1529,64 +1889,58 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                         onChange={e => handleStaffAvatarUpload(sp.id, e)}
                         className="hidden"
                       />
-
-                      {/* Botón visual de subida de imagen */}
                       <button
                         type="button"
                         onClick={() => avatarFileRefs.current[sp.id]?.click()}
                         disabled={uploadingMedia}
-                        className="absolute inset-0 bg-black/60 rounded-full flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition text-[9px] font-bold text-white cursor-pointer"
-                        title="Subir nueva foto"
+                        className="absolute inset-0 bg-black/60 rounded-full flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition text-[10px] font-semibold text-white cursor-pointer"
+                        title="Cambiar foto"
                       >
-                        {uploadingMedia ? <Loader2 className="w-4 h-4 animate-spin text-[#00F0FF]" /> : <Camera className="w-4 h-4" />}
-                        <span>Foto</span>
+                        {uploadingMedia ? <Loader2 className="w-4 h-4 animate-spin text-[#D8B25A]" /> : <Camera className="w-4 h-4" />}
                       </button>
                     </div>
-                    
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-1">
-                        <p className="text-sm font-black text-white">{sp.name}</p>
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${statusConfig[currentStatus].cellClass}`}>
+
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap mb-0.5">
+                        <p className="text-sm font-bold text-white">{sp.name}</p>
+                        <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${statusConfig[currentStatus].cellClass}`}>
                           {statusConfig[currentStatus].label}
                         </span>
-                        
-                        {/* Botón visual de Editar Staff */}
                         <button
                           type="button"
                           onClick={() => avatarFileRefs.current[sp.id]?.click()}
-                          className="flex items-center gap-1 text-[10px] text-[#00F0FF] bg-[#00F0FF]/10 hover:bg-[#00F0FF]/20 px-2 py-0.5 rounded-lg border border-[#00F0FF]/30 transition cursor-pointer"
+                          className="flex items-center gap-1 text-[11px] text-[#E8C875] btn-glass px-2 py-0.5 rounded-lg cursor-pointer"
                         >
                           <Pencil className="w-2.5 h-2.5" />
-                          <span>Editar Foto</span>
+                          <span>Cambiar foto</span>
                         </button>
                       </div>
-                      <p className="text-xs text-[#8CA4C0]">{sp.role}</p>
+                      <p className="text-xs text-[#8EA3BE]">{sp.role}</p>
                     </div>
 
-                    {/* Selector de disponibilidad directa */}
-                    <div className="flex items-center gap-1.5 bg-[#111D35] p-1 rounded-xl border border-[#1C2F4A]">
+                    <div className="flex items-center gap-1.5 glass-subcard p-1 rounded-xl w-fit">
                       {(['disponible', 'ocupado', 'descanso'] as const).map(st => (
                         <button
                           key={st}
                           disabled={savingStaff}
-                          onClick={async () => {
-                            await toggleStaffStatus(sp.id, st)
-                          }}
-                          className={`text-[11px] font-bold px-2.5 py-1.5 rounded-lg transition capitalize cursor-pointer ${
+                          onClick={() => !guardDemo() && toggleStaffStatus(sp.id, st)}
+                          className={`text-xs font-semibold px-3 py-1.5 rounded-lg transition cursor-pointer ${
                             currentStatus === st
-                              ? 'bg-[#00F0FF] text-[#070E1A] shadow'
-                              : 'text-[#8CA4C0] hover:text-white hover:bg-[#1C2F4A]'
+                              ? 'bg-[#D8B25A] text-[#070D19]'
+                              : 'text-[#8EA3BE] hover:text-white'
                           }`}
                         >
-                          {st}
+                          {statusConfig[st].label}
                         </button>
                       ))}
                     </div>
 
-                    <div className="text-right shrink-0">
-                      <p className="text-xs text-[#8CA4C0]">Retención</p>
-                      <p className="text-base font-black text-[#00F0FF]">{sp.retentionRate}%</p>
-                      <p className="text-[10px] text-[#8CA4C0]">{sp.avgDurationMinutes}m / servicio</p>
+                    <div className="text-left md:text-right shrink-0 tabular-nums">
+                      <p className="text-[11px] text-[#8EA3BE]">Recurrencia</p>
+                      <p className="text-sm font-bold text-[#E8C875]">
+                        {sp.retentionRate > 0 ? `${sp.retentionRate}%` : 'Sin datos'}
+                      </p>
+                      <p className="text-[11px] text-[#8EA3BE]">{sp.avgDurationMinutes} min promedio</p>
                     </div>
                   </div>
                 )
@@ -1595,172 +1949,195 @@ export const CockpitPage: React.FC<CockpitProps> = ({
           </main>
         )}
 
-        {/* ─────────────────── CONTABILIDAD & CLABE EDITABLE (100% REAL) ────────────────── */}
+        {/* ── FINANZAS ────────────────────────────────────────── */}
         {section === 'contabilidad' && (
-          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-6 overflow-auto space-y-5">
-            <h2 className="text-lg font-black text-white">Contabilidad & Desglose Real (30 días)</h2>
-            
-            {/* Card CLABE con edición explícita */}
-            <div className="bg-[#0D1B2E] border border-[#1C2F4A] rounded-2xl p-5">
+          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-8 overflow-auto space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold text-white">Finanzas y cobros</h2>
+                <p className="text-xs text-[#8EA3BE] mt-0.5">Resumen financiero de los últimos {analytics.period_days} días</p>
+              </div>
+              <div className="flex items-center gap-1.5 glass-subcard p-1 rounded-xl">
+                {([7, 30, 90] as const).map(d => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setPeriodDays(d)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                      periodDays === d ? 'bg-[#D8B25A] text-[#070D19]' : 'text-[#8EA3BE] hover:text-white'
+                    }`}
+                  >
+                    {d}d
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* CLABE */}
+            <div className="glass-card rounded-2xl p-5">
               <div className="flex items-center justify-between mb-3">
                 <div>
-                  <p className="text-sm font-black text-white">Cuenta de Dispersión Automática (CLABE)</p>
-                  <p className="text-xs text-[#8CA4C0]">Los ingresos de reservas en línea se depositan a esta cuenta</p>
+                  <p className="text-sm font-bold text-white">Cuenta bancaria receptora (CLABE)</p>
+                  <p className="text-xs text-[#8EA3BE]">Los depósitos de tus reservas en línea se envían a esta cuenta</p>
                 </div>
-                {!editingClabe ? (
+                {!editingClabe && (
                   <button
                     onClick={() => setEditingClabe(true)}
-                    className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#111D35] border border-[#1C2F4A] text-xs font-bold text-[#00F0FF] hover:border-[#00F0FF] transition cursor-pointer"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl btn-glass text-xs font-semibold text-[#E8C875] cursor-pointer"
                   >
                     <Pencil className="w-3.5 h-3.5" /> Editar CLABE
                   </button>
-                ) : null}
+                )}
               </div>
 
               {editingClabe ? (
-                <div className="flex items-center gap-3 bg-[#111D35] p-3 rounded-xl border border-[#00F0FF]">
+                <div className="flex flex-wrap items-center gap-2.5 glass-input p-3 rounded-xl">
                   <input
                     type="text"
                     value={clabeInput}
                     onChange={e => setClabeInput(e.target.value)}
                     placeholder="Ingresa los 18 dígitos de tu CLABE"
-                    className="bg-transparent text-sm font-mono text-white outline-none flex-1"
+                    className="bg-transparent text-sm font-mono text-white outline-none flex-1 min-w-[200px]"
                   />
                   <button
                     onClick={handleSaveClabe}
                     disabled={savingConfig}
-                    className="px-3 py-1.5 rounded-lg bg-[#00F0FF] text-[#070E1A] text-xs font-bold uppercase cursor-pointer"
+                    className="px-3.5 py-1.5 rounded-lg btn-gold text-xs cursor-pointer"
                   >
                     Guardar
                   </button>
                   <button
                     onClick={() => setEditingClabe(false)}
-                    className="px-3 py-1.5 rounded-lg bg-[#1C2F4A] text-white text-xs font-bold cursor-pointer"
+                    className="px-3.5 py-1.5 rounded-lg btn-glass text-white text-xs font-semibold cursor-pointer"
                   >
                     Cancelar
                   </button>
                 </div>
               ) : (
-                <div className="bg-[#111D35] p-3 rounded-xl border border-[#1C2F4A] flex items-center justify-between">
+                <div className="glass-subcard p-3.5 rounded-xl flex items-center justify-between">
                   <span className="font-mono text-white text-sm tracking-wider">
                     {business?.clabePayout || 'Sin CLABE configurada'}
                   </span>
-                  {clabeSaved && <span className="text-xs text-emerald-400 font-bold">✓ Actualizado</span>}
+                  {clabeSaved && <span className="text-xs text-emerald-400 font-semibold">Actualizado</span>}
                 </div>
               )}
             </div>
 
-            {/* Barra de Progreso "Tu App Propia ($2,500 MXN)" + Esquema $160 -> $185 */}
-            <div className="bg-[#0D1B2E] border border-[#00F0FF]/35 rounded-2xl p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <p className="text-[10px] font-black text-[#00F0FF] uppercase tracking-wider">
-                    Financiamiento de Construcción · Plan {analytics.maintenance_plan === 'fixed' ? 'Fijo' : 'Flexible ($0/mes)'}
-                  </p>
-                  <h3 className="text-base font-black text-white">
-                    Tu App Propia (${Number(analytics.setup_total_amount ?? 2500).toLocaleString()} MXN)
-                  </h3>
+            {/* Plan de implementación (solo si aplica al negocio) */}
+            {Number(analytics.setup_total_amount ?? 0) > 0 && (
+              <div className="glass-card-gold rounded-2xl p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-[11px] font-semibold text-[#D8B25A] uppercase tracking-wider">
+                      Plan {analytics.maintenance_plan === 'fixed' ? 'Fijo mensual' : 'Flexible por reserva'}
+                    </p>
+                    <h3 className="text-base font-bold text-white">
+                      Activación de plataforma (${Number(analytics.setup_total_amount ?? 0).toLocaleString()} MXN)
+                    </h3>
+                  </div>
+                  <span className="px-3 py-1 rounded-full text-xs font-bold bg-[#D8B25A]/15 text-[#E8C875] border border-[#D8B25A]/35 tabular-nums">
+                    {Number(analytics.setup_progress_pct ?? 0)}% cubierto
+                  </span>
                 </div>
-                <span className="px-3 py-1 rounded-full text-xs font-black bg-[#00F0FF]/15 text-[#00F0FF] border border-[#00F0FF]/40">
-                  {Number(analytics.setup_progress_pct ?? 0)}% cubierto
-                </span>
-              </div>
 
-              <div className="h-3 rounded-full bg-[#111D35] border border-[#1C2F4A] overflow-hidden">
-                <div
-                  className="h-full bg-gradient-to-r from-[#00F0FF] to-[#00D4AA] transition-all duration-500"
-                  style={{ width: `${Math.min(100, Number(analytics.setup_progress_pct ?? 0))}%` }}
-                />
-              </div>
+                <div className="h-2.5 rounded-full bg-white/[0.06] overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-[#D8B25A] to-emerald-400 transition-all duration-500"
+                    style={{ width: `${Math.min(100, Number(analytics.setup_progress_pct ?? 0))}%` }}
+                  />
+                </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                <div className="bg-[#111D35] border border-[#1C2F4A] rounded-xl p-3">
-                  <p className="text-[#8CA4C0]">Abonado ($25/cita)</p>
-                  <p className="text-base font-black text-emerald-400 mt-0.5">
-                    ${Number(analytics.setup_paid_amount ?? 0).toLocaleString()} MXN
-                  </p>
-                </div>
-                <div className="bg-[#111D35] border border-[#1C2F4A] rounded-xl p-3">
-                  <p className="text-[#8CA4C0]">Saldo pendiente de app</p>
-                  <p className="text-base font-black text-[#E5A93C] mt-0.5">
-                    ${Math.max(0, Number(analytics.setup_total_amount ?? 2500) - Number(analytics.setup_paid_amount ?? 0)).toLocaleString()} MXN
-                  </p>
-                </div>
-                <div className="bg-[#111D35] border border-[#1C2F4A] rounded-xl p-3">
-                  <p className="text-[#8CA4C0]">Neto actual al estudio por anticipo</p>
-                  <p className="text-base font-black text-[#00F0FF] mt-0.5">
-                    ${Number(analytics.current_net_per_deposit ?? 160).toLocaleString()} MXN
-                    <span className="text-[10px] text-[#8CA4C0] font-normal ml-1">
-                      {Number(analytics.setup_paid_amount ?? 0) >= Number(analytics.setup_total_amount ?? 2500)
-                        ? '(Etapa 2 liquidada)'
-                        : '(→ $185 al liquidar)'}
-                    </span>
-                  </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs tabular-nums">
+                  <div className="glass-subcard rounded-xl p-3">
+                    <p className="text-[#8EA3BE]">
+                      Abonado (${Number(analytics.setup_installment_per_booking ?? 0)}/cita)
+                    </p>
+                    <p className="text-base font-bold text-emerald-400 mt-0.5">
+                      ${Number(analytics.setup_paid_amount ?? 0).toLocaleString()} MXN
+                    </p>
+                  </div>
+                  <div className="glass-subcard rounded-xl p-3">
+                    <p className="text-[#8EA3BE]">Saldo pendiente</p>
+                    <p className="text-base font-bold text-[#E8C875] mt-0.5">
+                      ${Math.max(0, Number(analytics.setup_total_amount ?? 0) - Number(analytics.setup_paid_amount ?? 0)).toLocaleString()} MXN
+                    </p>
+                  </div>
+                  <div className="glass-subcard rounded-xl p-3">
+                    <p className="text-[#8EA3BE]">Neto actual por anticipo</p>
+                    <p className="text-base font-bold text-white mt-0.5">
+                      ${Number(analytics.current_net_per_deposit ?? 0).toLocaleString()} MXN
+                    </p>
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
 
-            {/* Indicador de Saldo a cuenta por citas SPEI (platform_balance_due) */}
-            <div className="bg-[#0D1B2E] border border-amber-500/35 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            {/* Transferencias directas */}
+            <div className="glass-card rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0">
-                  <Landmark className="w-5 h-5 text-amber-400" />
+                <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-400/30 flex items-center justify-center shrink-0">
+                  <Landmark className="w-5 h-5 text-amber-300" />
                 </div>
                 <div>
-                  <p className="text-[10px] font-black text-amber-300 uppercase tracking-wider">
-                    Compensación de Citas SPEI Directas
+                  <p className="text-[11px] font-semibold text-amber-300 uppercase tracking-wider">
+                    Balance por transferencias directas
                   </p>
-                  <h3 className="text-sm font-black text-white">
-                    Saldo a cuenta por citas SPEI: ${Number(analytics.platform_balance_due ?? business?.platformBalanceDue ?? 0).toLocaleString()} MXN
+                  <h3 className="text-sm font-bold text-white tabular-nums mt-0.5">
+                    Saldo en cuenta: ${Number(analytics.platform_balance_due ?? business?.platformBalanceDue ?? 0).toLocaleString()} MXN
                   </h3>
-                  <p className="text-xs text-[#8CA4C0] mt-0.5 leading-snug">
-                    Cuando tus clientas pagan por SPEI directo a tu CLABE (sin comisión Stripe), la cuota de mantenimiento ($15) + abono a tu app ($25) se compensa automáticamente en tus siguientes anticipos con tarjeta.
+                  <p className="text-xs text-[#8EA3BE] mt-0.5 leading-snug">
+                    Cuando tus {personality.clientPlural.toLowerCase()} pagan por transferencia directa a tu cuenta, la cuota correspondiente se compensa automáticamente en los siguientes anticipos con tarjeta.
                   </p>
                 </div>
               </div>
-              <div className="text-left sm:text-right shrink-0">
-                <span className="text-[10px] font-bold text-[#8CA4C0] uppercase block">SPEI por validar</span>
-                <span className="text-base font-black text-[#00F0FF]">{analytics.pending_spei_count ?? 0} citas</span>
+              <div className="text-left sm:text-right shrink-0 tabular-nums">
+                <span className="text-[11px] font-medium text-[#8EA3BE] block">Por validar</span>
+                <span className="text-base font-bold text-[#E8C875]">{analytics.pending_spei_count ?? 0} citas</span>
               </div>
             </div>
 
-            <div className="bg-[#0D1B2E] border border-[#1C2F4A] rounded-2xl p-5 mb-4">
+            {/* Balance detallado */}
+            <div className="glass-card rounded-2xl p-5">
               <div className="flex items-center justify-between mb-4">
-                <p className="text-sm font-black text-white">Balance Financiero Real (Últimos {analytics.period_days} días)</p>
-                <span className="px-3 py-1 rounded-full text-xs font-bold bg-[#00D4AA]/20 text-[#00D4AA] border border-[#00D4AA]/40">
-                  En vivo Supabase
+                <p className="text-sm font-bold text-white">Desglose financiero ({analytics.period_days} días)</p>
+                <span className="px-3 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">
+                  Actualizado
                 </span>
               </div>
               {[
-                { label: 'Ingresos Brutos Totales (no canceladas)', value: `$${analytics.total_revenue.toLocaleString()} MXN`, color: '#00F0FF' },
-                { label: 'Anticipos Brutos Recibidos ($200/cita)',  value: `$${Number(analytics.gross_deposits ?? analytics.deposits_received).toLocaleString()} MXN`, color: '#00D4AA' },
-                { label: 'Retención Mantenimiento ($15/cita)',     value: `-$${Number(analytics.total_maintenance_fees ?? 0).toLocaleString()} MXN`, color: '#F59E0B' },
-                { label: 'Abonos Construcción App ($25/cita)',     value: `-$${Number(analytics.total_setup_installments ?? 0).toLocaleString()} MXN`, color: '#E5A93C' },
-                { label: 'Neto Real para el Estudio (Anticipos)',   value: `$${Number(analytics.net_business_deposits ?? 0).toLocaleString()} MXN`, color: '#00D4AA' },
-                { label: 'Saldo Restante por Cobrar en Estudio',   value: `$${analytics.remaining_receivable.toLocaleString()} MXN`, color: '#FFFFFF' },
-                { label: 'Ticket Promedio',                        value: `$${analytics.avg_ticket.toLocaleString()} MXN`, color: '#FFFFFF' },
-                { label: 'Completadas / Canceladas / No-Show',     value: `${analytics.completed_count} comp. · ${analytics.cancelled_count} canc. · ${analytics.no_show_count ?? 0} no-show`, color: '#8CA4C0' },
+                { label: 'Ingresos brutos totales (citas activas)', value: `$${analytics.total_revenue.toLocaleString()} MXN`, color: 'text-white' },
+                { label: 'Anticipos brutos recibidos', value: `$${Number(analytics.gross_deposits ?? analytics.deposits_received).toLocaleString()} MXN`, color: 'text-emerald-400' },
+                ...(Number(analytics.total_maintenance_fees ?? 0) > 0
+                  ? [{ label: 'Cuota de operación de plataforma', value: `-$${Number(analytics.total_maintenance_fees ?? 0).toLocaleString()} MXN`, color: 'text-amber-300' }]
+                  : []),
+                ...(Number(analytics.total_setup_installments ?? 0) > 0
+                  ? [{ label: 'Abono a activación', value: `-$${Number(analytics.total_setup_installments ?? 0).toLocaleString()} MXN`, color: 'text-[#E8C875]' }]
+                  : []),
+                { label: `Neto para tu ${personality.venueNoun} (anticipos)`, value: `$${Number(analytics.net_business_deposits ?? 0).toLocaleString()} MXN`, color: 'text-emerald-400' },
+                { label: `Saldo pendiente por cobrar en ${personality.venueNoun}`, value: `$${analytics.remaining_receivable.toLocaleString()} MXN`, color: 'text-white' },
+                { label: 'Ticket promedio', value: `$${analytics.avg_ticket.toLocaleString()} MXN`, color: 'text-white' },
+                { label: 'Completadas · Canceladas · Inasistencias', value: `${analytics.completed_count} · ${analytics.cancelled_count} · ${analytics.no_show_count ?? 0}`, color: 'text-[#9AB0CA]' },
               ].map(r => (
-                <div key={r.label} className="flex items-center justify-between py-3 border-b border-[#1C2F4A] last:border-0">
-                  <span className="text-sm text-[#8CA4C0]">{r.label}</span>
-                  <span className="text-sm font-black" style={{ color: r.color }}>{r.value}</span>
+                <div key={r.label} className="flex items-center justify-between py-3 border-b border-white/[0.07] last:border-0 gap-3">
+                  <span className="text-xs sm:text-sm text-[#8EA3BE]">{r.label}</span>
+                  <span className={`text-xs sm:text-sm font-bold tabular-nums shrink-0 ${r.color}`}>{r.value}</span>
                 </div>
               ))}
             </div>
           </main>
         )}
 
-        {/* ─────────────────── INVENTARIO REAL (public.inventory_stock) ──────────────────── */}
+        {/* ── INVENTARIO ──────────────────────────────────────── */}
         {section === 'inventario' && (
-          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-6 overflow-auto">
-            <Suspense fallback={<div className="py-12 text-center text-xs text-[#8CA4C0]">Cargando Inventario...</div>}>
+          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-8 overflow-auto">
+            <Suspense fallback={<div className="py-12 text-center text-xs text-[#8EA3BE]">Cargando inventario...</div>}>
               <InventorySection
                 items={inventoryItems}
                 loading={loadingInventory}
                 saving={savingInventory}
                 error={inventoryError}
-                categoryLabel={categoryPreset.label}
-                categoryIcon={categoryPreset.icon}
+                personality={personality}
+                isDemoMode={isDemoMode}
                 onCreateItem={createInventoryItem}
                 onUpdateItem={updateInventoryItem}
                 onAdjustStock={adjustStock}
@@ -1770,15 +2147,17 @@ export const CockpitPage: React.FC<CockpitProps> = ({
           </main>
         )}
 
-        {/* ─────────────────── MI PERFIL, DATOS BANCARIOS SPEI Y REGLAS (C1.4) ────────────────── */}
+        {/* ── MI PERFIL ───────────────────────────────────────── */}
         {section === 'perfil' && (
-          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-6 overflow-auto">
-            <Suspense fallback={<div className="py-12 text-center text-xs text-[#8CA4C0]">Cargando Perfil...</div>}>
+          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-8 overflow-auto">
+            <Suspense fallback={<div className="py-12 text-center text-xs text-[#8EA3BE]">Cargando perfil...</div>}>
               <PartnerProfileSection
                 partnerName={partnerName}
                 business={business}
+                personality={personality}
                 saving={savingConfig}
                 configError={configError}
+                isDemoMode={isDemoMode}
                 onSaveBankAndSpei={updateBankAndSpeiDetails}
                 onSaveBookingRules={updateBookingRules}
               />
@@ -1786,23 +2165,22 @@ export const CockpitPage: React.FC<CockpitProps> = ({
           </main>
         )}
 
-        {/* ─────────────────── FASE 2: AJUSTES & SUBIDA DE BANNER / PORTADA ───── */}
+        {/* ── AJUSTES ─────────────────────────────────────────── */}
         {section === 'ajustes' && (
-          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-6 overflow-auto space-y-6">
-            <h2 className="text-lg font-black text-white">Ajustes del Negocio & Portada B2C</h2>
+          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-8 overflow-auto space-y-5">
+            <h2 className="text-lg font-bold text-white">Ajustes del negocio</h2>
 
-            {/* Card Visual de Banner y Portada con useStorageUpload */}
-            <div className="bg-[#0D1B2E] border border-[#1C2F4A] rounded-2xl p-5 space-y-4">
-              <div className="flex items-center justify-between">
+            {/* Portada */}
+            <div className="glass-card rounded-2xl p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h3 className="text-sm font-black text-white">Imagen de Portada & Banner</h3>
-                  <p className="text-xs text-[#8CA4C0]">Esta imagen aparecerá en el encabezado de tu negocio en la app de clientes</p>
+                  <h3 className="text-sm font-bold text-white">Imagen o video de portada</h3>
+                  <p className="text-xs text-[#8EA3BE]">Aparece en el encabezado de tu página de reservas</p>
                 </div>
-                
-                {/* Botón visual de Subir Imagen */}
+
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="image/*,video/mp4,video/webm"
                   ref={bannerFileRef}
                   onChange={handleBannerUpload}
                   className="hidden"
@@ -1811,198 +2189,169 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   type="button"
                   onClick={() => bannerFileRef.current?.click()}
                   disabled={uploadingMedia}
-                  className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#00F0FF] to-[#00D4AA] text-[#070E1A] text-xs font-black uppercase tracking-wider hover:shadow-[0_0_15px_rgba(0,240,255,0.4)] transition cursor-pointer disabled:opacity-50"
+                  className="flex items-center gap-2 px-3.5 py-2 rounded-xl btn-gold text-xs cursor-pointer disabled:opacity-50"
                 >
-                  {uploadingMedia ? (
-                    <Loader2 className="w-4 h-4 animate-spin text-[#070E1A]" />
-                  ) : (
-                    <Upload className="w-4 h-4" />
-                  )}
-                  <span>Subir Imagen</span>
+                  {uploadingMedia ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                  <span>Subir portada</span>
                 </button>
               </div>
 
               {bannerSuccess && (
-                <div className="p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-bold flex items-center gap-2">
-                  <Check className="w-4 h-4" /> Portada actualizada y sincronizada en Supabase
+                <div className="p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-semibold flex items-center gap-2">
+                  <Check className="w-4 h-4" /> Portada actualizada correctamente.
                 </div>
               )}
 
-              {/* Vista previa del banner */}
-              <div className="relative h-44 rounded-2xl overflow-hidden border border-[#1C2F4A] bg-gradient-to-r from-[#0A1628] via-[#11233E] to-[#0D1B2E] flex flex-col justify-end p-5">
-                {business?.bannerUrl ? (
-                  <img src={business.bannerUrl} alt="Portada" className="absolute inset-0 w-full h-full object-cover opacity-60" />
-                ) : (
-                  <div className="absolute inset-0 opacity-20 bg-[radial-gradient(#00F0FF_1px,transparent_1px)] [background-size:16px_16px]" />
+              <div className="relative h-44 rounded-2xl overflow-hidden border border-white/10 bg-[#0B1528] flex flex-col justify-end p-5">
+                {business?.bannerUrl && (
+                  business.bannerMediaType === 'video' ? (
+                    <video src={business.bannerUrl} autoPlay muted loop playsInline className="absolute inset-0 w-full h-full object-cover opacity-65" />
+                  ) : (
+                    <img src={business.bannerUrl} alt="Portada" className="absolute inset-0 w-full h-full object-cover opacity-65" />
+                  )
                 )}
-                <div className="absolute inset-0 bg-gradient-to-t from-[#070E1A] via-transparent to-transparent opacity-90" />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#060B16] via-transparent to-transparent opacity-90" />
                 <div className="relative z-10">
-                  <span className="inline-block px-2 py-0.5 rounded-full bg-[#E5A93C] text-[#070E1A] text-[9px] font-black uppercase mb-1">
-                    Vista Previa de Banner
+                  <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#D8B25A] text-[#070D19] text-[10px] font-bold mb-1">
+                    Vista previa de portada
                   </span>
-                  <p className="text-white font-black text-lg">{editName || 'Tu Negocio'}</p>
-                  <p className="text-[#8CA4C0] text-xs">{editSubtitle || 'Slogan de tu negocio'}</p>
+                  <p className="text-white font-bold text-lg">{editName || 'Tu negocio'}</p>
+                  <p className="text-[#B6C6DA] text-xs">{editSubtitle || personality.description}</p>
                 </div>
               </div>
             </div>
-            
-            {/* Formulario de información general con indicadores de edición */}
-            <form onSubmit={handleSaveProfile} className="bg-[#0D1B2E] border border-[#1C2F4A] rounded-2xl p-5 space-y-5">
-              
-              {/* Nombre */}
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-xs font-bold text-[#8CA4C0] uppercase tracking-wider block">
-                    Nombre del Negocio (Visible en App B2C)
-                  </label>
-                  <span className="text-[10px] text-[#00F0FF] flex items-center gap-1 font-semibold">
-                    <Pencil className="w-2.5 h-2.5" /> Campo editable
-                  </span>
+
+            {/* Datos generales */}
+            <form onSubmit={handleSaveProfile} className="glass-card rounded-2xl p-5 space-y-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="text-xs font-medium text-[#B6C6DA] block mb-1.5">Nombre comercial</label>
+                  <input
+                    type="text"
+                    value={editName}
+                    onChange={e => setEditName(e.target.value)}
+                    required
+                    className="w-full glass-input rounded-xl px-4 py-3 text-sm"
+                  />
                 </div>
-                <input
-                  type="text"
-                  value={editName}
-                  onChange={e => setEditName(e.target.value)}
-                  required
-                  className="w-full bg-[#111D35] border border-[#1C2F4A] rounded-xl px-4 py-3 text-sm text-white focus:border-[#00F0FF] outline-none transition"
-                />
+                <div>
+                  <label className="text-xs font-medium text-[#B6C6DA] block mb-1.5">Giro del negocio</label>
+                  <select
+                    value={editVerticalKey}
+                    onChange={e => setEditVerticalKey(e.target.value as VerticalKey)}
+                    className="w-full glass-input rounded-xl px-4 py-3 text-sm"
+                  >
+                    {VERTICAL_LIST.map(v => (
+                      <option key={v.id} value={v.id} className="bg-[#0B1528]">{v.label}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
-              {/* Subtítulo / Slogan */}
               <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-xs font-bold text-[#8CA4C0] uppercase tracking-wider block">
-                    Slogan o Especialidad
-                  </label>
-                  <span className="text-[10px] text-[#00F0FF] flex items-center gap-1 font-semibold">
-                    <Pencil className="w-2.5 h-2.5" /> Campo editable
-                  </span>
-                </div>
+                <label className="text-xs font-medium text-[#B6C6DA] block mb-1.5">Descripción o especialidad</label>
                 <input
                   type="text"
                   value={editSubtitle}
                   onChange={e => setEditSubtitle(e.target.value)}
-                  placeholder="ej. Cortes Urbanos y Grooming Profesional"
-                  className="w-full bg-[#111D35] border border-[#1C2F4A] rounded-xl px-4 py-3 text-sm text-white focus:border-[#00F0FF] outline-none transition"
+                  placeholder={personality.description}
+                  className="w-full glass-input rounded-xl px-4 py-3 text-sm"
                 />
               </div>
 
-              {/* Dirección */}
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-xs font-bold text-[#8CA4C0] uppercase tracking-wider block">
-                    Dirección Física
-                  </label>
-                  <span className="text-[10px] text-[#00F0FF] flex items-center gap-1 font-semibold">
-                    <Pencil className="w-2.5 h-2.5" /> Campo editable
-                  </span>
-                </div>
-                <input
-                  type="text"
-                  value={editAddress}
-                  onChange={e => setEditAddress(e.target.value)}
-                  required
-                  className="w-full bg-[#111D35] border border-[#1C2F4A] rounded-xl px-4 py-3 text-sm text-white focus:border-[#00F0FF] outline-none transition"
-                />
-              </div>
-
-              {/* WhatsApp del Negocio */}
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-xs font-bold text-[#8CA4C0] uppercase tracking-wider block">
-                    WhatsApp de Confirmaciones (10 dígitos o con lada)
-                  </label>
-                  <span className="text-[10px] text-[#00F0FF] flex items-center gap-1 font-semibold">
-                    <Pencil className="w-2.5 h-2.5" /> Para botón de confirmación B2C
-                  </span>
-                </div>
-                <input
-                  type="tel"
-                  value={editWhatsapp}
-                  onChange={e => setEditWhatsapp(e.target.value)}
-                  placeholder="ej. 5215512345678"
-                  className="w-full bg-[#111D35] border border-[#1C2F4A] rounded-xl px-4 py-3 text-sm text-white focus:border-[#00F0FF] outline-none transition"
-                />
-              </div>
-
-              {/* Botón Guardar */}
-              <div className="pt-2 flex items-center gap-3">
-                <button
-                  type="submit"
-                  disabled={savingConfig}
-                  className="flex-1 py-3.5 rounded-xl text-sm font-black flex items-center justify-center gap-2
-                    bg-[#00F0FF] text-[#070E1A] hover:shadow-[0_0_20px_rgba(0,240,255,0.4)] transition disabled:opacity-50 cursor-pointer"
-                >
-                  {savingConfig ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : profileSaved ? (
-                    <>
-                      <Check className="w-4 h-4" /> Cambios Guardados en la Nube
-                    </>
-                  ) : (
-                    <>
-                      <Save className="w-4 h-4" /> Guardar Perfil del Negocio
-                    </>
-                  )}
-                </button>
-              </div>
-
-              <div className="h-px bg-[#1C2F4A] my-4" />
-
-              {/* Switch: Permitir apartar y pagar en local (C1.1) */}
-              <div className="flex items-center justify-between p-4 rounded-xl bg-[#111D35] border border-[#1C2F4A]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <p className="text-sm font-black text-white">Permitir apartar y pagar en local</p>
-                  <p className="text-xs text-[#8CA4C0] mt-0.5">
-                    Tus clientas podrán agendar sin tarjeta desde WhatsApp y liquidar en tu local.
+                  <label className="text-xs font-medium text-[#B6C6DA] block mb-1.5">Dirección</label>
+                  <input
+                    type="text"
+                    value={editAddress}
+                    onChange={e => setEditAddress(e.target.value)}
+                    required
+                    className="w-full glass-input rounded-xl px-4 py-3 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-[#B6C6DA] block mb-1.5">WhatsApp de atención (10 dígitos o con lada)</label>
+                  <input
+                    type="tel"
+                    value={editWhatsapp}
+                    onChange={e => setEditWhatsapp(e.target.value)}
+                    placeholder="ej. 5215512345678"
+                    className="w-full glass-input rounded-xl px-4 py-3 text-sm"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={savingConfig}
+                className="w-full py-3.5 rounded-xl btn-gold text-sm flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+              >
+                {savingConfig ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : profileSaved ? (
+                  <><Check className="w-4 h-4" /> Cambios guardados</>
+                ) : (
+                  <><Save className="w-4 h-4" /> Guardar información</>
+                )}
+              </button>
+
+              <div className="h-px bg-white/[0.08]" />
+
+              {/* Pago al asistir */}
+              <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl glass-subcard">
+                <div>
+                  <p className="text-sm font-bold text-white">Permitir pagar al asistir</p>
+                  <p className="text-xs text-[#8EA3BE] mt-0.5">
+                    Tus {personality.clientPlural.toLowerCase()} pueden apartar su lugar y liquidar directamente en tu {personality.venueNoun}.
                   </p>
                 </div>
                 <button
                   type="button"
                   disabled={savingConfig}
-                  onClick={() => toggleAllowPayAtVenue(!(business?.allowPayAtVenue !== false))}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-black border transition cursor-pointer ${
+                  onClick={() => !guardDemo() && toggleAllowPayAtVenue(!(business?.allowPayAtVenue !== false))}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
                     business?.allowPayAtVenue !== false
-                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                      : 'bg-red-500/15 text-red-300 border-red-500/30'
+                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35'
+                      : 'bg-amber-500/15 text-amber-300 border-amber-400/35'
                   }`}
                 >
-                  {business?.allowPayAtVenue !== false ? 'Activado ✓' : 'Solo Stripe'}
+                  {business?.allowPayAtVenue !== false ? 'Activado' : 'Solo pago anticipado'}
                 </button>
               </div>
 
-              {/* Panel de Políticas de Anticipo y Cancelación (C1.2) */}
-              <div className="p-4 rounded-xl bg-[#111D35] border border-[#1C2F4A] space-y-3">
-                <div className="flex items-center justify-between gap-2">
+              {/* Políticas de anticipo */}
+              <div className="p-4 rounded-xl glass-subcard space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <p className="text-sm font-black text-white">Políticas de Anticipo y Cancelación</p>
-                    <p className="text-xs text-[#8CA4C0]">Configura cobro de anticipo en Stripe y ventana mínima de autogestión</p>
+                    <p className="text-sm font-bold text-white">Anticipo y cancelaciones</p>
+                    <p className="text-xs text-[#8EA3BE]">Define el anticipo solicitado y el plazo mínimo para cancelar sin cargo</p>
                   </div>
                   <button
                     type="button"
                     disabled={savingConfig}
                     onClick={handleSaveBookingPolicies}
-                    className="px-3.5 py-2 rounded-xl bg-[#00F0FF] text-[#070E1A] text-xs font-black cursor-pointer shrink-0"
+                    className="px-3.5 py-2 rounded-xl btn-gold text-xs cursor-pointer shrink-0"
                   >
-                    {policiesSaved ? '¡Guardado!' : 'Guardar Políticas'}
+                    {policiesSaved ? 'Guardado' : 'Guardar políticas'}
                   </button>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label className="text-[10px] font-bold text-[#8CA4C0] uppercase block mb-1">Tipo de Anticipo</label>
+                    <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Tipo de anticipo</label>
                     <select
                       value={editDepositType}
                       onChange={e => setEditDepositType(e.target.value as DepositType)}
-                      className="w-full bg-[#070E1A] border border-white/15 rounded-lg px-3 py-2 text-xs text-white outline-none"
+                      className="w-full glass-input rounded-lg px-3 py-2 text-xs"
                     >
-                      <option value="none">Sin anticipo</option>
-                      <option value="fixed">Monto fijo (MXN)</option>
-                      <option value="percent">Porcentaje (%)</option>
+                      <option value="none" className="bg-[#0B1528]">Sin anticipo</option>
+                      <option value="fixed" className="bg-[#0B1528]">Monto fijo (MXN)</option>
+                      <option value="percent" className="bg-[#0B1528]">Porcentaje (%)</option>
                     </select>
                   </div>
                   <div>
-                    <label className="text-[10px] font-bold text-[#8CA4C0] uppercase block mb-1">
-                      {editDepositType === 'percent' ? 'Porcentaje (%)' : 'Monto Anticipo (MXN)'}
+                    <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">
+                      {editDepositType === 'percent' ? 'Porcentaje (%)' : 'Monto (MXN)'}
                     </label>
                     <input
                       type="number"
@@ -2011,47 +2360,45 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                       disabled={editDepositType === 'none'}
                       value={editDepositValue}
                       onChange={e => setEditDepositValue(e.target.value)}
-                      className="w-full bg-[#070E1A] border border-white/15 rounded-lg px-3 py-2 text-xs text-white outline-none disabled:opacity-40"
+                      className="w-full glass-input rounded-lg px-3 py-2 text-xs disabled:opacity-40"
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] font-bold text-[#8CA4C0] uppercase block mb-1">
-                      Ventana cancelación (horas antes)
-                    </label>
+                    <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Anticipación para cancelar (horas)</label>
                     <input
                       type="number"
                       min={0}
                       max={168}
                       value={editCancelHours}
                       onChange={e => setEditCancelHours(e.target.value)}
-                      className="w-full bg-[#070E1A] border border-white/15 rounded-lg px-3 py-2 text-xs text-white outline-none"
+                      className="w-full glass-input rounded-lg px-3 py-2 text-xs"
                     />
                   </div>
                 </div>
               </div>
 
-              {/* Configuración de Horarios Laborales (working_hours) */}
-              <div className="p-4 rounded-xl bg-[#111D35] border border-[#1C2F4A] space-y-3">
-                <div className="flex items-center justify-between">
+              {/* Horarios */}
+              <div className="p-4 rounded-xl glass-subcard space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <p className="text-sm font-black text-white">Horarios Laborales (Motor de Agenda)</p>
-                    <p className="text-xs text-[#8CA4C0]">Define qué días y horas se muestran disponibles en tu agenda B2C</p>
+                    <p className="text-sm font-bold text-white">Horarios de atención</p>
+                    <p className="text-xs text-[#8EA3BE]">Días y horas disponibles para reservar en línea</p>
                   </div>
                   <button
                     type="button"
                     disabled={savingConfig}
                     onClick={handleSaveWorkingHours}
-                    className="px-3.5 py-2 rounded-xl bg-[#00F0FF] text-[#070E1A] text-xs font-black cursor-pointer"
+                    className="px-3.5 py-2 rounded-xl btn-gold text-xs cursor-pointer"
                   >
-                    {hoursSaved ? '¡Guardado!' : 'Guardar Horarios'}
+                    {hoursSaved ? 'Guardado' : 'Guardar horarios'}
                   </button>
                 </div>
                 <div className="space-y-2">
                   {DAY_LABELS.map(({ key, label }) => {
                     const dayCfg = editWorkingHours[key] || DEFAULT_WORKING_HOURS[key]
                     return (
-                      <div key={key} className="flex flex-wrap items-center justify-between gap-2 py-1.5 border-b border-white/5 last:border-0">
-                        <label className="flex items-center gap-2 text-xs font-bold text-white w-28 cursor-pointer">
+                      <div key={key} className="flex flex-wrap items-center justify-between gap-2 py-1.5 border-b border-white/[0.06] last:border-0">
+                        <label className="flex items-center gap-2 text-xs font-semibold text-white w-28 cursor-pointer">
                           <input
                             type="checkbox"
                             checked={dayCfg.active}
@@ -2059,7 +2406,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                               ...prev,
                               [key]: { ...dayCfg, active: e.target.checked },
                             }))}
-                            className="accent-[#00F0FF]"
+                            className="accent-[#D8B25A]"
                           />
                           <span>{label}</span>
                         </label>
@@ -2072,9 +2419,9 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                                 ...prev,
                                 [key]: { ...dayCfg, start: e.target.value },
                               }))}
-                              className="bg-[#070E1A] border border-white/15 rounded-lg px-2 py-1 text-xs text-white outline-none"
+                              className="glass-input rounded-lg px-2.5 py-1 text-xs"
                             />
-                            <span className="text-xs text-[#8CA4C0]">a</span>
+                            <span className="text-xs text-[#8EA3BE]">a</span>
                             <input
                               type="time"
                               value={dayCfg.end}
@@ -2082,11 +2429,11 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                                 ...prev,
                                 [key]: { ...dayCfg, end: e.target.value },
                               }))}
-                              className="bg-[#070E1A] border border-white/15 rounded-lg px-2 py-1 text-xs text-white outline-none"
+                              className="glass-input rounded-lg px-2.5 py-1 text-xs"
                             />
                           </div>
                         ) : (
-                          <span className="text-xs text-[#8CA4C0] italic">Cerrado</span>
+                          <span className="text-xs text-[#8EA3BE] italic">Cerrado</span>
                         )}
                       </div>
                     )
@@ -2097,87 +2444,114 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               <button
                 type="button"
                 onClick={onLogout}
-                className="w-full py-3 rounded-xl border border-[#E53935]/40 text-[#E53935] text-sm font-bold hover:bg-[#E53935]/10 transition flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full py-3 rounded-xl border border-rose-400/35 text-rose-300 text-xs font-semibold hover:bg-rose-500/12 transition flex items-center justify-center gap-2 cursor-pointer"
               >
-                <LogOut className="w-4 h-4" /> Cerrar Sesión del Socio
+                <LogOut className="w-4 h-4" /> Cerrar sesión
               </button>
             </form>
           </main>
         )}
 
-        {/* Drawer móvil "Más" (Servicios, Staff, Finanzas, Inventario, Ajustes) */}
+        {/* Drawer móvil ordenado por categorías */}
         {mobileMoreOpen && (
-          <div className="md:hidden fixed inset-0 z-40 bg-black/60 backdrop-blur-xs flex flex-col justify-end" onClick={() => setMobileMoreOpen(false)}>
-            <div className="bg-[#0D1B2E] border-t border-[#1C2F4A] rounded-t-3xl p-4 pb-20 space-y-2" onClick={e => e.stopPropagation()}>
-              <div className="flex items-center justify-between px-1 pb-2 border-b border-[#1C2F4A]">
-                <span className="text-xs font-black text-[#00F0FF] uppercase tracking-wider">Más Módulos</span>
-                <button type="button" onClick={() => setMobileMoreOpen(false)} className="p-1 text-[#8CA4C0] hover:text-white">
+          <div className="md:hidden fixed inset-0 z-40 bg-black/65 backdrop-blur-sm flex flex-col justify-end" onClick={() => setMobileMoreOpen(false)}>
+            <div className="glass-sidebar border-t border-white/10 rounded-t-3xl p-5 pb-20 space-y-4 max-h-[82vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+              <div className="flex items-center justify-between pb-2 border-b border-white/[0.08]">
+                <span className="text-xs font-bold text-[#D8B25A] uppercase tracking-wider">Menú de navegación</span>
+                <button type="button" onClick={() => setMobileMoreOpen(false)} className="p-1 text-[#8EA3BE] hover:text-white cursor-pointer">
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                {nav.filter(n => ['servicios', 'staff', 'contabilidad', 'inventario', 'perfil', 'ajustes'].includes(n.id)).map(n => (
-                  <button
-                    key={n.id}
-                    type="button"
-                    onClick={() => {
-                      setSection(n.id as Section)
-                      setMobileMoreOpen(false)
-                    }}
-                    className={`flex items-center gap-2.5 px-3.5 py-3 rounded-xl text-xs font-bold border transition cursor-pointer ${
-                      section === n.id
-                        ? 'bg-[#111D35] text-[#00F0FF] border-[#00F0FF]/50'
-                        : 'bg-[#070E1A]/60 text-[#8CA4C0] border-[#1C2F4A]'
-                    }`}
-                  >
-                    {n.icon}
-                    <span>{n.label}</span>
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => { setMobileMoreOpen(false); onLogout() }}
-                  className="flex items-center gap-2.5 px-3.5 py-3 rounded-xl text-xs font-bold border border-[#E53935]/30 bg-[#E53935]/10 text-[#E53935] cursor-pointer"
+
+              {linkedBusinesses.length > 1 && (
+                <select
+                  value={business?.id || ''}
+                  onChange={e => selectBusiness(e.target.value)}
+                  className="w-full glass-input rounded-xl px-3 py-2 text-xs"
                 >
-                  <LogOut className="w-4 h-4" />
-                  <span>Cerrar Sesión</span>
-                </button>
-              </div>
+                  {linkedBusinesses.map(b => (
+                    <option key={b.id} value={b.id} className="bg-[#0B1528]">{b.name}</option>
+                  ))}
+                </select>
+              )}
+
+              {navGroups.map(group => (
+                <div key={group.title} className="space-y-1.5">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#68809E] px-1">
+                    {group.title}
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {group.items.map(n => {
+                      const active = section === n.id
+                      return (
+                        <button
+                          key={n.id}
+                          type="button"
+                          onClick={() => {
+                            setSection(n.id)
+                            setMobileMoreOpen(false)
+                          }}
+                          className={`flex items-center gap-2.5 px-3.5 py-3 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                            active
+                              ? 'bg-[#D8B25A]/15 text-[#E8C875] border-[#D8B25A]/45'
+                              : 'glass-subcard text-[#B6C6DA]'
+                          }`}
+                        >
+                          <span className={active ? 'text-[#D8B25A]' : 'text-[#8EA3BE]'}>{n.icon}</span>
+                          <span className="truncate">{n.label}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              ))}
+
+              <button
+                type="button"
+                onClick={() => { setMobileMoreOpen(false); onLogout() }}
+                className="w-full flex items-center justify-center gap-2 px-3.5 py-3 rounded-xl text-xs font-semibold border border-rose-400/30 bg-rose-500/12 text-rose-300 cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+                <span>Cerrar sesión</span>
+              </button>
             </div>
           </div>
         )}
 
-        {/* ── Bottom nav (mobile only: 4 principales + Más para evitar overflow) ──────────────────────── */}
-        <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0D1B2E] border-t border-[#1C2F4A] flex shrink-0">
-          {nav.filter(n => ['cockpit', 'agenda', 'clientas', 'escaparate'].includes(n.id)).map(n => (
-            <button
-              key={n.id}
-              type="button"
-              onClick={() => { setSection(n.id as Section); setMobileMoreOpen(false) }}
-              className={`flex-1 min-w-0 flex flex-col items-center gap-1 py-2.5 px-1 transition cursor-pointer ${
-                section === n.id ? 'text-[#00F0FF]' : 'text-[#8CA4C0]'
-              }`}
-            >
-              {n.icon}
-              <span className="text-[10px] font-bold truncate max-w-full">{n.label}</span>
-            </button>
-          ))}
+        {/* Bottom Dock (Móvil) */}
+        <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 glass-dock flex shrink-0">
+          {allNavItems.filter(n => ['cockpit', 'agenda', 'clientas', 'servicios'].includes(n.id)).map(n => {
+            const active = section === n.id
+            return (
+              <button
+                key={n.id}
+                type="button"
+                onClick={() => { setSection(n.id); setMobileMoreOpen(false) }}
+                className={`flex-1 min-w-0 flex flex-col items-center gap-1 py-2.5 px-1 transition cursor-pointer ${
+                  active ? 'text-[#D8B25A]' : 'text-[#8EA3BE]'
+                }`}
+              >
+                {n.icon}
+                <span className="text-[10px] font-semibold truncate max-w-full">{n.label}</span>
+              </button>
+            )
+          })}
           <button
             type="button"
             onClick={() => setMobileMoreOpen(v => !v)}
             className={`flex-1 min-w-0 flex flex-col items-center gap-1 py-2.5 px-1 transition cursor-pointer ${
-              mobileMoreOpen || ['servicios', 'staff', 'contabilidad', 'inventario', 'perfil', 'ajustes'].includes(section)
-                ? 'text-[#00F0FF]'
-                : 'text-[#8CA4C0]'
+              mobileMoreOpen || ['staff', 'inventario', 'escaparate', 'contabilidad', 'perfil', 'ajustes'].includes(section)
+                ? 'text-[#D8B25A]'
+                : 'text-[#8EA3BE]'
             }`}
           >
             <Menu className="w-4 h-4" />
-            <span className="text-[10px] font-bold">Más</span>
+            <span className="text-[10px] font-semibold">Menú</span>
           </button>
         </nav>
       </div>
 
-      {/* Notificaciones Realtime + Pop-up en vivo + Panel B2B */}
+      {/* Avisos en vivo */}
       <Suspense fallback={null}>
         <B2BNotificationCenter
           businessId={business?.id}
@@ -2188,27 +2562,30 @@ export const CockpitPage: React.FC<CockpitProps> = ({
         />
       </Suspense>
 
-      {/* ── FASE 3: SIMULADOR DE VISTA PREVIA (MODAL WOW DE IPHONE) ── */}
+      {/* Vista Previa de App sincronizada con B2C */}
       {showPreviewModal && (
         <Suspense fallback={null}>
           <AppPreviewModal
             isOpen={showPreviewModal}
             onClose={() => setShowPreviewModal(false)}
+            personality={personality}
             business={{
-              name: editName || business?.name || 'Mi Negocio',
+              name: editName || business?.name || 'Mi negocio',
               subtitle: editSubtitle || business?.subtitle,
               address: editAddress || business?.address || '',
               schedule: business?.schedule || 'Lun a Sáb: 10:00 – 20:00',
               isOpen: isBusinessOpen,
               bannerUrl: business?.bannerUrl,
+              bannerMediaType: business?.bannerMediaType,
               logoUrl: storefrontLogoUrl,
-              type: categoryPreset.label || business?.type || 'Barbería',
+              type: personality.label,
               primaryColor: storefrontPrimaryColor,
               accentColor: storefrontAccentColor,
               ctaText: storefrontCtaText,
               promoBanners: storefrontBanners,
             }}
-            services={activeServicesList}
+            promotions={promotions}
+            services={dbServices}
             staff={activeStaffList}
           />
         </Suspense>
@@ -2216,4 +2593,3 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     </div>
   )
 }
-

@@ -17,7 +17,7 @@ export const BUSINESSES: Business[] = [
     reviewCount: 312,
     primaryColor: '#0A1628',
     accentColor: '#D4A017',
-    ctaText: '✦ AGENDAR CITA URBANA',
+    ctaText: 'AGENDAR CITA URBANA',
     banners: [
       {
         id: 'b1', title: '15% OFF', subtitle: 'Primer Corte | Estilo Urbano',
@@ -74,7 +74,7 @@ export const BUSINESSES: Business[] = [
     reviewCount: 198,
     primaryColor: '#7B1FA2',
     accentColor: '#F06292',
-    ctaText: '✦ AGENDAR CITA DARY',
+    ctaText: 'AGENDAR CITA DARY',
     banners: [
       { id: 'd1', title: '15% OFF Pestañas', subtitle: 'Lashes Volumen o Híbridas', tag: 'Tendencia', price: 'Solo esta semana', bgStyle: 'navy',
         imageUrl: 'https://images.unsplash.com/photo-1487412947147-5cebf100ffc2?w=600&auto=format&fit=crop&q=80' },
@@ -108,7 +108,7 @@ export const BUSINESSES: Business[] = [
     reviewCount: 156,
     primaryColor: '#4A148C',
     accentColor: '#CE93D8',
-    ctaText: '✦ AGENDAR EN CHIC',
+    ctaText: 'AGENDAR EN CHIC',
     banners: [
       { id: 'ec1', title: 'Balayage & Corte', subtitle: 'Hidratación profunda incluida', tag: 'Top Salón', price: '$1,400 MXN', bgStyle: 'navy',
         imageUrl: 'https://images.unsplash.com/photo-1562322140-8baeececf3df?w=600&auto=format&fit=crop&q=80' },
@@ -137,7 +137,7 @@ export const BUSINESSES: Business[] = [
     reviewCount: 204,
     primaryColor: '#1B5E20',
     accentColor: '#81C784',
-    ctaText: '✦ RESERVAR SPA',
+    ctaText: 'RESERVAR SPA',
     banners: [
       { id: 'sp1', title: 'Masaje Relajante 90 min', subtitle: 'Aromaterapia + Aceites Esenciales', tag: 'Más Popular', price: '$950 MXN', bgStyle: 'teal',
         imageUrl: 'https://images.unsplash.com/photo-1544161515-4ab6ce6db874?w=600&auto=format&fit=crop&q=80' },

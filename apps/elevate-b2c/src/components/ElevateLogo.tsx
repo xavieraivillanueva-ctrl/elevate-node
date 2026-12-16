@@ -10,46 +10,84 @@ interface ElevateLogoProps {
 }
 
 const sizes = {
-  sm: { iconH: 20, text: 'text-sm',   sub: 'text-[9px]' },
-  md: { iconH: 28, text: 'text-base', sub: 'text-[10px]' },
-  lg: { iconH: 36, text: 'text-xl',   sub: 'text-xs' },
-  xl: { iconH: 48, text: 'text-2xl',  sub: 'text-sm' },
+  sm: { iconPx: 24, text: 'text-sm',   sub: 'text-[9px]' },
+  md: { iconPx: 32, text: 'text-base', sub: 'text-[10px]' },
+  lg: { iconPx: 42, text: 'text-xl',   sub: 'text-[11px]' },
+  xl: { iconPx: 52, text: 'text-2xl',  sub: 'text-xs' },
+}
+
+const OfficialEmblemSvg: React.FC<{ isDark: boolean; height: number; className?: string }> = ({
+  isDark,
+  height,
+  className = '',
+}) => {
+  const primaryStroke = isDark ? '#F1F5FB' : '#0A1E3E'
+  const goldStroke = '#D4A017'
+  return (
+    <svg
+      viewBox="0 0 120 90"
+      style={{ height, width: 'auto', flexShrink: 0 }}
+      className={className}
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M14 78 L46 46 C55 37 68 37 76 46 L94 24"
+        stroke={primaryStroke}
+        strokeWidth="6.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M44 74 L58 60 C63 55 71 55 76 48 L96 22"
+        stroke={primaryStroke}
+        strokeWidth="6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M36 78 L47 67 C56 79 70 79 79 68 L87 58"
+        stroke={goldStroke}
+        strokeWidth="6.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx="101" cy="18" r="10.5" fill={primaryStroke} />
+      <circle cx="101" cy="18" r="5" fill={goldStroke} />
+      <circle cx="92" cy="53" r="8" stroke={goldStroke} strokeWidth="5.5" fill="none" />
+    </svg>
+  )
 }
 
 export const ElevateLogo: React.FC<ElevateLogoProps> = ({
   variant = 'light',
   size = 'md',
-  showTagline = true,
-  tagline = 'PLATAFORMA MULTIMODAL',
+  showTagline = false,
+  tagline = '',
   className = '',
   layout = 'horizontal',
 }) => {
   const s = sizes[size]
   const isDark = variant === 'dark'
-  const textColor = isDark ? 'text-white' : 'text-[#0A1628]'
-  const imgStyle: React.CSSProperties = { height: s.iconH, width: 'auto', flexShrink: 0, objectFit: 'contain' }
 
   if (layout === 'emblem-only') {
-    return (
-      <img
-        src="/elevate-node-emblem.png"
-        alt="Elevate Node"
-        style={imgStyle}
-        className={className}
-      />
-    )
+    return <OfficialEmblemSvg isDark={isDark} height={s.iconPx} className={className} />
   }
 
   if (layout === 'stacked') {
     return (
       <div className={`inline-flex flex-col items-center select-none ${className}`}>
-        <img
-          src={isDark ? '/elevate-node-logo-white.png' : '/elevate-node-logo.png'}
-          alt="Elevate Node"
-          style={{ ...imgStyle, height: s.iconH * 2 }}
-        />
+        <OfficialEmblemSvg isDark={isDark} height={Math.round(s.iconPx * 1.35)} />
+        <div className="mt-2 flex items-baseline gap-1.5 uppercase tracking-[0.14em] leading-none">
+          <span className={`font-extrabold ${s.text} ${isDark ? 'text-white' : 'text-[#0A1E3E]'}`}>
+            ELEVATE
+          </span>
+          <span className={`font-normal ${s.text} ${isDark ? 'text-[#CBD7E8]' : 'text-[#283E61]'}`}>
+            NODE
+          </span>
+        </div>
         {showTagline && tagline && (
-          <span className={`font-bold tracking-[0.18em] uppercase mt-1 ${s.sub} text-[#D4A017]`}>
+          <span className={`font-semibold tracking-[0.16em] uppercase mt-1.5 ${s.sub} text-[#C89624]`}>
             {tagline}
           </span>
         )}
@@ -59,20 +97,18 @@ export const ElevateLogo: React.FC<ElevateLogoProps> = ({
 
   return (
     <div className={`inline-flex items-center gap-2.5 select-none ${className}`}>
-      <img
-        src="/elevate-node-emblem.png"
-        alt="Elevate Node"
-        style={imgStyle}
-      />
-      <div className="flex flex-col justify-center">
-        <span
-          className={`font-black tracking-tight leading-none uppercase ${s.text} ${textColor}`}
-          style={{ letterSpacing: '0.04em' }}
-        >
-          ELEVATE NODE
-        </span>
+      <OfficialEmblemSvg isDark={isDark} height={s.iconPx} />
+      <div className="flex flex-col justify-center text-left">
+        <div className="flex items-baseline gap-1.5 uppercase tracking-[0.1em] leading-none">
+          <span className={`font-extrabold ${s.text} ${isDark ? 'text-white' : 'text-[#0A1E3E]'}`}>
+            ELEVATE
+          </span>
+          <span className={`font-normal ${s.text} ${isDark ? 'text-[#CBD7E8]' : 'text-[#283E61]'}`}>
+            NODE
+          </span>
+        </div>
         {showTagline && tagline && (
-          <span className={`font-bold tracking-[0.18em] uppercase leading-tight mt-0.5 ${s.sub} text-[#D4A017]`}>
+          <span className={`font-semibold tracking-[0.14em] uppercase leading-tight mt-0.5 ${s.sub} text-[#C89624]`}>
             {tagline}
           </span>
         )}

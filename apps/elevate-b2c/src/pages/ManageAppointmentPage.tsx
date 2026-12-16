@@ -6,6 +6,7 @@ import {
 import { supabase } from '../lib/supabase'
 import { ElevateLogo } from '../components/ElevateLogo'
 import { useAvailability, getDaySchedule } from '../hooks/useAvailability'
+import { translateUserError } from '../lib/uiUtils'
 import type { WorkingHours } from '../types'
 
 interface ManagedAppointment {
@@ -77,16 +78,24 @@ function buildDateOptions(workingHours?: WorkingHours) {
   return out
 }
 
+const APPT_STATUS_LABELS: Record<string, string> = {
+  confirmada: 'Confirmada',
+  en_curso: 'En atención',
+  completada: 'Completada',
+  cancelada: 'Cancelada',
+  no_show: 'Inasistencia',
+}
+
 const PAY_STATUS_LABELS: Record<string, string> = {
-  authorized: 'Fondos congelados',
-  captured: 'Anticipo cobrado',
-  pagado: 'Anticipo cobrado',
-  pending_spei: 'SPEI en validación (30 min)',
-  spei_confirmed: 'SPEI confirmado',
+  authorized: 'Respaldo con tarjeta',
+  captured: 'Anticipo pagado',
+  pagado: 'Anticipo pagado',
+  pending_spei: 'Transferencia en validación',
+  spei_confirmed: 'Transferencia confirmada',
   refunded: 'Anticipo reembolsado',
-  credit_issued: 'Convertido a Saldo a Favor',
+  credit_issued: 'Guardado como saldo a favor',
   cancelled_hold: 'Retención liberada',
-  en_local: 'Pago en local',
+  en_local: 'Pago al asistir',
 }
 
 export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ token, onBack }) => {
@@ -97,7 +106,6 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
   const [submitting, setSubmitting] = useState(false)
   const [uploadingSpei, setUploadingSpei] = useState(false)
 
-  // Reprogramación
   const [showReschedule, setShowReschedule] = useState(false)
   const [newDateStr, setNewDateStr] = useState<string>(() => {
     const opts = buildDateOptions()
@@ -105,7 +113,6 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
   })
   const [newTime, setNewTime] = useState<string | null>(null)
 
-  // Cancelación >24h o <24h
   const [showCancelConfirm, setShowCancelConfirm] = useState(false)
   const [cancelReason, setCancelReason] = useState('')
 
@@ -114,7 +121,7 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
     setErrorMsg(null)
     const { data, error } = await supabase.rpc('get_appointment_by_token', { p_token: token })
     if (error) {
-      setErrorMsg('No se pudo consultar la cita. Verifica el enlace.')
+      setErrorMsg('No se pudo consultar la cita. Verifica tu enlace.')
       setAppt(null)
     } else if (!data) {
       setErrorMsg('Cita no encontrada o enlace inválido.')
@@ -140,7 +147,7 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
     bufferMinutes: appt?.buffer_minutes ?? 15,
   })
 
-  const buildStudioWhatsAppUrl = () => {
+  const buildBusinessWhatsAppUrl = () => {
     const clean = (appt?.business_whatsapp || '').replace(/\D/g, '')
     const base = clean ? `https://wa.me/${clean}` : 'https://wa.me/'
     const text = `Hola ${appt?.business_name || ''}, necesito ayuda con mi cita de ${appt?.service_name || ''} el ${appt?.appointment_date || ''} a las ${appt?.time_slot || ''} hrs (Folio: ${token.slice(0, 8)}).`
@@ -164,11 +171,11 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
         p_token: token,
         p_receipt_url: pub.publicUrl,
       })
-      if (rpcErr || !rpcRes?.ok) throw new Error('No se pudo vincular el comprobante a tu cita')
-      setActionMsg('✅ Comprobante SPEI subido correctamente. La socia lo confirmará en breve.')
+      if (rpcErr || !rpcRes?.ok) throw new Error('No se pudo vincular el comprobante a tu cita.')
+      setActionMsg('Comprobante enviado correctamente. El negocio lo validará en breve.')
       await loadAppointment()
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Error al subir comprobante SPEI')
+      setErrorMsg(translateUserError(err?.message, 'No pudimos subir el comprobante.'))
     } finally {
       setUploadingSpei(false)
     }
@@ -192,7 +199,7 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
     if (error || !data?.ok) {
       const errCode = data?.error || error?.message
       if (errCode === 'reschedule_window_expired' || errCode === 'window_expired') {
-        setErrorMsg(`Faltan menos de ${appt?.cancellation_window_hours || 24} horas; ya no es posible reagendar.`)
+        setErrorMsg(`Faltan menos de ${appt?.cancellation_window_hours || 24} horas; ya no es posible cambiar el horario.`)
       } else if (errCode === 'slot_unavailable') {
         setErrorMsg('Ese horario acaba de ser ocupado. Elige otro horario disponible.')
       } else {
@@ -201,7 +208,7 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
       return
     }
 
-    setActionMsg(`✅ Tu cita fue reprogramada para el ${newDateStr} a las ${newTime} hrs (anticipo conservado).`)
+    setActionMsg(`Tu cita se cambió al ${newDateStr} a las ${newTime} hrs conservando tu anticipo.`)
     setShowReschedule(false)
     setNewTime(null)
     await loadAppointment()
@@ -222,11 +229,12 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
 
     setSubmitting(false)
     if (error || !data?.ok) {
-      setErrorMsg('No se pudo convertir tu anticipo en Saldo a Favor.')
+      setErrorMsg('No se pudo guardar tu anticipo como saldo a favor.')
       return
     }
 
-    setActionMsg(`✅ ¡Listo! Guardamos $${Number(data.credit_amount || 200).toLocaleString()} MXN como Saldo a Favor (vigencia 60 días) sin comisiones.`)
+    const amt = Number(data.credit_amount ?? appt?.deposit_paid_amount ?? 0)
+    setActionMsg(`Listo. Guardamos $${amt.toLocaleString()} MXN como saldo a favor por 60 días sin comisiones.`)
     setShowCancelConfirm(false)
     await loadAppointment()
   }
@@ -250,17 +258,18 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
       })
       const json = await res.json()
       if (!res.ok || !json?.ok) {
-        throw new Error(json?.error || 'No se pudo procesar la devolución a tarjeta')
+        throw new Error(translateUserError(json?.error, 'No se pudo procesar la devolución a tu tarjeta.'))
       }
+      const amt = Number(appt?.deposit_paid_amount || 0)
       setActionMsg(
         json.releaseMode === 'hold_cancelled'
-          ? '✅ Cita cancelada y retención liberada al instante sin comisiones.'
-          : '✅ Cita cancelada y devolución de $200 MXN enviada a tu tarjeta (5–10 días hábiles).'
+          ? 'Cita cancelada y retención bancaria liberada al instante sin comisiones.'
+          : `Cita cancelada y devolución de $${amt.toLocaleString()} MXN enviada a tu tarjeta (5 a 10 días hábiles).`
       )
       setShowCancelConfirm(false)
       await loadAppointment()
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Error al solicitar devolución a tarjeta')
+      setErrorMsg(translateUserError(err?.message, 'No se pudo solicitar la devolución a tarjeta.'))
     } finally {
       setSubmitting(false)
     }
@@ -283,7 +292,7 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
     if (error || !data?.ok) {
       const errCode = data?.error || error?.message
       if (errCode === 'appointment_already_started') {
-        setErrorMsg('La hora de inicio de la cita ya pasó.')
+        setErrorMsg('La hora programada de la cita ya pasó.')
       } else {
         setErrorMsg('No fue posible cancelar la cita.')
       }
@@ -291,9 +300,9 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
     }
 
     if (data.late_cancel) {
-      setActionMsg('Tu cita fue cancelada y el espacio se liberó. Por política de < 24h, el anticipo no es reembolsable.')
+      setActionMsg(`Tu cita fue cancelada y el espacio se liberó. Por política de menos de ${appt?.cancellation_window_hours || 24}h, el anticipo no es reembolsable.`)
     } else {
-      setActionMsg('Tu cita ha sido cancelada correctamente y el espacio quedó libre.')
+      setActionMsg('Tu cita fue cancelada correctamente y el espacio quedó libre.')
     }
     setShowCancelConfirm(false)
     await loadAppointment()
@@ -302,36 +311,37 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
   const canReschedule = appt ? (appt.can_reschedule !== undefined ? appt.can_reschedule : appt.can_self_manage) : false
   const canCancel = appt ? (appt.can_cancel !== undefined ? appt.can_cancel : appt.can_self_manage) : false
   const isLateWindow = Boolean(appt?.deposit_forfeited_on_late_cancel || (canCancel && !canReschedule))
+  const depositAmountDisplay = Number(appt?.deposit_paid_amount || 0)
 
   return (
-    <div className="min-h-screen bg-[#F0F2F5] flex flex-col pb-12">
-      <header className="bg-white border-b border-[#E2E6EC] px-5 py-4 sticky top-0 z-30 shadow-sm">
-        <div className="max-w-xl mx-auto flex items-center justify-between gap-3">
+    <div className="min-h-screen pearl-bg flex flex-col pb-12">
+      <header className="glass-header-light px-5 py-4 sticky top-0 z-30">
+        <div className="max-w-2xl mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             {onBack && (
-              <button onClick={onBack} className="p-2 rounded-xl hover:bg-[#F0F2F5] transition">
+              <button onClick={onBack} className="p-2 rounded-xl hover:bg-[#0A1628]/[0.05] transition cursor-pointer">
                 <ArrowLeft className="w-5 h-5 text-[#0A1628]" />
               </button>
             )}
-            <ElevateLogo variant="light" size="sm" showTagline tagline="AUTOGESTIÓN DE CITA" />
+            <ElevateLogo variant="light" size="sm" showTagline tagline="TU CITA" />
           </div>
-          <button onClick={loadAppointment} className="p-2 rounded-xl hover:bg-[#F0F2F5] text-[#6B7B8F]" title="Actualizar">
+          <button onClick={loadAppointment} className="p-2 rounded-xl hover:bg-[#0A1628]/[0.05] text-[#5C6D85] cursor-pointer" title="Actualizar">
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
         </div>
       </header>
 
-      <main className="flex-1 max-w-xl mx-auto w-full px-5 py-6 space-y-5">
+      <main className="flex-1 max-w-2xl mx-auto w-full px-5 py-6 space-y-5">
         {loading ? (
-          <div className="py-20 flex flex-col items-center justify-center text-[#6B7B8F]">
-            <Loader2 className="w-8 h-8 animate-spin text-[#0A1628] mb-3" />
-            <p className="text-xs font-bold">Cargando detalles de tu cita...</p>
+          <div className="py-20 flex flex-col items-center justify-center text-[#5C6D85]">
+            <Loader2 className="w-7 h-7 animate-spin text-[#0A1628] mb-3" />
+            <p className="text-xs font-semibold">Cargando detalles de tu cita...</p>
           </div>
         ) : !appt ? (
-          <div className="bg-white rounded-3xl border border-[#E2E6EC] p-8 text-center space-y-3">
-            <XCircle className="w-10 h-10 text-red-500 mx-auto" />
-            <h2 className="text-base font-black text-[#0A1628]">Enlace no disponible</h2>
-            <p className="text-xs text-[#6B7B8F]">{errorMsg || 'No encontramos una cita asociada a este enlace.'}</p>
+          <div className="glass-card-light rounded-3xl p-8 text-center space-y-3">
+            <XCircle className="w-10 h-10 text-rose-500 mx-auto" />
+            <h2 className="text-base font-bold text-[#0A1628]">Enlace no disponible</h2>
+            <p className="text-xs text-[#5C6D85]">{errorMsg || 'No encontramos una cita asociada a este enlace.'}</p>
             <a href="/" className="inline-block btn-cta px-6 py-3 rounded-xl text-xs">
               Ir al inicio
             </a>
@@ -339,104 +349,102 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
         ) : (
           <>
             {actionMsg && (
-              <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
-                {actionMsg}
+              <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+                <span>{actionMsg}</span>
               </div>
             )}
 
             {errorMsg && (
-              <div className="p-4 rounded-2xl bg-red-50 border border-red-200 text-red-600 text-xs font-bold flex items-center gap-2">
+              <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 shrink-0" />
                 <span>{errorMsg}</span>
               </div>
             )}
 
-            {/* Tarjeta de detalle */}
-            <div className="bg-white rounded-3xl border border-[#E2E6EC] p-5 shadow-sm space-y-4">
+            <div className="glass-card-light rounded-3xl p-5 space-y-4">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-[10px] font-black text-[#6B7B8F] uppercase tracking-wider">Estudio</p>
-                  <h1 className="text-lg font-black text-[#0A1628]">{appt.business_name}</h1>
-                  <p className="text-xs font-bold text-[#D4A017] mt-0.5">{appt.service_name}</p>
+                  <p className="text-[11px] font-semibold text-[#5C6D85] uppercase tracking-wider">Negocio</p>
+                  <h1 className="text-lg font-bold text-[#0A1628]">{appt.business_name}</h1>
+                  <p className="text-xs font-semibold text-[#9E7312] mt-0.5">{appt.service_name}</p>
                 </div>
                 <div className="flex flex-col items-end gap-1">
-                  <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+                  <span className={`px-3 py-1 rounded-full text-[11px] font-semibold border ${
                     appt.status === 'confirmada'
-                      ? 'bg-emerald-50 text-emerald-600 border-emerald-200'
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                       : appt.status === 'cancelada' || appt.status === 'no_show'
-                        ? 'bg-red-50 text-red-600 border-red-200'
-                        : 'bg-slate-100 text-slate-600 border-slate-200'
+                        ? 'bg-rose-50 text-rose-600 border-rose-200'
+                        : 'bg-slate-100 text-slate-700 border-slate-200'
                   }`}>
-                    {appt.status === 'no_show' ? 'No Asistió' : appt.status}
+                    {APPT_STATUS_LABELS[appt.status] || appt.status}
                   </span>
-                  <span className="text-[10px] font-bold text-[#6B7B8F]">
-                    {PAY_STATUS_LABELS[appt.payment_status] || appt.payment_status}
+                  <span className="text-[11px] font-medium text-[#5C6D85]">
+                    {PAY_STATUS_LABELS[appt.payment_status] || 'Confirmado'}
                   </span>
                 </div>
               </div>
 
-              <div className="h-px bg-[#E2E6EC]" />
+              <div className="h-px bg-[#0A1628]/8" />
 
-              <div className="grid grid-cols-2 gap-3 text-xs text-[#1A2B45]">
+              <div className="grid grid-cols-2 gap-3 text-xs text-[#132238]">
                 <div className="flex items-center gap-2">
-                  <Calendar className="w-4 h-4 text-[#D4A017]" />
-                  <span className="font-bold">{appt.appointment_date}</span>
+                  <Calendar className="w-4 h-4 text-[#C89624]" />
+                  <span className="font-semibold">{appt.appointment_date}</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Clock className="w-4 h-4 text-[#D4A017]" />
-                  <span className="font-bold">{appt.time_slot} hrs</span>
+                  <Clock className="w-4 h-4 text-[#C89624]" />
+                  <span className="font-semibold">{appt.time_slot} hrs</span>
                 </div>
                 <div className="flex items-center gap-2 col-span-2">
-                  <User className="w-4 h-4 text-[#D4A017]" />
-                  <span>Especialista: <strong>{appt.specialist_name}</strong></span>
+                  <User className="w-4 h-4 text-[#C89624]" />
+                  <span>Atiende: <strong>{appt.specialist_name}</strong></span>
                 </div>
                 <div className="flex items-center gap-2 col-span-2">
-                  <MapPin className="w-4 h-4 text-[#D4A017]" />
+                  <MapPin className="w-4 h-4 text-[#C89624]" />
                   <span>{appt.business_address}</span>
                 </div>
               </div>
 
-              {/* Cargador rápido de comprobante SPEI si está pendiente */}
               {appt.status === 'confirmada' && appt.payment_status === 'pending_spei' && (
-                <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-300 space-y-2">
-                  <p className="text-xs font-black text-amber-900">
-                    {appt.spei_receipt_url ? 'Comprobante SPEI enviado (en validación)' : 'Sube tu comprobante SPEI para confirmar tu lugar'}
+                <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 space-y-2">
+                  <p className="text-xs font-bold text-amber-900">
+                    {appt.spei_receipt_url ? 'Comprobante enviado (en validación)' : 'Sube tu comprobante de transferencia para confirmar tu lugar'}
                   </p>
-                  <label className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-white border border-amber-300 text-xs font-bold text-[#0A1628] cursor-pointer">
-                    {uploadingSpei ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4 text-[#D4A017]" />}
-                    <span>{uploadingSpei ? 'Subiendo...' : (appt.spei_receipt_url ? 'Reemplazar comprobante' : 'Subir comprobante SPEI')}</span>
+                  <label className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-white border border-amber-300 text-xs font-semibold text-[#0A1628] cursor-pointer">
+                    {uploadingSpei ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4 text-[#C89624]" />}
+                    <span>{uploadingSpei ? 'Subiendo...' : (appt.spei_receipt_url ? 'Reemplazar comprobante' : 'Subir comprobante')}</span>
                     <input type="file" accept="image/*,.pdf" onChange={handleUploadSpeiReceipt} className="hidden" />
                   </label>
                 </div>
               )}
 
-              <div className="bg-[#F8F9FB] rounded-2xl p-3.5 space-y-1.5 text-xs border border-[#E2E6EC]">
+              <div className="bg-[#0A1628]/[0.03] rounded-2xl p-3.5 space-y-1.5 text-xs border border-[#0A1628]/8 tabular-nums">
                 <div className="flex justify-between">
-                  <span className="text-[#6B7B8F]">Precio del servicio</span>
-                  <span className="font-black text-[#0A1628]">${Number(appt.total_price).toLocaleString()} MXN</span>
+                  <span className="text-[#5C6D85]">Precio del servicio</span>
+                  <span className="font-bold text-[#0A1628]">${Number(appt.total_price).toLocaleString()} MXN</span>
                 </div>
-                {Number(appt.deposit_paid_amount) > 0 && (
+                {depositAmountDisplay > 0 && (
                   <>
                     <div className="flex justify-between text-emerald-700">
                       <span>Anticipo / abono</span>
-                      <span className="font-black">${Number(appt.deposit_paid_amount).toLocaleString()} MXN</span>
+                      <span className="font-bold">${depositAmountDisplay.toLocaleString()} MXN</span>
                     </div>
                     {Number(appt.service_fee_amount || 0) > 0 && (
-                      <div className="flex justify-between text-[#6B7B8F]">
-                        <span>Tarifa de reservación digital</span>
-                        <span className="font-bold">${Number(appt.service_fee_amount).toLocaleString()} MXN</span>
+                      <div className="flex justify-between text-[#5C6D85]">
+                        <span>Tarifa de reservación</span>
+                        <span className="font-semibold">${Number(appt.service_fee_amount).toLocaleString()} MXN</span>
                       </div>
                     )}
-                    <div className="flex justify-between text-[#0A1628] pt-1 border-t border-[#E2E6EC]">
-                      <span>Saldo restante en estudio</span>
-                      <span className="font-black">${Number(appt.remaining_balance).toLocaleString()} MXN</span>
+                    <div className="flex justify-between text-[#0A1628] pt-1 border-t border-[#0A1628]/8">
+                      <span>Saldo pendiente al asistir</span>
+                      <span className="font-bold">${Number(appt.remaining_balance).toLocaleString()} MXN</span>
                     </div>
                   </>
                 )}
               </div>
             </div>
 
-            {/* Acciones según regla inteligente de 24h */}
             {appt.status === 'confirmada' && (
               canReschedule ? (
                 <div className="space-y-3">
@@ -444,33 +452,33 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                     <button
                       type="button"
                       onClick={() => { setShowReschedule(v => !v); setShowCancelConfirm(false) }}
-                      className="btn-cta py-3.5 rounded-xl text-xs flex items-center justify-center gap-2"
+                      className="btn-cta py-3.5 rounded-xl text-xs flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <Calendar className="w-4 h-4" />
-                      <span>Reagendar cita</span>
+                      <span>Cambiar horario</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => { setShowCancelConfirm(v => !v); setShowReschedule(false) }}
-                      className="py-3.5 rounded-xl border border-red-200 bg-red-50 text-red-600 font-black text-xs hover:bg-red-100 transition flex items-center justify-center gap-2"
+                      className="py-3.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-600 font-bold text-xs hover:bg-rose-100 transition flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <XCircle className="w-4 h-4" />
                       <span>Cancelar cita</span>
                     </button>
                   </div>
-                  <p className="text-[11px] text-center text-[#6B7B8F]">
-                    Con &gt;{appt.cancellation_window_hours}h de anticipación puedes reagendar, guardar Saldo a Favor o pedir devolución.
+                  <p className="text-[11px] text-center text-[#5C6D85]">
+                    Con más de {appt.cancellation_window_hours}h de anticipación puedes cambiar horario, guardar saldo a favor o pedir reembolso.
                   </p>
                 </div>
               ) : canCancel ? (
                 <div className="space-y-3">
                   <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-2 text-center">
-                    <p className="text-xs font-black text-amber-900 flex items-center justify-center gap-1.5">
+                    <p className="text-xs font-bold text-amber-900 flex items-center justify-center gap-1.5">
                       <AlertTriangle className="w-4 h-4 shrink-0" />
                       <span>Faltan menos de {appt.cancellation_window_hours} horas; ya no es posible reagendar</span>
                     </p>
                     <p className="text-[11px] text-amber-800">
-                      Si no podrás asistir, puedes cancelar para liberar el espacio. Por política de última hora, el anticipo no es reembolsable.
+                      Si no podrás asistir, puedes cancelar para liberar el horario. Por política de última hora, el anticipo no es reembolsable.
                     </p>
                   </div>
 
@@ -478,15 +486,15 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                     <button
                       type="button"
                       disabled
-                      className="py-3.5 rounded-xl border border-gray-200 bg-gray-100 text-gray-400 font-black text-xs flex items-center justify-center gap-2 cursor-not-allowed"
+                      className="py-3.5 rounded-xl border border-slate-200 bg-slate-100 text-slate-400 font-bold text-xs flex items-center justify-center gap-2 cursor-not-allowed"
                     >
                       <Calendar className="w-4 h-4" />
-                      <span>Reagendar (Bloqueado &lt;{appt.cancellation_window_hours}h)</span>
+                      <span>Cambio bloqueado (&lt;{appt.cancellation_window_hours}h)</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => { setShowCancelConfirm(v => !v); setShowReschedule(false) }}
-                      className="py-3.5 rounded-xl border border-red-200 bg-red-50 text-red-600 font-black text-xs hover:bg-red-100 transition flex items-center justify-center gap-2"
+                      className="py-3.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-600 font-bold text-xs hover:bg-rose-100 transition flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <XCircle className="w-4 h-4" />
                       <span>Cancelar cita</span>
@@ -495,41 +503,40 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                 </div>
               ) : (
                 <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-3 text-center">
-                  <p className="text-xs font-bold text-amber-800">
+                  <p className="text-xs font-semibold text-amber-900">
                     La hora programada de esta cita ya pasó. Escríbenos si necesitas apoyo.
                   </p>
                   <a
-                    href={buildStudioWhatsAppUrl()}
+                    href={buildBusinessWhatsAppUrl()}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center justify-center gap-2 transition"
+                    className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-2 transition"
                   >
                     <MessageCircle className="w-4 h-4" />
-                    <span>Contactar al estudio</span>
+                    <span>Contactar a {appt.business_name}</span>
                   </a>
                 </div>
               )
             )}
 
-            {/* Panel Reprogramar */}
             {showReschedule && canReschedule && (
-              <div className="bg-white rounded-3xl border border-[#E2E6EC] p-5 space-y-4 shadow-sm">
-                <h3 className="text-sm font-black text-[#0A1628]">Elige nueva fecha y hora</h3>
+              <div className="glass-card-light rounded-3xl p-5 space-y-4">
+                <h3 className="text-sm font-bold text-[#0A1628]">Elige nueva fecha y hora</h3>
                 <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-none">
                   {dateOptions.map(slot => (
                     <button
                       key={slot.fullDateStr}
                       onClick={() => { setNewDateStr(slot.fullDateStr); setNewTime(null) }}
-                      className={`shrink-0 w-16 py-2.5 rounded-2xl border text-center flex flex-col items-center ${
+                      className={`shrink-0 w-16 py-2.5 rounded-2xl border text-center flex flex-col items-center cursor-pointer ${
                         newDateStr === slot.fullDateStr
                           ? 'bg-[#0A1628] text-white border-[#0A1628]'
                           : slot.isAvailable
-                            ? 'bg-[#F8F9FB] text-[#0A1628] border-[#E2E6EC]'
-                            : 'bg-gray-100 text-gray-400 border-gray-200 opacity-60'
+                            ? 'bg-white/70 text-[#0A1628] border-[#0A1628]/10'
+                            : 'bg-slate-100 text-slate-400 border-slate-200 opacity-60'
                       }`}
                     >
-                      <span className="text-[10px] font-black uppercase">{slot.dayName}</span>
-                      <span className="text-sm font-black">{slot.dayNumber}</span>
+                      <span className="text-[10px] font-bold uppercase">{slot.dayName}</span>
+                      <span className="text-sm font-bold">{slot.dayNumber}</span>
                       <span className="text-[9px]">{slot.monthName}</span>
                     </button>
                   ))}
@@ -540,7 +547,7 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                     <Loader2 className="w-5 h-5 animate-spin text-[#0A1628]" />
                   </div>
                 ) : isClosedDay || availableCount === 0 ? (
-                  <p className="text-xs text-center text-[#6B7B8F] py-3">
+                  <p className="text-xs text-center text-[#5C6D85] py-3">
                     No hay espacios disponibles en esta fecha. Prueba otro día.
                   </p>
                 ) : (
@@ -550,12 +557,12 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                         key={s.time}
                         disabled={!s.available}
                         onClick={() => s.available && setNewTime(s.time)}
-                        className={`py-2 rounded-xl text-xs font-bold border ${
+                        className={`py-2 rounded-xl text-xs font-semibold border ${
                           !s.available
-                            ? 'bg-gray-100 text-gray-300 border-transparent line-through cursor-not-allowed'
+                            ? 'bg-slate-100 text-slate-300 border-transparent line-through cursor-not-allowed'
                             : newTime === s.time
                               ? 'bg-[#0A1628] text-white border-[#0A1628]'
-                              : 'bg-[#F0F2F5] text-[#0A1628] border-transparent'
+                              : 'bg-white/80 text-[#0A1628] border-[#0A1628]/10 cursor-pointer'
                         }`}
                       >
                         {s.time}
@@ -568,7 +575,7 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                   type="button"
                   disabled={!newTime || submitting}
                   onClick={handleReschedule}
-                  className="btn-cta w-full py-3.5 rounded-xl text-xs flex items-center justify-center gap-2 disabled:opacity-40"
+                  className="btn-cta w-full py-3.5 rounded-xl text-xs flex items-center justify-center gap-2 disabled:opacity-40 cursor-pointer"
                 >
                   {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
                   <span>Confirmar nuevo horario</span>
@@ -576,87 +583,111 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
               </div>
             )}
 
-            {/* Panel Cancelación (>24h con 3 opciones de conveniencia vs <24h) */}
             {showCancelConfirm && canCancel && !isLateWindow && (
-              <div className="bg-white rounded-3xl border border-[#E2E6EC] p-5 space-y-3 shadow-sm">
-                <h3 className="text-sm font-black text-[#0A1628]">¿Qué prefieres hacer con tu anticipo?</h3>
-                <p className="text-xs text-[#6B7B8F]">
-                  Estás dentro de la ventana de {appt.cancellation_window_hours}h. Elige la opción que mejor te convenga:
+              <div className="glass-card-light rounded-3xl p-5 space-y-3">
+                <h3 className="text-sm font-bold text-[#0A1628]">¿Qué prefieres hacer con tu anticipo?</h3>
+                <p className="text-xs text-[#5C6D85]">
+                  Estás dentro de las {appt.cancellation_window_hours}h de anticipación. Elige una opción:
                 </p>
 
-                {/* Opción 1: Reagendar ahora mismo */}
                 <button
                   type="button"
                   onClick={() => { setShowCancelConfirm(false); setShowReschedule(true) }}
-                  className="w-full p-3.5 rounded-2xl border-2 border-[#0A1628] bg-[#0A1628] text-white text-left flex items-center gap-3 cursor-pointer"
+                  className="w-full p-3.5 rounded-2xl bg-[#0A1628] text-white text-left flex items-center gap-3 cursor-pointer"
                 >
-                  <Calendar className="w-5 h-5 text-[#D4A017] shrink-0" />
+                  <Calendar className="w-5 h-5 text-[#F4D584] shrink-0" />
                   <div>
-                    <p className="text-xs font-black">1. Reagendar ahora mismo</p>
-                    <p className="text-[11px] opacity-85">Mueve tu anticipo de $200 MXN intacto a otra fecha.</p>
-                  </div>
-                </button>
-
-                {/* Opción 2: Guardar $200 como Saldo a Favor */}
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={handleCancelToCredit}
-                  className="w-full p-3.5 rounded-2xl border-2 border-emerald-500 bg-emerald-50 text-[#0A1628] text-left flex items-center gap-3 cursor-pointer hover:bg-emerald-100/70 transition disabled:opacity-50"
-                >
-                  <Wallet className="w-5 h-5 text-emerald-700 shrink-0" />
-                  <div>
-                    <p className="text-xs font-black text-emerald-950">2. Guardar $200 como Saldo a Favor</p>
-                    <p className="text-[11px] text-emerald-800">Disponible de inmediato por 60 días para tu próxima cita.</p>
-                  </div>
-                </button>
-
-                {/* Opción 3: Solicitar devolución a mi tarjeta */}
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={handleCancelToRefund}
-                  className="w-full p-3.5 rounded-2xl border border-[#E2E6EC] bg-[#F8F9FB] text-[#0A1628] text-left flex items-center gap-3 cursor-pointer hover:border-red-300 transition disabled:opacity-50"
-                >
-                  <CreditCard className="w-5 h-5 text-[#6B7B8F] shrink-0" />
-                  <div>
-                    <p className="text-xs font-black">3. Solicitar devolución a mi tarjeta</p>
-                    <p className="text-[11px] text-[#6B7B8F]">
-                      {appt.payment_status === 'authorized'
-                        ? 'Libera los fondos retenidos al instante.'
-                        : 'Reembolsa $200 MXN a tu tarjeta en 5–10 días hábiles.'}
+                    <p className="text-xs font-bold">1. Cambiar de fecha ahora</p>
+                    <p className="text-[11px] opacity-85">
+                      {depositAmountDisplay > 0
+                        ? `Conserva tu anticipo de $${depositAmountDisplay.toLocaleString()} MXN intacto.`
+                        : 'Elige un nuevo horario sin costo.'}
                     </p>
                   </div>
                 </button>
+
+                {depositAmountDisplay > 0 && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={handleCancelToCredit}
+                      className="w-full p-3.5 rounded-2xl border border-emerald-400 bg-emerald-50 text-[#0A1628] text-left flex items-center gap-3 cursor-pointer hover:bg-emerald-100/70 transition disabled:opacity-50"
+                    >
+                      <Wallet className="w-5 h-5 text-emerald-700 shrink-0" />
+                      <div>
+                        <p className="text-xs font-bold text-emerald-950">
+                          2. Guardar ${depositAmountDisplay.toLocaleString()} MXN como saldo a favor
+                        </p>
+                        <p className="text-[11px] text-emerald-800">Disponible de inmediato durante 60 días para tu próxima cita.</p>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={handleCancelToRefund}
+                      className="w-full p-3.5 rounded-2xl border border-[#0A1628]/12 bg-white/75 text-[#0A1628] text-left flex items-center gap-3 cursor-pointer hover:border-rose-300 transition disabled:opacity-50"
+                    >
+                      <CreditCard className="w-5 h-5 text-[#5C6D85] shrink-0" />
+                      <div>
+                        <p className="text-xs font-bold">3. Solicitar devolución a tu tarjeta</p>
+                        <p className="text-[11px] text-[#5C6D85]">
+                          {appt.payment_status === 'authorized'
+                            ? 'Libera la retención bancaria de inmediato.'
+                            : `Reembolsa $${depositAmountDisplay.toLocaleString()} MXN a tu tarjeta en 5 a 10 días hábiles.`}
+                        </p>
+                      </div>
+                    </button>
+                  </>
+                )}
+
+                {depositAmountDisplay === 0 && (
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={handleCancel}
+                    className="w-full p-3.5 rounded-2xl border border-rose-200 bg-rose-50 text-rose-700 text-left flex items-center gap-3 cursor-pointer"
+                  >
+                    <XCircle className="w-5 h-5 shrink-0" />
+                    <div>
+                      <p className="text-xs font-bold">2. Cancelar cita</p>
+                      <p className="text-[11px]">Libera tu espacio en la agenda.</p>
+                    </div>
+                  </button>
+                )}
               </div>
             )}
 
             {showCancelConfirm && canCancel && isLateWindow && (
-              <div className="bg-white rounded-3xl border border-red-200 p-5 space-y-3 shadow-sm">
-                <h3 className="text-sm font-black text-red-600">¿Confirmas cancelar tu cita?</h3>
-                <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl p-3 font-semibold">
-                  ⚠️ Faltan menos de {appt.cancellation_window_hours}h para tu cita. Al confirmar se liberará tu lugar en la agenda, pero el anticipo no es reembolsable.
+              <div className="glass-card-light border-rose-200 rounded-3xl p-5 space-y-3">
+                <h3 className="text-sm font-bold text-rose-600">¿Confirmas cancelar tu cita?</h3>
+                <p className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-3 font-medium flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>
+                    Faltan menos de {appt.cancellation_window_hours}h para tu cita. Al confirmar se liberará tu lugar en la agenda, pero el anticipo no es reembolsable.
+                  </span>
                 </p>
                 <input
                   type="text"
                   placeholder="Motivo (opcional)"
                   value={cancelReason}
                   onChange={e => setCancelReason(e.target.value)}
-                  className="w-full bg-[#F0F2F5] border border-[#E2E6EC] rounded-xl px-3.5 py-2.5 text-xs text-[#0A1628] outline-none"
+                  className="w-full glass-input-light rounded-xl px-3.5 py-2.5 text-xs text-[#0A1628] outline-none"
                 />
                 <div className="flex gap-2">
                   <button
                     type="button"
                     disabled={submitting}
                     onClick={handleCancel}
-                    className="flex-1 py-3 rounded-xl bg-red-600 text-white text-xs font-black hover:bg-red-700 transition"
+                    className="flex-1 py-3 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 transition cursor-pointer"
                   >
                     {submitting ? 'Cancelando...' : 'Sí, cancelar cita'}
                   </button>
                   <button
                     type="button"
                     onClick={() => setShowCancelConfirm(false)}
-                    className="px-4 py-3 rounded-xl bg-[#F0F2F5] text-[#0A1628] text-xs font-bold"
+                    className="px-4 py-3 rounded-xl bg-[#0A1628]/[0.06] text-[#0A1628] text-xs font-semibold cursor-pointer"
                   >
                     Volver
                   </button>
@@ -665,10 +696,10 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
             )}
 
             <a
-              href={buildStudioWhatsAppUrl()}
+              href={buildBusinessWhatsAppUrl()}
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full py-3 rounded-2xl border border-[#E2E6EC] bg-white text-[#0A1628] text-xs font-bold flex items-center justify-center gap-2 hover:bg-[#F8F9FB] transition"
+              className="glass-card-light w-full py-3.5 rounded-2xl text-[#0A1628] text-xs font-bold flex items-center justify-center gap-2 hover:border-[#0A1628]/25 transition"
             >
               <MessageCircle className="w-4 h-4 text-emerald-600" />
               <span>Escribir a {appt.business_name}</span>

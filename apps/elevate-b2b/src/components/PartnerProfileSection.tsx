@@ -4,12 +4,15 @@ import {
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import type { BusinessConfig } from '../hooks/useBusinessConfig'
+import type { VerticalPersonality } from '../data/verticalPersonalities'
 
 interface PartnerProfileSectionProps {
   partnerName: string
   business: BusinessConfig | null
+  personality: VerticalPersonality
   saving: boolean
   configError?: string | null
+  isDemoMode?: boolean
   onSaveBankAndSpei: (payload: {
     speiEnabled: boolean
     speiBankName: string
@@ -34,11 +37,20 @@ function urlBase64ToUint8Array(base64String: string) {
   return outputArray
 }
 
+function getReadablePushStatus(status: string): string {
+  if (status === 'granted') return 'Activadas'
+  if (status === 'denied') return 'Bloqueadas en el navegador'
+  if (status === 'unsupported') return 'No compatible en este navegador'
+  return 'Desactivadas'
+}
+
 export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
   partnerName,
   business,
+  personality,
   saving,
   configError,
+  isDemoMode = false,
   onSaveBankAndSpei,
   onSaveBookingRules,
 }) => {
@@ -63,16 +75,18 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
   )
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => {
-      if (data?.user) {
-        setAuthUser({
-          id: data.user.id,
-          email: data.user.email || undefined,
-          avatarUrl: data.user.user_metadata?.avatar_url || undefined,
-          provider: data.user.app_metadata?.provider || 'email',
-        })
-      }
-    })
+    if (!isDemoMode) {
+      supabase.auth.getUser().then(({ data }) => {
+        if (data?.user) {
+          setAuthUser({
+            id: data.user.id,
+            email: data.user.email || undefined,
+            avatarUrl: data.user.user_metadata?.avatar_url || undefined,
+            provider: data.user.app_metadata?.provider || 'email',
+          })
+        }
+      })
+    }
 
     const onBeforeInstall = (e: Event) => {
       e.preventDefault()
@@ -80,7 +94,7 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
     }
     window.addEventListener('beforeinstallprompt', onBeforeInstall)
     return () => window.removeEventListener('beforeinstallprompt', onBeforeInstall)
-  }, [])
+  }, [isDemoMode])
 
   useEffect(() => {
     if (business) {
@@ -99,6 +113,10 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
   const handleSaveBank = async (e: React.FormEvent) => {
     e.preventDefault()
     setBankError(null)
+    if (isDemoMode) {
+      setBankError('Estás en la vista de demostración. Inicia sesión con tu cuenta para guardar datos bancarios.')
+      return
+    }
     if (clabeDigits.length !== 18) {
       setBankError('La CLABE interbancaria debe tener exactamente 18 dígitos numéricos.')
       return
@@ -117,6 +135,10 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
 
   const handleSaveRules = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (isDemoMode) {
+      setBankError('Estás en la vista de demostración. Inicia sesión con tu cuenta para guardar reglas.')
+      return
+    }
     const ok = await onSaveBookingRules({
       minAdvanceBookingHours: Number(minAdvanceH) || 2,
       maxAdvanceBookingDays: Number(maxAdvanceD) || 45,
@@ -130,16 +152,16 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
 
   const handleEnablePush = async () => {
     if (typeof Notification === 'undefined') {
-      setPushMsg('Tu navegador no soporta notificaciones Web Push.')
+      setPushMsg('Este navegador no permite notificaciones del sistema.')
       return
     }
     const perm = await Notification.requestPermission()
     setPushStatus(perm)
     if (perm !== 'granted') {
-      setPushMsg('Permiso denegado en navegador.')
+      setPushMsg('Permiso denegado en el navegador. Puedes habilitarlo desde la configuración del sitio.')
       return
     }
-    if ('serviceWorker' in navigator && vapidPublicKey && authUser?.id && business?.id) {
+    if ('serviceWorker' in navigator && vapidPublicKey && authUser?.id && business?.id && !isDemoMode) {
       try {
         const reg = await navigator.serviceWorker.ready
         const sub = await reg.pushManager.subscribe({
@@ -156,118 +178,122 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
           auth: json.keys?.auth || '',
           user_agent: navigator.userAgent,
         }, { onConflict: 'endpoint' })
-        setPushMsg('✅ Push B2B activado en este dispositivo.')
+        setPushMsg('Notificaciones activadas en este dispositivo.')
         return
-      } catch (err: any) {
-        setPushMsg(err?.message || 'Alertas activadas en pantalla.')
+      } catch {
+        setPushMsg('Alertas en pantalla activadas correctamente.')
         return
       }
     }
-    setPushMsg('✅ Alertas en vivo activadas (campana + pop-up Realtime listos).')
+    setPushMsg('Alertas en vivo activadas para tu sesión.')
   }
 
-  const handleInstallPwa = async () => {
+  const handleInstallApp = async () => {
     if (installPrompt) {
       installPrompt.prompt()
       await installPrompt.userChoice
       setInstallPrompt(null)
     } else {
-      setPushMsg('En Chrome/Edge desktop o Android: menú ⋮ → "Instalar Cockpit B2B". En iPhone Safari: Compartir → Agregar a inicio.')
+      setPushMsg('En Chrome o Edge abre el menú del navegador y elige "Instalar aplicación". En iPhone Safari toca Compartir y luego "Agregar a inicio".')
     }
   }
 
   return (
     <div className="space-y-5">
       <div>
-        <h2 className="text-lg font-black text-white flex items-center gap-2">
-          <User className="w-5 h-5 text-[#00F0FF]" />
-          <span>Mi Perfil, SPEI & Reglas Operativas</span>
+        <h2 className="text-lg font-bold text-white flex items-center gap-2">
+          <User className="w-5 h-5 text-[#D8B25A]" />
+          <span>Mi perfil, pagos y reglas</span>
         </h2>
-        <p className="text-xs text-[#8CA4C0] mt-0.5">
-          Gestiona tu cuenta vinculada, datos bancarios SPEI (CLABE 18 dígitos) y tolerancias automáticas.
+        <p className="text-xs text-[#8EA3BE] mt-0.5">
+          Administra tu cuenta vinculada, cuenta bancaria para transferencias y políticas de reserva.
         </p>
       </div>
 
-      {/* Card 1: Datos de la Socia */}
-      <div className="bg-[#0D1B2E] border border-[#1C2F4A] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* Card 1: Cuenta vinculada */}
+      <div className="glass-card rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           {authUser?.avatarUrl ? (
-            <img src={authUser.avatarUrl} alt={partnerName} className="w-16 h-16 rounded-2xl object-cover border-2 border-[#00F0FF]/50" />
+            <img src={authUser.avatarUrl} alt={partnerName} className="w-16 h-16 rounded-2xl object-cover border-2 border-[#D8B25A]/50" />
           ) : (
-            <div className="w-16 h-16 rounded-2xl bg-[#111D35] border-2 border-[#00F0FF]/40 flex items-center justify-center text-xl font-black text-[#00F0FF] uppercase">
+            <div className="w-16 h-16 rounded-2xl glass-subcard border-2 border-[#D8B25A]/40 flex items-center justify-center text-xl font-bold text-[#D8B25A] uppercase">
               {(partnerName || 'S').charAt(0)}
             </div>
           )}
           <div>
-            <p className="text-base font-black text-white">{business?.speiBeneficiary || partnerName}</p>
-            <p className="text-xs text-[#8CA4C0] flex items-center gap-1.5 mt-0.5">
-              <Mail className="w-3.5 h-3.5 text-[#00F0FF]" />
-              <span>{authUser?.email || 'Modo Demo (Sin sesión vinculada)'}</span>
+            <p className="text-base font-bold text-white">{business?.speiBeneficiary || partnerName}</p>
+            <p className="text-xs text-[#8EA3BE] flex items-center gap-1.5 mt-0.5">
+              <Mail className="w-3.5 h-3.5 text-[#D8B25A]" />
+              <span>{authUser?.email || 'Cuenta de demostración'}</span>
             </p>
-            <div className="flex items-center gap-2 mt-2">
-              <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border ${
+            <div className="flex items-center gap-2 mt-2 flex-wrap">
+              <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
                 authUser
-                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                  : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30'
+                  : 'bg-amber-500/15 text-amber-300 border-amber-400/30'
               }`}>
-                {authUser ? `Sesión Activa (${authUser.provider === 'google' ? 'Google OAuth' : 'Cuenta Nube'})` : 'Vista Demo'}
+                {authUser ? `Sesión activa (${authUser.provider === 'google' ? 'Google' : 'Correo'})` : 'Vista de demostración'}
               </span>
-              <span className="text-[10px] font-bold text-[#8CA4C0]">Estudio: {business?.name || 'Dary Lashes'}</span>
+              {business?.name && (
+                <span className="text-xs font-medium text-[#B6C6DA]">
+                  {personality.venueNoun.charAt(0).toUpperCase() + personality.venueNoun.slice(1)}: <strong className="text-white">{business.name}</strong>
+                </span>
+              )}
             </div>
           </div>
         </div>
       </div>
 
-      {/* Card 2: Datos Bancarios (SPEI Directo y Dispersión) */}
-      <form onSubmit={handleSaveBank} className="bg-[#0D1B2E] border border-[#1C2F4A] rounded-2xl p-5 space-y-4">
+      {/* Card 2: Datos Bancarios */}
+      <form onSubmit={handleSaveBank} className="glass-card rounded-2xl p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-black text-white flex items-center gap-2">
-              <Landmark className="w-4 h-4 text-[#00F0FF]" />
-              <span>Datos Bancarios (SPEI Directo & Dispersión)</span>
+            <h3 className="text-sm font-bold text-white flex items-center gap-2">
+              <Landmark className="w-4 h-4 text-[#D8B25A]" />
+              <span>Datos bancarios para transferencias y depósitos</span>
             </h3>
-            <p className="text-xs text-[#8CA4C0] mt-0.5">
-              Se muestra en checkout para pagos directos por SPEI ($0 comisión Stripe) y para tus dispersiones.
+            <p className="text-xs text-[#8EA3BE] mt-0.5">
+              Se muestra a tus {personality.clientPlural.toLowerCase()} cuando eligen pagar mediante transferencia directa sin comisiones de tarjeta.
             </p>
           </div>
-          <label className="flex items-center gap-2 text-xs font-bold text-white cursor-pointer">
+          <label className="flex items-center gap-2 text-xs font-semibold text-white cursor-pointer">
             <input
               type="checkbox"
               checked={speiEnabled}
               onChange={e => setSpeiEnabled(e.target.checked)}
-              className="accent-[#00F0FF]"
+              className="accent-[#D8B25A]"
             />
-            <span>Aceptar SPEI Directo en B2C</span>
+            <span>Aceptar transferencia directa</span>
           </label>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="text-[10px] font-bold text-[#8CA4C0] uppercase block mb-1">Banco Receptor</label>
+            <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Banco receptor</label>
             <input
               type="text"
-              placeholder="Ej. BBVA / Banorte / Nu / Santander"
+              placeholder="Ej. BBVA, Banorte, Santander, Nu"
               value={bankName}
               onChange={e => setBankName(e.target.value)}
-              className="w-full bg-[#111D35] border border-[#1C2F4A] rounded-xl px-3.5 py-2.5 text-xs text-white outline-none focus:border-[#00F0FF]"
+              className="w-full glass-input rounded-xl px-3.5 py-2.5 text-xs"
             />
           </div>
           <div>
-            <label className="text-[10px] font-bold text-[#8CA4C0] uppercase block mb-1">Beneficiario / Titular</label>
+            <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Beneficiario o titular</label>
             <input
               type="text"
-              placeholder="Ej. Nallely Cantú"
+              placeholder="Nombre completo o razón social"
               value={beneficiary}
               onChange={e => setBeneficiary(e.target.value)}
-              className="w-full bg-[#111D35] border border-[#1C2F4A] rounded-xl px-3.5 py-2.5 text-xs text-white outline-none focus:border-[#00F0FF]"
+              className="w-full glass-input rounded-xl px-3.5 py-2.5 text-xs"
             />
           </div>
         </div>
 
         <div>
           <div className="flex items-center justify-between mb-1">
-            <label className="text-[10px] font-bold text-[#8CA4C0] uppercase">CLABE Interbancaria (18 dígitos)</label>
-            <span className={`text-[10px] font-mono font-bold ${clabeDigits.length === 18 ? 'text-emerald-400' : 'text-amber-400'}`}>
+            <label className="text-[11px] font-medium text-[#9AB0CA]">CLABE interbancaria (18 dígitos)</label>
+            <span className={`text-[11px] font-mono font-semibold tabular-nums ${clabeDigits.length === 18 ? 'text-emerald-400' : 'text-amber-400'}`}>
               {clabeDigits.length}/18 dígitos
             </span>
           </div>
@@ -278,13 +304,13 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
             placeholder="012345678901234567"
             value={clabe}
             onChange={e => setClabe(e.target.value.replace(/\D/g, '').slice(0, 18))}
-            className="w-full bg-[#111D35] border border-[#1C2F4A] rounded-xl px-3.5 py-2.5 text-sm font-mono tracking-wider text-white outline-none focus:border-[#00F0FF]"
+            className="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm font-mono tracking-wider"
           />
         </div>
 
         {(bankError || configError) && (
-          <p className="text-xs text-red-400 font-bold flex items-center gap-1.5">
-            <AlertTriangle className="w-4 h-4 shrink-0" /> {bankError || configError}
+          <p className="text-xs text-rose-300 font-medium flex items-center gap-1.5">
+            <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400" /> {bankError || configError}
           </p>
         )}
 
@@ -292,59 +318,63 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
           <button
             type="submit"
             disabled={saving}
-            className="px-4 py-2.5 rounded-xl bg-[#00F0FF] text-[#070E1A] text-xs font-black uppercase flex items-center gap-2 cursor-pointer disabled:opacity-50"
+            className="px-4 py-2.5 rounded-xl btn-gold text-xs flex items-center gap-2 cursor-pointer disabled:opacity-50"
           >
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-            <span>Guardar Datos Bancarios</span>
+            <span>Guardar datos bancarios</span>
           </button>
-          {bankSaved && <span className="text-xs text-emerald-400 font-bold flex items-center gap-1"><Check className="w-4 h-4" /> Guardado</span>}
+          {bankSaved && (
+            <span className="text-xs text-emerald-400 font-semibold flex items-center gap-1">
+              <Check className="w-4 h-4" /> Guardado
+            </span>
+          )}
         </div>
       </form>
 
-      {/* Card 3: Reglas de Reservación y No-Show 20 min */}
-      <form onSubmit={handleSaveRules} className="bg-[#0D1B2E] border border-[#1C2F4A] rounded-2xl p-5 space-y-4">
+      {/* Card 3: Reglas de Reservación */}
+      <form onSubmit={handleSaveRules} className="glass-card rounded-2xl p-5 space-y-4">
         <div>
-          <h3 className="text-sm font-black text-white flex items-center gap-2">
-            <Clock className="w-4 h-4 text-[#E5A93C]" />
-            <span>Reglas de Reservación & Tolerancia Automática</span>
+          <h3 className="text-sm font-bold text-white flex items-center gap-2">
+            <Clock className="w-4 h-4 text-[#D8B25A]" />
+            <span>Reglas de reservación y tolerancia</span>
           </h3>
-          <p className="text-xs text-[#8CA4C0] mt-0.5">
-            Controla con cuánta anticipación mínima/máxima pueden agendar y la tolerancia automática por inasistencia.
+          <p className="text-xs text-[#8EA3BE] mt-0.5">
+            Define con cuánta anticipación pueden reservar tus {personality.clientPlural.toLowerCase()} y el tiempo de espera permitido.
           </p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
-            <label className="text-[10px] font-bold text-[#8CA4C0] uppercase block mb-1">Anticipación mínima (horas)</label>
+            <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Anticipación mínima (horas)</label>
             <input
               type="number"
               min={0}
               max={24}
               value={minAdvanceH}
               onChange={e => setMinAdvanceH(e.target.value)}
-              className="w-full bg-[#111D35] border border-[#1C2F4A] rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#00F0FF]"
+              className="w-full glass-input rounded-xl px-3 py-2 text-xs"
             />
           </div>
           <div>
-            <label className="text-[10px] font-bold text-[#8CA4C0] uppercase block mb-1">Ventana máxima (días)</label>
+            <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Ventana máxima (días)</label>
             <input
               type="number"
               min={1}
               max={90}
               value={maxAdvanceD}
               onChange={e => setMaxAdvanceD(e.target.value)}
-              className="w-full bg-[#111D35] border border-[#1C2F4A] rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#00F0FF]"
+              className="w-full glass-input rounded-xl px-3 py-2 text-xs"
             />
           </div>
           <div>
-            <label className="text-[10px] font-bold text-[#8CA4C0] uppercase block mb-1">Tolerancia No-Show (min)</label>
+            <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Tolerancia de llegada (min)</label>
             <input
               type="number"
               min={5}
               max={60}
               value={graceMins}
               onChange={e => setGraceMins(e.target.value)}
-              className="w-full bg-[#111D35] border border-[#1C2F4A] rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#00F0FF]"
+              className="w-full glass-input rounded-xl px-3 py-2 text-xs"
             />
           </div>
         </div>
@@ -353,40 +383,44 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
           <button
             type="submit"
             disabled={saving}
-            className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-black uppercase flex items-center gap-2 cursor-pointer disabled:opacity-50"
+            className="px-4 py-2.5 rounded-xl btn-glass text-white text-xs font-semibold flex items-center gap-2 cursor-pointer disabled:opacity-50"
           >
-            <ShieldCheck className="w-4 h-4 text-[#00F0FF]" />
-            <span>Actualizar Reglas</span>
+            <ShieldCheck className="w-4 h-4 text-[#D8B25A]" />
+            <span>Actualizar reglas</span>
           </button>
-          {rulesSaved && <span className="text-xs text-emerald-400 font-bold flex items-center gap-1"><Check className="w-4 h-4" /> Reglas guardadas</span>}
+          {rulesSaved && (
+            <span className="text-xs text-emerald-400 font-semibold flex items-center gap-1">
+              <Check className="w-4 h-4" /> Reglas guardadas
+            </span>
+          )}
         </div>
       </form>
 
-      {/* Card 4: PWA & Notificaciones Push */}
-      <div className="bg-[#0D1B2E] border border-[#1C2F4A] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      {/* Card 4: Notificaciones y Acceso Rápido */}
+      <div className="glass-card rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <p className="text-sm font-black text-white flex items-center gap-2">
-            <Bell className="w-4 h-4 text-[#00F0FF]" /> Alertas Push & App Cockpit (PWA)
+          <p className="text-sm font-bold text-white flex items-center gap-2">
+            <Bell className="w-4 h-4 text-[#D8B25A]" /> Notificaciones y acceso directo
           </p>
-          <p className="text-xs text-[#8CA4C0] mt-0.5">
-            Estado Push: <strong className="text-white">{pushStatus}</strong> · Instala el Cockpit como aplicación directa.
+          <p className="text-xs text-[#8EA3BE] mt-0.5">
+            Estado de notificaciones: <strong className="text-white">{getReadablePushStatus(pushStatus)}</strong> · Instala este panel en tu pantalla de inicio.
           </p>
-          {pushMsg && <p className="text-xs text-[#00F0FF] font-bold mt-1">{pushMsg}</p>}
+          {pushMsg && <p className="text-xs text-[#E8C875] font-medium mt-1.5">{pushMsg}</p>}
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={handleEnablePush}
-            className="px-3 py-2 rounded-xl bg-[#00F0FF]/15 border border-[#00F0FF]/40 text-[#00F0FF] text-xs font-black cursor-pointer"
+            className="px-3.5 py-2 rounded-xl btn-glass text-[#E8C875] text-xs font-semibold cursor-pointer"
           >
-            Activar Push
+            Activar alertas
           </button>
           <button
             type="button"
-            onClick={handleInstallPwa}
-            className="px-3 py-2 rounded-xl bg-[#E5A93C] text-[#070E1A] text-xs font-black flex items-center gap-1 cursor-pointer"
+            onClick={handleInstallApp}
+            className="px-3.5 py-2 rounded-xl btn-gold text-xs flex items-center gap-1.5 cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5" /> Instalar PWA
+            <Download className="w-3.5 h-3.5" /> Instalar app
           </button>
         </div>
       </div>

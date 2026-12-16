@@ -1,12 +1,12 @@
 {
-  "name": "Dary Lashes · Elevate Node",
-  "short_name": "Dary Lashes",
-  "description": "Reserva tus citas, gestiona tus retoques, tarjetas y saldo a favor en Elevate Node.",
-  "start_url": "/?b=dary-lashes",
+  "name": "Elevate Node · Reserva tu cita",
+  "short_name": "Elevate Node",
+  "description": "Descubre negocios y reserva tu próxima cita en segundos.",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#F0F2F5",
+  "background_color": "#F4F6FA",
   "theme_color": "#0A1628",
   "icons": [
     {

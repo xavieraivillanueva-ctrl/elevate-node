@@ -1,5 +1,7 @@
 ﻿import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
+import type { ExtendedPaymentStatus } from '../types'
+import { translateUserError } from '../lib/uiUtils'
 
 export interface ClientAppointment {
   id: string
@@ -14,7 +16,7 @@ export interface ClientAppointment {
   serviceFeeAmount?: number
   remainingBalance: number
   manageToken?: string
-  paymentStatus: 'pendiente' | 'pagado' | 'en_local' | 'reembolsado'
+  paymentStatus: ExtendedPaymentStatus
   status: 'confirmada' | 'en_curso' | 'completada' | 'cancelada' | 'no_show'
   createdAt: string
 }
@@ -57,7 +59,7 @@ export function useClientAppointments() {
         const mapped: ClientAppointment[] = apptsData.map((a: any) => ({
           id: a.id,
           businessId: a.business_id,
-          businessName: a.businesses?.name || 'Estudio',
+          businessName: a.businesses?.name || 'Negocio',
           serviceName: a.services?.name || 'Servicio',
           specialistName: a.staff_specialists?.name || 'Especialista',
           appointmentDate: a.appointment_date,
@@ -74,7 +76,7 @@ export function useClientAppointments() {
       }
     } catch (err: any) {
       console.error('Error al cargar citas del cliente:', err)
-      setError(err.message)
+      setError(translateUserError(err?.message, 'No pudimos cargar tus citas.'))
     } finally {
       setLoading(false)
     }

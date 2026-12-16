@@ -1,5 +1,7 @@
 ﻿import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
+import { DEMO_STAFF } from '../data/demoSandbox'
+import { translateUserError } from '../lib/uiUtils'
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -21,6 +23,11 @@ export function useManageStaff(businessId?: string) {
   const [error, setError] = useState<string | null>(null)
 
   const fetchStaff = async () => {
+    if (businessId === 'demo-sandbox') {
+      setStaff(DEMO_STAFF)
+      setLoading(false)
+      return
+    }
     if (!businessId || !UUID_REGEX.test(businessId)) {
       setStaff([])
       setLoading(false)
@@ -45,13 +52,13 @@ export function useManageStaff(businessId?: string) {
             role: st.role,
             status: st.status,
             avatarUrl: st.avatar_url || '',
-            retentionRate: Number(st.retention_rate || 60),
+            retentionRate: Number(st.retention_rate || 0),
             avgDurationMinutes: st.avg_duration_minutes || 45,
           }))
         )
       }
     } catch (err: any) {
-      setError(err.message)
+      setError(translateUserError(err?.message))
     } finally {
       setLoading(false)
     }
@@ -63,6 +70,10 @@ export function useManageStaff(businessId?: string) {
 
   // Mutación: Cambiar disponibilidad del barbero (disponible / ocupado / descanso)
   const toggleStaffStatus = async (staffId: string, newStatus: 'disponible' | 'ocupado' | 'descanso') => {
+    if (businessId === 'demo-sandbox') {
+      setStaff(prev => prev.map(s => s.id === staffId ? { ...s, status: newStatus } : s))
+      return true
+    }
     setSaving(true)
     try {
       const { error: updateError } = await supabase
@@ -135,7 +146,7 @@ export function useManageStaff(businessId?: string) {
             role: data.role,
             status: data.status,
             avatarUrl: data.avatar_url || '',
-            retentionRate: Number(data.retention_rate || 60),
+            retentionRate: Number(data.retention_rate || 0),
             avgDurationMinutes: data.avg_duration_minutes || 45,
           },
         ])

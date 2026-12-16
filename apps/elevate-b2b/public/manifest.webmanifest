@@ -1,13 +1,13 @@
 {
-  "name": "Elevate Node · Cockpit Socio",
-  "short_name": "Cockpit B2B",
-  "description": "Control total de tu estudio: agenda en vivo, cobros híbridos, validación SPEI, CRM y finanzas.",
+  "name": "Elevate Node · Panel de Negocio",
+  "short_name": "Elevate Node",
+  "description": "Gestiona tu agenda, equipo, cobros y clientes desde un solo lugar.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#070E1A",
-  "theme_color": "#070E1A",
+  "background_color": "#060B16",
+  "theme_color": "#060B16",
   "icons": [
     {
       "src": "/icon-192.png",

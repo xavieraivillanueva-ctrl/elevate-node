@@ -1,9 +1,10 @@
 import React, { useState, useMemo, useEffect } from 'react'
 import {
-  Users, Search, Sparkles, MessageCircle, Save, Plus,
-  Calendar, Clock, FileText, Loader2, X, AlertTriangle, CheckCircle2
+  Users, Search, MessageCircle, Save, Plus,
+  Calendar, Clock, FileText, Loader2, X, AlertTriangle, CheckCircle2, Phone, RefreshCw
 } from 'lucide-react'
 import type { ClientProfile } from '../types'
+import type { VerticalPersonality } from '../data/verticalPersonalities'
 import {
   isClientDueForRetouch,
   getDaysSinceLastVisit,
@@ -17,6 +18,8 @@ interface ClientsSectionProps {
   error: string | null
   businessName: string
   businessSlug: string
+  personality: VerticalPersonality
+  isDemoMode?: boolean
   initialSelectedPhone?: string | null
   onClearInitialPhone?: () => void
   onUpsertClient: (payload: {
@@ -34,6 +37,14 @@ interface ClientsSectionProps {
   onFetchHistory: (clientPhone: string) => Promise<ClientVisitItem[]>
 }
 
+const STATUS_LABELS: Record<string, string> = {
+  confirmada: 'Confirmada',
+  en_curso: 'En atención',
+  completada: 'Completada',
+  cancelada: 'Cancelada',
+  no_show: 'Inasistencia',
+}
+
 export const ClientsSection: React.FC<ClientsSectionProps> = ({
   clients,
   loading,
@@ -41,6 +52,8 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
   error,
   businessName,
   businessSlug,
+  personality,
+  isDemoMode = false,
   initialSelectedPhone,
   onClearInitialPhone,
   onUpsertClient,
@@ -48,16 +61,16 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
   onFetchHistory,
 }) => {
   const [search, setSearch] = useState('')
-  const [filterMode, setFilterMode] = useState<'all' | 'retouch'>('all')
+  const [filterMode, setFilterMode] = useState<'all' | 'followup'>('all')
   const [selectedClient, setSelectedClient] = useState<ClientProfile | null>(null)
   const [notesInput, setNotesInput] = useState('')
   const [cycleInput, setCycleInput] = useState('21')
   const [existingClientInput, setExistingClientInput] = useState(false)
   const [notesSaved, setNotesSaved] = useState(false)
+  const [demoNotice, setDemoNotice] = useState<string | null>(null)
   const [history, setHistory] = useState<ClientVisitItem[]>([])
   const [loadingHistory, setLoadingHistory] = useState(false)
 
-  // Modal/Form nuevo cliente manual
   const [showAdd, setShowAdd] = useState(false)
   const [newName, setNewName] = useState('')
   const [newPhone, setNewPhone] = useState('')
@@ -65,10 +78,11 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
   const [newCycle, setNewCycle] = useState('21')
   const [newIsExisting, setNewIsExisting] = useState(true)
 
-  const retouchDueClients = useMemo(() => clients.filter(isClientDueForRetouch), [clients])
+  const supportsRetouches = personality.supportsRetouches
+  const followupClients = useMemo(() => clients.filter(isClientDueForRetouch), [clients])
 
   const filtered = useMemo(() => {
-    const base = filterMode === 'retouch' ? retouchDueClients : clients
+    const base = filterMode === 'followup' ? followupClients : clients
     const q = search.trim().toLowerCase()
     if (!q) return base
     return base.filter(
@@ -77,7 +91,7 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
         c.clientPhone.toLowerCase().includes(q) ||
         (c.technicalNotes || '').toLowerCase().includes(q)
     )
-  }, [clients, retouchDueClients, filterMode, search])
+  }, [clients, followupClients, filterMode, search])
 
   const openClientDetail = async (c: ClientProfile) => {
     setSelectedClient(c)
@@ -86,7 +100,7 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
     setExistingClientInput(Boolean(c.isExistingClient))
     setNotesSaved(false)
     setLoadingHistory(true)
-    const items = await onFetchHistory(c.clientPhone)
+    const items = isDemoMode ? [] : await onFetchHistory(c.clientPhone)
     setHistory(items)
     setLoadingHistory(false)
   }
@@ -100,9 +114,16 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
     }
   }, [initialSelectedPhone, clients])
 
+  const guardDemo = () => {
+    if (!isDemoMode) return false
+    setDemoNotice('Estás explorando la demostración. Inicia sesión con tu cuenta para guardar fichas.')
+    setTimeout(() => setDemoNotice(null), 4000)
+    return true
+  }
+
   const handleSaveNotes = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!selectedClient) return
+    if (guardDemo() || !selectedClient) return
     const ok = await onUpdateNotes(selectedClient.id, {
       technicalNotes: notesInput,
       retouchCycleDays: Math.max(1, Number(cycleInput) || 21),
@@ -122,7 +143,7 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
 
   const handleCreateManual = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!newName.trim() || !newPhone.trim()) return
+    if (guardDemo() || !newName.trim() || !newPhone.trim()) return
     const ok = await onUpsertClient({
       clientName: newName,
       clientPhone: newPhone,
@@ -140,15 +161,17 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
     }
   }
 
-  const directBookingUrl = `https://elevate-b2c.vercel.app/?b=${encodeURIComponent(businessSlug || 'dary-lashes')}`
+  const directBookingUrl = businessSlug
+    ? `https://elevate-b2c.vercel.app/?b=${encodeURIComponent(businessSlug)}`
+    : 'https://elevate-b2c.vercel.app'
 
-  const openRetouchWhatsApp = (client: ClientProfile) => {
+  const openFollowupWhatsApp = (client: ClientProfile) => {
     const clean = client.clientPhone.replace(/\D/g, '')
     const phone = clean.length === 10 ? `52${clean}` : clean
     const days = getDaysSinceLastVisit(client.lastVisitAt)
-    const msg = `¡Hola ${client.clientName}! ✨ Te escribimos de ${businessName}. ${
-      days !== null ? `Ya pasaron ${days} días desde tu última visita y ` : ''
-    }es momento ideal para tu retoque. Agenda tu espacio directo aquí: ${directBookingUrl}`
+    const msg = supportsRetouches
+      ? `Hola ${client.clientName}, te escribimos de ${businessName}. ${days !== null ? `Ya pasaron ${days} días desde tu última visita y ` : ''}es momento ideal para tu retoque. Agenda aquí: ${directBookingUrl}`
+      : `Hola ${client.clientName}, te escribimos de ${businessName}. ${days !== null ? `Han pasado ${days} días desde tu última visita. ` : ''}Cuando gustes agendar tu siguiente sesión, puedes hacerlo aquí: ${directBookingUrl}`
     window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer')
   }
 
@@ -156,72 +179,77 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-black text-white flex items-center gap-2">
-            <Users className="w-5 h-5 text-[#00F0FF]" />
-            <span>CRM & Ficha Técnica de Clientas</span>
+          <h2 className="text-lg font-bold text-white flex items-center gap-2">
+            <Users className="w-5 h-5 text-[#D8B25A]" />
+            <span>Directorio de {personality.clientPlural}</span>
           </h2>
-          <p className="text-xs text-[#8CA4C0] mt-0.5">
-            Habilita retoques para clientas habituales, controla su ciclo de renovación (90d) y guarda su ficha técnica.
+          <p className="text-xs text-[#8EA3BE] mt-0.5">
+            {supportsRetouches
+              ? 'Administra fichas técnicas, ciclos de retoque y seguimiento de visitas.'
+              : `Consulta historial de visitas, notas de seguimiento y recordatorios para tus ${personality.clientPlural.toLowerCase()}.`}
           </p>
         </div>
 
         <button
           type="button"
           onClick={() => setShowAdd(v => !v)}
-          className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#00F0FF] text-[#070E1A] text-xs font-black uppercase tracking-wider cursor-pointer"
+          className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl btn-gold text-xs cursor-pointer"
         >
-          <Plus className="w-4 h-4" /> Nueva Clienta
+          <Plus className="w-4 h-4" /> Registrar {personality.clientSingular.toLowerCase()}
         </button>
       </div>
 
       {/* Buscador + Filtros */}
       <div className="flex flex-col sm:flex-row gap-2.5">
-        <div className="flex-1 flex items-center gap-2 bg-[#0D1B2E] border border-[#1C2F4A] rounded-xl px-3.5 py-2.5">
-          <Search className="w-4 h-4 text-[#8CA4C0]" />
+        <div className="flex-1 flex items-center gap-2 glass-input rounded-xl px-3.5 py-2.5">
+          <Search className="w-4 h-4 text-[#8EA3BE]" />
           <input
             type="text"
-            placeholder="Buscar por nombre, WhatsApp o nota técnica..."
+            placeholder="Buscar por nombre, teléfono o notas..."
             value={search}
             onChange={e => setSearch(e.target.value)}
-            className="bg-transparent text-xs text-white outline-none w-full placeholder:text-[#4F6580]"
+            className="bg-transparent text-xs text-white outline-none w-full placeholder:text-[#5B728F]"
           />
         </div>
         <div className="flex gap-2">
           <button
             type="button"
             onClick={() => setFilterMode('all')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-black border transition cursor-pointer ${
+            className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
               filterMode === 'all'
-                ? 'bg-[#00F0FF] text-[#070E1A] border-[#00F0FF]'
-                : 'bg-[#0D1B2E] text-[#8CA4C0] border-[#1C2F4A]'
+                ? 'bg-[#D8B25A] text-[#070D19] border-[#D8B25A]'
+                : 'glass-subcard text-[#8EA3BE] hover:text-white'
             }`}
           >
-            Todas ({clients.length})
+            Todos ({clients.length})
           </button>
           <button
             type="button"
-            onClick={() => setFilterMode('retouch')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-black border flex items-center gap-1.5 transition cursor-pointer ${
-              filterMode === 'retouch'
-                ? 'bg-amber-400 text-[#070E1A] border-amber-400'
-                : 'bg-[#0D1B2E] text-amber-300 border-amber-500/30'
+            onClick={() => setFilterMode('followup')}
+            className={`px-3.5 py-2 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition cursor-pointer ${
+              filterMode === 'followup'
+                ? 'bg-[#D8B25A] text-[#070D19] border-[#D8B25A]'
+                : 'glass-subcard text-[#E8C875] border-[#D8B25A]/30'
             }`}
           >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Por retocar ({retouchDueClients.length})</span>
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>{supportsRetouches ? 'Por retocar' : 'Por contactar'} ({followupClients.length})</span>
           </button>
         </div>
       </div>
 
-      {error && (
-        <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-xs text-red-300 font-bold">
-          ⚠️ {error}
+      {(error || demoNotice) && (
+        <div className="p-3.5 rounded-xl bg-amber-500/12 border border-amber-400/30 text-xs text-amber-200 font-medium flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+          <span>{demoNotice || error}</span>
         </div>
       )}
 
       {showAdd && (
-        <form onSubmit={handleCreateManual} className="bg-[#0D1B2E] border border-[#00F0FF]/40 rounded-2xl p-4 space-y-3">
-          <p className="text-xs font-black text-[#00F0FF] uppercase tracking-wider">Registrar Ficha de Clienta</p>
+        <form onSubmit={handleCreateManual} className="glass-card-gold rounded-2xl p-4 sm:p-5 space-y-3">
+          <p className="text-xs font-bold text-[#D8B25A] uppercase tracking-wider">
+            Nueva ficha de {personality.clientSingular.toLowerCase()}
+          </p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <input
               type="text"
@@ -229,47 +257,49 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
               placeholder="Nombre completo *"
               value={newName}
               onChange={e => setNewName(e.target.value)}
-              className="bg-[#111D35] border border-[#1C2F4A] rounded-xl px-3 py-2 text-xs text-white outline-none"
+              className="glass-input rounded-xl px-3 py-2 text-xs"
             />
             <input
               type="tel"
               required
-              placeholder="WhatsApp (10 dígitos) *"
+              placeholder="Teléfono / WhatsApp (10 dígitos) *"
               value={newPhone}
               onChange={e => setNewPhone(e.target.value)}
-              className="bg-[#111D35] border border-[#1C2F4A] rounded-xl px-3 py-2 text-xs text-white outline-none"
+              className="glass-input rounded-xl px-3 py-2 text-xs"
             />
             <input
               type="number"
               min={1}
-              placeholder="Ciclo retoque (días)"
+              placeholder="Recordatorio de visita (días)"
               value={newCycle}
               onChange={e => setNewCycle(e.target.value)}
-              className="bg-[#111D35] border border-[#1C2F4A] rounded-xl px-3 py-2 text-xs text-white outline-none"
-              title="Días para alerta de retoque"
+              className="glass-input rounded-xl px-3 py-2 text-xs"
+              title="Frecuencia sugerida de regreso en días"
             />
           </div>
-          <label className="flex items-center gap-2 text-xs text-emerald-300 font-bold cursor-pointer">
-            <input
-              type="checkbox"
-              checked={newIsExisting}
-              onChange={e => setNewIsExisting(e.target.checked)}
-              className="accent-emerald-400 w-4 h-4"
-            />
-            <span>Clienta activa (habilitar botones de retoque desde el Menú B2C)</span>
-          </label>
+          {supportsRetouches && (
+            <label className="flex items-center gap-2 text-xs text-emerald-300 font-medium cursor-pointer">
+              <input
+                type="checkbox"
+                checked={newIsExisting}
+                onChange={e => setNewIsExisting(e.target.checked)}
+                className="accent-emerald-400 w-4 h-4"
+              />
+              <span>Habilitar opciones de retoque al reservar</span>
+            </label>
+          )}
           <textarea
             rows={2}
-            placeholder="Notas técnicas (curvatura, largos, fórmula, alergias...)"
+            placeholder={personality.notesPlaceholder}
             value={newNotes}
             onChange={e => setNewNotes(e.target.value)}
-            className="w-full bg-[#111D35] border border-[#1C2F4A] rounded-xl px-3 py-2 text-xs text-white outline-none"
+            className="w-full glass-input rounded-xl px-3 py-2 text-xs"
           />
           <div className="flex gap-2">
-            <button type="submit" disabled={saving} className="px-4 py-2 rounded-xl bg-[#00F0FF] text-[#070E1A] text-xs font-black cursor-pointer">
-              {saving ? 'Guardando...' : 'Guardar Ficha'}
+            <button type="submit" disabled={saving} className="px-4 py-2 rounded-xl btn-gold text-xs cursor-pointer">
+              {saving ? 'Guardando...' : 'Guardar ficha'}
             </button>
-            <button type="button" onClick={() => setShowAdd(false)} className="px-4 py-2 rounded-xl border border-[#1C2F4A] text-[#8CA4C0] text-xs font-bold cursor-pointer">
+            <button type="button" onClick={() => setShowAdd(false)} className="px-4 py-2 rounded-xl btn-glass text-[#8EA3BE] text-xs font-semibold cursor-pointer">
               Cancelar
             </button>
           </div>
@@ -277,19 +307,19 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Lista de clientas */}
+        {/* Lista */}
         <div className={`${selectedClient ? 'lg:col-span-6' : 'lg:col-span-12'} space-y-2.5`}>
           {loading ? (
-            <div className="bg-[#0D1B2E] border border-[#1C2F4A] rounded-2xl p-10 flex flex-col items-center text-[#8CA4C0]">
-              <Loader2 className="w-6 h-6 animate-spin text-[#00F0FF] mb-2" />
-              <span className="text-xs">Cargando fichas técnicas...</span>
+            <div className="glass-card rounded-2xl p-10 flex flex-col items-center text-[#8EA3BE]">
+              <Loader2 className="w-6 h-6 animate-spin text-[#D8B25A] mb-2" />
+              <span className="text-xs">Cargando directorio...</span>
             </div>
           ) : filtered.length === 0 ? (
-            <div className="bg-[#0D1B2E] border border-[#1C2F4A] rounded-2xl p-8 text-center space-y-2">
-              <Users className="w-8 h-8 text-[#3A4F6A] mx-auto" />
-              <p className="text-sm font-bold text-white">Sin clientas en esta vista</p>
-              <p className="text-xs text-[#8CA4C0]">
-                Cada nueva reserva en B2C crea automáticamente la ficha CRM de la clienta.
+            <div className="glass-card rounded-2xl p-8 text-center space-y-2">
+              <Users className="w-8 h-8 text-[#506684] mx-auto" />
+              <p className="text-sm font-bold text-white">Sin {personality.clientPlural.toLowerCase()} en esta vista</p>
+              <p className="text-xs text-[#8EA3BE]">
+                Cada nueva reserva crea automáticamente el perfil de seguimiento en tu directorio.
               </p>
             </div>
           ) : (
@@ -297,48 +327,51 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
               const due = isClientDueForRetouch(c)
               const daysAgo = getDaysSinceLastVisit(c.lastVisitAt)
               const daysSinceFullSet = getDaysSinceLastVisit(c.lastFullSetAt)
-              const needsRenewal = daysSinceFullSet !== null && daysSinceFullSet >= 90
-              const nearRenewal = daysSinceFullSet !== null && daysSinceFullSet >= 75 && daysSinceFullSet < 90
+              const needsRenewal = supportsRetouches && daysSinceFullSet !== null && daysSinceFullSet >= 90
+              const nearRenewal = supportsRetouches && daysSinceFullSet !== null && daysSinceFullSet >= 75 && daysSinceFullSet < 90
               const isSelected = selectedClient?.id === c.id
               return (
                 <div
                   key={c.id}
                   onClick={() => openClientDetail(c)}
-                  className={`bg-[#0D1B2E] border rounded-2xl p-4 transition cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                    isSelected ? 'border-[#00F0FF]' : 'border-[#1C2F4A] hover:border-[#00F0FF]/50'
+                  className={`glass-card rounded-2xl p-4 transition cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                    isSelected ? 'border-[#D8B25A]/70' : 'hover:border-white/20'
                   }`}
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-sm font-black text-white">{c.clientName}</span>
-                      {c.isExistingClient && (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                      <span className="text-sm font-bold text-white">{c.clientName}</span>
+                      {supportsRetouches && c.isExistingClient && (
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">
                           Retoques activos
                         </span>
                       )}
                       {needsRenewal ? (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500/20 text-rose-300 border border-rose-500/40">
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-500/18 text-rose-300 border border-rose-400/35">
                           Renovación 90d ({daysSinceFullSet}d)
                         </span>
                       ) : nearRenewal ? (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/18 text-amber-300 border border-amber-400/35">
                           Set: {daysSinceFullSet}d / 90d
                         </span>
                       ) : due ? (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-400/20 text-amber-300 border border-amber-400/40">
-                          Por retocar ({daysAgo}d)
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#D8B25A]/15 text-[#E8C875] border border-[#D8B25A]/35">
+                          {supportsRetouches ? `Por retocar (${daysAgo}d)` : `Seguimiento (${daysAgo}d)`}
                         </span>
                       ) : null}
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#111D35] text-[#00F0FF] border border-[#1C2F4A]">
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-medium glass-subcard text-[#B6C6DA]">
                         {c.totalVisits} {c.totalVisits === 1 ? 'visita' : 'visitas'}
                       </span>
                     </div>
-                    <p className="text-xs text-[#8CA4C0] mt-0.5">
-                      📱 {c.clientPhone} · Ciclo: {c.retouchCycleDays}d
-                      {daysSinceFullSet !== null ? ` · Set completo hace ${daysSinceFullSet}d` : ''}
+                    <p className="text-xs text-[#8EA3BE] mt-1 flex items-center gap-2 flex-wrap">
+                      <span className="inline-flex items-center gap-1"><Phone className="w-3 h-3" /> {c.clientPhone}</span>
+                      <span>· Frecuencia: {c.retouchCycleDays}d</span>
+                      {supportsRetouches && daysSinceFullSet !== null && (
+                        <span>· Último set hace {daysSinceFullSet}d</span>
+                      )}
                     </p>
                     {c.technicalNotes && (
-                      <p className="text-[11px] text-[#9FB0C4] mt-1 line-clamp-1">📝 {c.technicalNotes}</p>
+                      <p className="text-[11px] text-[#9AB0CA] mt-1 line-clamp-1">{c.technicalNotes}</p>
                     )}
                   </div>
 
@@ -346,12 +379,12 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
                     type="button"
                     onClick={e => {
                       e.stopPropagation()
-                      openRetouchWhatsApp(c)
+                      openFollowupWhatsApp(c)
                     }}
-                    className="px-3 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center gap-1.5 shrink-0 cursor-pointer"
+                    className="px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-300 text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer"
                   >
                     <MessageCircle className="w-3.5 h-3.5" />
-                    <span>Invitar a retoque</span>
+                    <span>{supportsRetouches ? 'Invitar a retoque' : 'Enviar recordatorio'}</span>
                   </button>
                 </div>
               )
@@ -359,47 +392,48 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
           )}
         </div>
 
-        {/* Panel de Detalle & Notas Técnicas */}
+        {/* Panel de Detalle */}
         {selectedClient && (
-          <div className="lg:col-span-6 bg-[#0D1B2E] border border-[#00F0FF]/40 rounded-2xl p-5 space-y-4 h-fit">
+          <div className="lg:col-span-6 glass-card-gold rounded-2xl p-5 space-y-4 h-fit">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <p className="text-[10px] font-black text-[#00F0FF] uppercase tracking-wider">Ficha Técnica</p>
-                <h3 className="text-base font-black text-white">{selectedClient.clientName}</h3>
-                <p className="text-xs text-[#8CA4C0]">📱 {selectedClient.clientPhone}</p>
+                <p className="text-[11px] font-semibold text-[#D8B25A] uppercase tracking-wider">Ficha de seguimiento</p>
+                <h3 className="text-base font-bold text-white">{selectedClient.clientName}</h3>
+                <p className="text-xs text-[#8EA3BE] flex items-center gap-1 mt-0.5">
+                  <Phone className="w-3 h-3" /> {selectedClient.clientPhone}
+                </p>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedClient(null)}
-                className="p-1.5 rounded-lg bg-[#111D35] text-[#8CA4C0] hover:text-white cursor-pointer"
+                className="p-1.5 rounded-lg btn-glass text-[#8EA3BE] hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {/* Indicador ciclo de renovación 90 días */}
-            {(() => {
+            {supportsRetouches && (() => {
               const daysFull = getDaysSinceLastVisit(selectedClient.lastFullSetAt)
               if (daysFull === null) return null
               const pct = Math.min(100, Math.round((daysFull / 90) * 100))
               return (
                 <div className={`p-3 rounded-xl border text-xs space-y-1.5 ${
                   daysFull >= 90
-                    ? 'bg-rose-500/15 border-rose-500/40 text-rose-200'
+                    ? 'bg-rose-500/15 border-rose-400/35 text-rose-200'
                     : daysFull >= 75
-                      ? 'bg-amber-500/15 border-amber-500/40 text-amber-200'
-                      : 'bg-[#111D35] border-[#1C2F4A] text-[#9FB0C4]'
+                      ? 'bg-amber-500/15 border-amber-400/35 text-amber-200'
+                      : 'glass-subcard text-[#B6C6DA]'
                 }`}>
-                  <div className="flex items-center justify-between font-bold">
+                  <div className="flex items-center justify-between font-semibold">
                     <span className="flex items-center gap-1.5">
-                      {daysFull >= 75 ? <AlertTriangle className="w-3.5 h-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5 text-[#00F0FF]" />}
+                      {daysFull >= 75 ? <AlertTriangle className="w-3.5 h-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5 text-[#D8B25A]" />}
                       <span>Días desde último set completo</span>
                     </span>
-                    <span className="font-black text-white">{daysFull} / 90 días</span>
+                    <span className="font-bold text-white tabular-nums">{daysFull} / 90 días</span>
                   </div>
                   <div className="h-1.5 rounded-full bg-black/30 overflow-hidden">
                     <div
-                      className={`h-full rounded-full ${daysFull >= 90 ? 'bg-rose-400' : daysFull >= 75 ? 'bg-amber-400' : 'bg-[#00F0FF]'}`}
+                      className={`h-full rounded-full ${daysFull >= 90 ? 'bg-rose-400' : daysFull >= 75 ? 'bg-amber-400' : 'bg-[#D8B25A]'}`}
                       style={{ width: `${pct}%` }}
                     />
                   </div>
@@ -408,37 +442,38 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
             })()}
 
             <form onSubmit={handleSaveNotes} className="space-y-3">
-              {/* Switch habilitador manual de retoques para clientas previas */}
-              <label className="flex items-center justify-between gap-3 bg-[#111D35] border border-[#1C2F4A] rounded-xl px-3.5 py-2.5 cursor-pointer">
-                <div>
-                  <p className="text-xs font-black text-white">Clienta activa (habilitar retoques)</p>
-                  <p className="text-[10px] text-[#8CA4C0]">Permite elegir retoques 2s/3s en el menú inteligente</p>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={existingClientInput}
-                  onChange={e => setExistingClientInput(e.target.checked)}
-                  className="w-4 h-4 accent-[#00F0FF]"
-                />
-              </label>
+              {supportsRetouches && (
+                <label className="flex items-center justify-between gap-3 glass-subcard rounded-xl px-3.5 py-2.5 cursor-pointer">
+                  <div>
+                    <p className="text-xs font-bold text-white">{personality.clientSingular} activa (habilitar retoques)</p>
+                    <p className="text-[11px] text-[#8EA3BE]">Permite elegir opciones de retoque al reservar</p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={existingClientInput}
+                    onChange={e => setExistingClientInput(e.target.checked)}
+                    className="w-4 h-4 accent-[#D8B25A]"
+                  />
+                </label>
+              )}
 
               <div>
-                <label className="text-[10px] font-bold text-[#8CA4C0] uppercase block mb-1 flex items-center gap-1">
-                  <FileText className="w-3 h-3 text-[#00F0FF]" /> Notas Técnicas (curvatura, largos, adhesivo, alergias)
+                <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1 flex items-center gap-1">
+                  <FileText className="w-3.5 h-3.5 text-[#D8B25A]" /> Notas de atención y preferencias
                 </label>
                 <textarea
                   rows={4}
                   value={notesInput}
                   onChange={e => setNotesInput(e.target.value)}
-                  placeholder="Ej: Mapping Cat Eye, curvatura CC, largos 9-12mm, adhesivo sensitivo, sin alergias..."
-                  className="w-full bg-[#111D35] border border-[#1C2F4A] rounded-xl px-3 py-2.5 text-xs text-white outline-none focus:border-[#00F0FF]"
+                  placeholder={personality.notesPlaceholder}
+                  className="w-full glass-input rounded-xl px-3 py-2.5 text-xs"
                 />
               </div>
 
               <div className="flex items-center justify-between gap-3">
                 <div className="flex-1">
-                  <label className="text-[10px] font-bold text-[#8CA4C0] uppercase block mb-1">
-                    Ciclo de retoque (días)
+                  <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">
+                    {supportsRetouches ? 'Ciclo de retoque (días)' : 'Frecuencia recomendada de visita (días)'}
                   </label>
                   <input
                     type="number"
@@ -446,43 +481,43 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
                     max={180}
                     value={cycleInput}
                     onChange={e => setCycleInput(e.target.value)}
-                    className="w-full bg-[#111D35] border border-[#1C2F4A] rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#00F0FF]"
+                    className="w-full glass-input rounded-xl px-3 py-2 text-xs"
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="mt-4 px-4 py-2.5 rounded-xl bg-[#00F0FF] text-[#070E1A] text-xs font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  className="mt-5 px-4 py-2.5 rounded-xl btn-gold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   <Save className="w-3.5 h-3.5" />
-                  <span>{notesSaved ? '¡Guardado!' : 'Guardar Ficha'}</span>
+                  <span>{notesSaved ? 'Guardado' : 'Guardar ficha'}</span>
                 </button>
               </div>
             </form>
 
-            <div className="pt-3 border-t border-[#1C2F4A] space-y-2">
-              <p className="text-[10px] font-black text-[#8CA4C0] uppercase tracking-wider">Historial de Citas</p>
+            <div className="pt-3 border-t border-white/[0.08] space-y-2">
+              <p className="text-[11px] font-semibold text-[#8EA3BE] uppercase tracking-wider">Historial de visitas</p>
               {loadingHistory ? (
                 <div className="py-4 flex justify-center">
-                  <Loader2 className="w-5 h-5 animate-spin text-[#00F0FF]" />
+                  <Loader2 className="w-5 h-5 animate-spin text-[#D8B25A]" />
                 </div>
               ) : history.length === 0 ? (
-                <p className="text-xs text-[#7D90A8]">Sin citas registradas aún para este teléfono.</p>
+                <p className="text-xs text-[#8EA3BE]">Sin visitas previas registradas.</p>
               ) : (
                 <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
                   {history.map(h => (
-                    <div key={h.id} className="bg-[#111D35] border border-[#1C2F4A] rounded-xl p-2.5 flex items-center justify-between text-xs">
+                    <div key={h.id} className="glass-subcard rounded-xl p-2.5 flex items-center justify-between text-xs">
                       <div>
-                        <p className="font-bold text-white">{h.serviceName}</p>
-                        <p className="text-[11px] text-[#8CA4C0] flex items-center gap-2">
+                        <p className="font-semibold text-white">{h.serviceName}</p>
+                        <p className="text-[11px] text-[#8EA3BE] flex items-center gap-2">
                           <span className="flex items-center gap-1"><Calendar className="w-3 h-3" /> {h.appointmentDate}</span>
                           <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {h.timeSlot}</span>
                           <span>· {h.specialistName}</span>
                         </p>
                       </div>
-                      <div className="text-right">
-                        <p className="font-black text-[#E5A93C]">${h.totalPrice.toLocaleString()}</p>
-                        <p className="text-[10px] text-[#8CA4C0] uppercase">{h.status}</p>
+                      <div className="text-right tabular-nums">
+                        <p className="font-bold text-[#E8C875]">${h.totalPrice.toLocaleString()}</p>
+                        <p className="text-[10px] text-[#8EA3BE]">{STATUS_LABELS[h.status] || h.status}</p>
                       </div>
                     </div>
                   ))}

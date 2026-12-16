@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '../lib/supabase'
 import type { BusinessAnalytics } from '../types'
+import { DEMO_ANALYTICS } from '../data/demoSandbox'
+import { translateUserError } from '../lib/uiUtils'
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -46,6 +48,11 @@ export function useBusinessAnalytics(businessId?: string, days: number = 30) {
   const [error, setError] = useState<string | null>(null)
 
   const fetchAnalytics = useCallback(async () => {
+    if (businessId === 'demo-sandbox') {
+      setAnalytics({ ...DEMO_ANALYTICS, period_days: days })
+      setLoading(false)
+      return
+    }
     if (!businessId || !UUID_REGEX.test(businessId)) {
       setAnalytics(EMPTY_ANALYTICS)
       setLoading(false)
@@ -66,7 +73,7 @@ export function useBusinessAnalytics(businessId?: string, days: number = 30) {
         })
       }
     } catch (err: any) {
-      setError(err.message || 'Error cargando analítica')
+      setError(translateUserError(err?.message, 'No se pudieron cargar las métricas.'))
     } finally {
       setLoading(false)
     }

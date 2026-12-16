@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
 import { BUSINESSES as fallbackBusinesses } from '../data/businesses'
-import { DEFAULT_WORKING_HOURS, type Business, type Promotion, type Service, type StaffMember } from '../types'
+import { DEFAULT_WORKING_HOURS, type Business, type Promotion, type Service, type StaffMember, type VerticalKey } from '../types'
 
-export function useLiveBusiness(identifier: string = 'urban-barberia') {
+export function useLiveBusiness(identifier: string = 'dary-lashes') {
   const [business, setBusiness] = useState<Business | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -23,8 +23,7 @@ export function useLiveBusiness(identifier: string = 'urban-barberia') {
         const { data: bizData, error: bizError } = await query.single()
 
         if (bizError || !bizData) {
-          console.warn('Usando fallback local para negocio:', bizError)
-          const fallback = fallbackBusinesses.find(b => b.id === identifier || b.slug === identifier) || fallbackBusinesses[0]
+          const fallback = fallbackBusinesses.find(b => b.id === identifier || b.slug === identifier) || null
           setBusiness(fallback)
           setLoading(false)
           return
@@ -52,52 +51,40 @@ export function useLiveBusiness(identifier: string = 'urban-barberia') {
             .order('created_at', { ascending: false }),
         ])
 
-        const servicesData = servicesRes.data
-        const staffData = staffRes.data
-        const promosData = promosRes.data
-        const localMock = fallbackBusinesses.find(b => b.slug === bizData.slug || b.id === bizData.id) || fallbackBusinesses[0]
+        const servicesData = servicesRes.data || []
+        const staffData = staffRes.data || []
+        const promosData = promosRes.data || []
 
-        const mappedServices: Service[] = (servicesData && servicesData.length > 0)
-          ? servicesData.map((s: any) => ({
-              id: s.id,
-              businessId: s.business_id,
-              category: s.category,
-              name: s.name,
-              price: Number(s.price),
-              durationMinutes: s.duration_minutes || 45,
-              bufferMinutes: Number(s.buffer_minutes ?? 15),
-              isVip: Boolean(s.is_vip),
-              description: s.description || '',
-              serviceKind: (s.service_kind || 'base') as any,
-              parentServiceId: s.parent_service_id || null,
-              renewalCycleDays: Number(s.renewal_cycle_days ?? 90),
-              mediaUrl: s.media_url || undefined,
-              mediaType: (s.media_type || 'image') as 'image' | 'video',
-              icon: s.is_vip ? '👑' :
-                    s.category?.toLowerCase().includes('barba') ? '🪒' :
-                    s.category?.toLowerCase().includes('ceja') ? '✨' :
-                    s.category?.toLowerCase().includes('pestañ') || s.category?.toLowerCase().includes('lash') ? '👁️' :
-                    s.category?.toLowerCase().includes('uñ') ? '💅' :
-                    s.category?.toLowerCase().includes('combo') ? '⭐' :
-                    s.category?.toLowerCase().includes('spa') ? '💆' : '✨',
-            }))
-          : localMock.services
+        const mappedServices: Service[] = servicesData.map((s: any) => ({
+          id: s.id,
+          businessId: s.business_id,
+          category: s.category,
+          name: s.name,
+          price: Number(s.price),
+          durationMinutes: s.duration_minutes || 45,
+          bufferMinutes: Number(s.buffer_minutes ?? 10),
+          isVip: Boolean(s.is_vip),
+          description: s.description || '',
+          serviceKind: (s.service_kind || 'base') as any,
+          parentServiceId: s.parent_service_id || null,
+          renewalCycleDays: Number(s.renewal_cycle_days ?? 90),
+          mediaUrl: s.media_url || undefined,
+          mediaType: (s.media_type || 'image') as 'image' | 'video',
+        }))
 
-        const mappedStaff: StaffMember[] = (staffData && staffData.length > 0)
-          ? staffData.map((st: any) => ({
-              id: st.id,
-              businessId: st.business_id,
-              name: st.name,
-              role: st.role,
-              status: st.status as any,
-              retentionRate: Number(st.retention_rate || 60),
-              avgDurationMinutes: st.avg_duration_minutes || 35,
-              avatarUrl: st.avatar_url || localMock.staff[0]?.avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
-              scheduleBlocks: localMock.staff[0]?.scheduleBlocks || [],
-            }))
-          : localMock.staff
+        const mappedStaff: StaffMember[] = staffData.map((st: any) => ({
+          id: st.id,
+          businessId: st.business_id,
+          name: st.name,
+          role: st.role,
+          status: st.status as any,
+          retentionRate: Number(st.retention_rate || 0),
+          avgDurationMinutes: st.avg_duration_minutes || 45,
+          avatarUrl: st.avatar_url || '',
+          scheduleBlocks: [],
+        }))
 
-        const mappedPromotions: Promotion[] = (promosData || []).map((p: any) => ({
+        const mappedPromotions: Promotion[] = promosData.map((p: any) => ({
           id: p.id,
           businessId: p.business_id,
           title: p.title,
@@ -114,42 +101,43 @@ export function useLiveBusiness(identifier: string = 'urban-barberia') {
 
         const theme = bizData.theme_config || {}
         const primaryColor = theme.primary_color || theme.primaryColor || '#0A1628'
-        const accentColor = theme.accent_color || theme.accentColor || '#D4A017'
-        const ctaText = theme.cta_text || theme.ctaText || (bizData.type === 'spa' ? '✦ RESERVAR SESIÓN DE SPA' : '✦ AGENDAR CITA AHORA')
+        const accentColor = theme.accent_color || theme.accentColor || '#D8B25A'
+        const rawCta = theme.cta_text || theme.ctaText || 'Agendar cita'
+        const ctaText = String(rawCta).replace(/^✦\s*/, '')
+        const verticalKey = (theme.vertical_key || bizData.type || 'general') as VerticalKey
 
         const rawBanners = (Array.isArray(theme.banners) && theme.banners.length > 0)
           ? theme.banners
           : (Array.isArray(theme.promo_banners) && theme.promo_banners.length > 0)
             ? theme.promo_banners
-            : null
+            : []
 
-        const banners = rawBanners
-          ? rawBanners.map((b: any, idx: number) => ({
-              id: b.id || `promo-${idx}`,
-              title: b.title || bizData.name,
-              subtitle: b.subtitle || 'Experiencia exclusiva y personalizada',
-              tag: b.tag || 'DESTACADO',
-              bgStyle: (b.bgStyle || 'gold') as any,
-              price: b.price || '',
-              imageUrl: b.imageUrl || theme.banner_url,
-              mediaType: (b.mediaType || (b.imageUrl ? 'image' : theme.banner_media_type) || 'image') as 'image' | 'video',
-            }))
-          : localMock.banners
+        const banners = rawBanners.map((b: any, idx: number) => ({
+          id: b.id || `promo-${idx}`,
+          title: b.title || bizData.name,
+          subtitle: b.subtitle || '',
+          tag: b.tag || 'Destacado',
+          bgStyle: (b.bgStyle || 'gold') as any,
+          price: b.price || '',
+          imageUrl: b.imageUrl || theme.banner_url,
+          mediaType: (b.mediaType || (b.imageUrl ? 'image' : theme.banner_media_type) || 'image') as 'image' | 'video',
+        }))
 
         const fullBusiness: Business = {
           id: bizData.id,
           name: bizData.name,
           category: bizData.type as any,
+          verticalKey,
           slug: bizData.slug,
           logoUrl: theme.logo_url || undefined,
           bannerUrl: theme.banner_url || undefined,
           bannerMediaType: (theme.banner_media_type || 'image') as 'image' | 'video',
-          address: bizData.address,
-          city: theme.city || 'Monterrey, N.L.',
-          schedule: bizData.schedule,
-          isOpen: bizData.is_open,
-          rating: 4.9,
-          reviewCount: 312,
+          address: bizData.address || '',
+          city: theme.city || '',
+          schedule: bizData.schedule || 'Lun a Sáb: 10:00 – 20:00',
+          isOpen: Boolean(bizData.is_open),
+          rating: Number(theme.rating || 5.0),
+          reviewCount: Number(theme.review_count || 0),
           primaryColor,
           accentColor,
           ctaText,
@@ -182,9 +170,8 @@ export function useLiveBusiness(identifier: string = 'urban-barberia') {
         }
 
         setBusiness(fullBusiness)
-      } catch (err) {
-        console.error('Error al cargar datos de Supabase:', err)
-        const fallback = fallbackBusinesses.find(b => b.id === identifier || b.slug === identifier) || fallbackBusinesses[0]
+      } catch {
+        const fallback = fallbackBusinesses.find(b => b.id === identifier || b.slug === identifier) || null
         setBusiness(fallback)
       } finally {
         setLoading(false)
