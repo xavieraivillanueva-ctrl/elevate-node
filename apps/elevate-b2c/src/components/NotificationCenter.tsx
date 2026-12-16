@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react'
-import { Bell, CheckCheck, X, Calendar, CreditCard, AlertTriangle, Clock } from 'lucide-react'
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'
+import { Bell, CheckCheck, X, Calendar, CreditCard, AlertTriangle, Clock, Trash2 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { ElevateLogo } from './ElevateLogo'
 import type { AppNotification } from '../types'
@@ -20,6 +20,24 @@ function getStoredPhone(): string {
   }
 }
 
+function readHiddenIds(storageKey: string): string[] {
+  try {
+    const raw = localStorage.getItem(storageKey)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function writeHiddenIds(storageKey: string, ids: string[]) {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(ids.slice(-150)))
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export const NotificationCenter: React.FC<NotificationCenterProps> = ({
   userId,
   clientPhone,
@@ -30,14 +48,25 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
   const [items, setItems] = useState<AppNotification[]>([])
   const [loading, setLoading] = useState(false)
   const [popup, setPopup] = useState<AppNotification | null>(null)
+  const storageKey = userId ? `elevate_b2c_dismissed_${userId}` : 'elevate_b2c_dismissed'
+  const [hiddenIds, setHiddenIds] = useState<string[]>(() => readHiddenIds(storageKey))
   const seenIdsRef = useRef<Set<string>>(new Set())
+  const isTabRef = useRef(isTabView)
+  isTabRef.current = isTabView
   const effectivePhone = (clientPhone || getStoredPhone()).trim()
 
-  const fetchNotifications = useCallback(async (triggerPopup = false) => {
+  useEffect(() => {
+    setHiddenIds(readHiddenIds(storageKey))
+  }, [storageKey])
+
+  const hiddenSet = useMemo(() => new Set(hiddenIds), [hiddenIds])
+  const visibleItems = useMemo(() => items.filter(n => !hiddenSet.has(n.id)), [items, hiddenSet])
+
+  const fetchNotifications = useCallback(async (triggerPopup = false): Promise<AppNotification[]> => {
     if (!userId && effectivePhone.replace(/\D/g, '').length < 7) {
       setItems([])
       onUnreadChange?.(0)
-      return
+      return []
     }
     setLoading(true)
     const { data, error } = await supabase.rpc('get_client_notifications', {
@@ -48,8 +77,9 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
 
     if (!error && Array.isArray(data)) {
       const list = data as AppNotification[]
-      if (triggerPopup && list.length > 0) {
-        const newestUnread = list.find(n => !n.is_read && !seenIdsRef.current.has(n.id))
+      const hidden = new Set(readHiddenIds(storageKey))
+      if (triggerPopup && list.length > 0 && !isTabRef.current) {
+        const newestUnread = list.find(n => !n.is_read && !hidden.has(n.id) && !seenIdsRef.current.has(n.id))
         if (newestUnread) {
           setPopup(newestUnread)
           setTimeout(() => setPopup(prev => (prev?.id === newestUnread.id ? null : prev)), 6000)
@@ -57,7 +87,22 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
       }
       list.forEach(n => seenIdsRef.current.add(n.id))
       setItems(list)
-      onUnreadChange?.(list.filter(n => !n.is_read).length)
+      onUnreadChange?.(list.filter(n => !n.is_read && !hidden.has(n.id)).length)
+      return list
+    }
+    return []
+  }, [userId, effectivePhone, onUnreadChange, storageKey])
+
+  const markAllRead = useCallback(async () => {
+    setPopup(null)
+    setItems(prev => prev.map(i => ({ ...i, is_read: true })))
+    onUnreadChange?.(0)
+    if (!userId && effectivePhone.replace(/\D/g, '').length < 7) return
+    const { error } = await supabase.rpc('mark_client_notifications_read', {
+      p_client_phone: effectivePhone || null,
+    })
+    if (error) {
+      console.error('Error marcando avisos como leídos:', error)
     }
   }, [userId, effectivePhone, onUnreadChange])
 
@@ -74,16 +119,37 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
         { event: 'INSERT', schema: 'public', table: 'notifications', filter: `recipient_user_id=eq.${userId}` },
         (payload) => {
           const newNotif = payload.new as AppNotification
-          if (newNotif && newNotif.id) {
-            seenIdsRef.current.add(newNotif.id)
-            setItems(prev => {
-              const next = [newNotif, ...prev.filter(i => i.id !== newNotif.id)]
-              onUnreadChange?.(next.filter(n => !n.is_read).length)
-              return next
+          if (!newNotif || !newNotif.id) return
+          seenIdsRef.current.add(newNotif.id)
+          const normalized: AppNotification = isTabRef.current ? { ...newNotif, is_read: true } : newNotif
+          if (isTabRef.current && !newNotif.is_read) {
+            supabase.rpc('mark_client_notifications_read', {
+              p_client_phone: effectivePhone || null,
             })
+          } else {
             setPopup(newNotif)
             setTimeout(() => setPopup(prev => (prev?.id === newNotif.id ? null : prev)), 6000)
           }
+          setItems(prev => {
+            const next = [normalized, ...prev.filter(i => i.id !== normalized.id)]
+            const hidden = new Set(readHiddenIds(storageKey))
+            onUnreadChange?.(next.filter(n => !n.is_read && !hidden.has(n.id)).length)
+            return next
+          })
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'notifications', filter: `recipient_user_id=eq.${userId}` },
+        (payload) => {
+          const updated = payload.new as AppNotification
+          if (!updated || !updated.id) return
+          setItems(prev => {
+            const next = prev.map(i => (i.id === updated.id ? updated : i))
+            const hidden = new Set(readHiddenIds(storageKey))
+            onUnreadChange?.(next.filter(n => !n.is_read && !hidden.has(n.id)).length)
+            return next
+          })
         }
       )
       .subscribe()
@@ -91,14 +157,35 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
     return () => {
       supabase.removeChannel(channel)
     }
-  }, [userId, onUnreadChange])
+  }, [userId, effectivePhone, onUnreadChange, storageKey])
 
-  const handleMarkAllRead = async () => {
-    await supabase.rpc('mark_client_notifications_read', {
-      p_client_phone: effectivePhone || null,
+  // Marcar como leídas automáticamente al entrar a la pestaña de Avisos
+  useEffect(() => {
+    if (!isTabView) return
+    setPopup(null)
+    fetchNotifications(false).then((list) => {
+      if (list.some(n => !n.is_read)) {
+        markAllRead()
+      } else {
+        onUnreadChange?.(0)
+      }
     })
-    setItems(prev => prev.map(i => ({ ...i, is_read: true })))
-    onUnreadChange?.(0)
+  }, [isTabView, fetchNotifications, markAllRead, onUnreadChange])
+
+  const handleDismissOne = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation()
+    const next = Array.from(new Set([...hiddenIds, id]))
+    setHiddenIds(next)
+    writeHiddenIds(storageKey, next)
+    const nextSet = new Set(next)
+    onUnreadChange?.(items.filter(n => !n.is_read && !nextSet.has(n.id)).length)
+  }
+
+  const handleClearVisible = async () => {
+    await markAllRead()
+    const next = Array.from(new Set([...hiddenIds, ...visibleItems.map(i => i.id)]))
+    setHiddenIds(next)
+    writeHiddenIds(storageKey, next)
   }
 
   const getIcon = (type: AppNotification['type']) => {
@@ -143,7 +230,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
     return popupBanner
   }
 
-  const unreadCount = items.filter(i => !i.is_read).length
+  const unreadCount = visibleItems.filter(i => !i.is_read).length
 
   return (
     <div className="min-h-screen pearl-bg flex flex-col pb-28">
@@ -158,16 +245,29 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
               </span>
             )}
           </div>
-          {unreadCount > 0 && (
-            <button
-              type="button"
-              onClick={handleMarkAllRead}
-              className="px-3 py-1.5 rounded-xl bg-[#0A1628] text-[#F4D584] text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer"
-            >
-              <CheckCheck className="w-3.5 h-3.5" />
-              <span>Marcar leídos</span>
-            </button>
-          )}
+          <div className="flex items-center gap-2 shrink-0">
+            {unreadCount > 0 && (
+              <button
+                type="button"
+                onClick={markAllRead}
+                className="px-3 py-1.5 rounded-xl bg-[#0A1628] text-[#F4D584] text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer"
+              >
+                <CheckCheck className="w-3.5 h-3.5" />
+                <span>Leídos</span>
+              </button>
+            )}
+            {visibleItems.length > 0 && (
+              <button
+                type="button"
+                onClick={handleClearVisible}
+                className="px-3 py-1.5 rounded-xl bg-[#0A1628]/[0.06] hover:bg-[#0A1628]/[0.11] text-[#0A1628] text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer"
+                title="Limpiar lista de avisos"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Limpiar</span>
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
@@ -176,16 +276,16 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
           <div className="glass-card-light rounded-3xl p-10 text-center text-xs text-[#5C6D85]">
             Cargando avisos...
           </div>
-        ) : items.length === 0 ? (
+        ) : visibleItems.length === 0 ? (
           <div className="glass-card-light rounded-3xl p-10 text-center space-y-2">
             <Bell className="w-10 h-10 text-[#9AB0CA] mx-auto" />
-            <p className="text-sm font-bold text-[#0A1628]">Sin avisos por ahora</p>
+            <p className="text-sm font-bold text-[#0A1628]">Todo al día</p>
             <p className="text-xs text-[#5C6D85]">
               Aquí verás tus recordatorios de citas, confirmaciones de pago y saldo a favor disponible.
             </p>
           </div>
         ) : (
-          items.map(notif => (
+          visibleItems.map(notif => (
             <div
               key={notif.id}
               onClick={() => {
@@ -201,7 +301,14 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-bold text-[#0A1628]">{notif.title}</p>
-                  {!notif.is_read && <span className="w-2 h-2 rounded-full bg-[#C89624] shrink-0" />}
+                  <button
+                    type="button"
+                    onClick={(e) => handleDismissOne(notif.id, e)}
+                    className="p-1 -m-1 rounded-md text-[#8E9DB3] hover:text-[#0A1628] cursor-pointer shrink-0"
+                    title="Quitar aviso"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
                 </div>
                 <p className="text-xs text-[#5C6D85] mt-1 leading-relaxed">{notif.body}</p>
                 <p className="text-[10px] text-[#8E9DB3] mt-1.5">

@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react'
-import { Bell, CheckCheck, X, Calendar, Landmark, AlertTriangle } from 'lucide-react'
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'
+import { Bell, CheckCheck, X, Calendar, Landmark, AlertTriangle, Trash2 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import type { AppNotification } from '../types'
 
@@ -13,6 +13,24 @@ interface B2BNotificationCenterProps {
   onNavigateToAgenda?: () => void
 }
 
+function readHiddenIds(storageKey: string): string[] {
+  try {
+    const raw = localStorage.getItem(storageKey)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function writeHiddenIds(storageKey: string, ids: string[]) {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(ids.slice(-150)))
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
 export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
   businessId,
   isOpen,
@@ -22,13 +40,24 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
 }) => {
   const [items, setItems] = useState<AppNotification[]>([])
   const [popup, setPopup] = useState<AppNotification | null>(null)
+  const storageKey = businessId ? `elevate_b2b_dismissed_${businessId}` : 'elevate_b2b_dismissed'
+  const [hiddenIds, setHiddenIds] = useState<string[]>(() => readHiddenIds(storageKey))
   const seenIdsRef = useRef<Set<string>>(new Set())
+  const isOpenRef = useRef(isOpen)
+  isOpenRef.current = isOpen
 
-  const fetchNotifications = useCallback(async () => {
+  useEffect(() => {
+    setHiddenIds(readHiddenIds(storageKey))
+  }, [storageKey])
+
+  const hiddenSet = useMemo(() => new Set(hiddenIds), [hiddenIds])
+  const visibleItems = useMemo(() => items.filter(n => !hiddenSet.has(n.id)), [items, hiddenSet])
+
+  const fetchNotifications = useCallback(async (): Promise<AppNotification[]> => {
     if (!businessId || !UUID_REGEX.test(businessId)) {
       setItems([])
       onUnreadChange(0)
-      return
+      return []
     }
     const { data, error } = await supabase
       .from('notifications')
@@ -42,7 +71,26 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
       const list = data as AppNotification[]
       list.forEach(n => seenIdsRef.current.add(n.id))
       setItems(list)
-      onUnreadChange(list.filter(n => !n.is_read).length)
+      const hidden = new Set(readHiddenIds(storageKey))
+      onUnreadChange(list.filter(n => !n.is_read && !hidden.has(n.id)).length)
+      return list
+    }
+    return []
+  }, [businessId, onUnreadChange, storageKey])
+
+  const markAllRead = useCallback(async () => {
+    setPopup(null)
+    setItems(prev => prev.map(i => ({ ...i, is_read: true })))
+    onUnreadChange(0)
+    if (!businessId || !UUID_REGEX.test(businessId)) return
+    const { error } = await supabase
+      .from('notifications')
+      .update({ is_read: true })
+      .eq('business_id', businessId)
+      .eq('recipient_role', 'business')
+      .eq('is_read', false)
+    if (error) {
+      console.error('Error marcando avisos como leídos:', error)
     }
   }, [businessId, onUnreadChange])
 
@@ -58,14 +106,32 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
         (payload) => {
           const notif = payload.new as AppNotification
           if (!notif || notif.recipient_role !== 'business') return
-          if (!seenIdsRef.current.has(notif.id)) {
+          const normalized: AppNotification = isOpenRef.current ? { ...notif, is_read: true } : notif
+          if (isOpenRef.current && !notif.is_read) {
+            supabase.from('notifications').update({ is_read: true }).eq('id', notif.id)
+          } else if (!seenIdsRef.current.has(notif.id)) {
             seenIdsRef.current.add(notif.id)
             setPopup(notif)
             setTimeout(() => setPopup(prev => (prev?.id === notif.id ? null : prev)), 6500)
           }
           setItems(prev => {
-            const next = [notif, ...prev.filter(i => i.id !== notif.id)]
-            onUnreadChange(next.filter(n => !n.is_read).length)
+            const next = [normalized, ...prev.filter(i => i.id !== normalized.id)]
+            const hidden = new Set(readHiddenIds(storageKey))
+            onUnreadChange(next.filter(n => !n.is_read && !hidden.has(n.id)).length)
+            return next
+          })
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'notifications', filter: `business_id=eq.${businessId}` },
+        (payload) => {
+          const updated = payload.new as AppNotification
+          if (!updated || updated.recipient_role !== 'business') return
+          setItems(prev => {
+            const next = prev.map(i => (i.id === updated.id ? updated : i))
+            const hidden = new Set(readHiddenIds(storageKey))
+            onUnreadChange(next.filter(n => !n.is_read && !hidden.has(n.id)).length)
             return next
           })
         }
@@ -75,19 +141,35 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
     return () => {
       supabase.removeChannel(channel)
     }
-  }, [businessId, fetchNotifications, onUnreadChange])
+  }, [businessId, fetchNotifications, onUnreadChange, storageKey])
 
-  const handleMarkAllRead = async () => {
-    if (!businessId || !UUID_REGEX.test(businessId)) return
-    await supabase
-      .from('notifications')
-      .update({ is_read: true })
-      .eq('business_id', businessId)
-      .eq('recipient_role', 'business')
-      .eq('is_read', false)
+  // Marcar como leídas automáticamente al abrir el panel de avisos
+  useEffect(() => {
+    if (!isOpen) return
+    setPopup(null)
+    fetchNotifications().then((list) => {
+      if (list.some(n => !n.is_read)) {
+        markAllRead()
+      } else {
+        onUnreadChange(0)
+      }
+    })
+  }, [isOpen, fetchNotifications, markAllRead, onUnreadChange])
 
-    setItems(prev => prev.map(i => ({ ...i, is_read: true })))
-    onUnreadChange(0)
+  const handleDismissOne = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation()
+    const next = Array.from(new Set([...hiddenIds, id]))
+    setHiddenIds(next)
+    writeHiddenIds(storageKey, next)
+    const nextSet = new Set(next)
+    onUnreadChange(items.filter(n => !n.is_read && !nextSet.has(n.id)).length)
+  }
+
+  const handleClearVisible = async () => {
+    await markAllRead()
+    const next = Array.from(new Set([...hiddenIds, ...visibleItems.map(i => i.id)]))
+    setHiddenIds(next)
+    writeHiddenIds(storageKey, next)
   }
 
   const getIcon = (type: AppNotification['type']) => {
@@ -138,15 +220,26 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
                 </h3>
                 <p className="text-[11px] text-[#8B93A7]">Nuevas reservas, transferencias, cancelaciones e inasistencias</p>
               </div>
-              <div className="flex items-center gap-1.5">
-                {items.some(i => !i.is_read) && (
+              <div className="flex items-center gap-1.5 shrink-0">
+                {visibleItems.some(i => !i.is_read) && (
                   <button
                     type="button"
-                    onClick={handleMarkAllRead}
+                    onClick={markAllRead}
                     className="px-2.5 py-1.5 rounded-lg btn-glass text-[#E8C875] text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
                   >
                     <CheckCheck className="w-3.5 h-3.5" />
-                    <span>Marcar todo leído</span>
+                    <span>Leídos</span>
+                  </button>
+                )}
+                {visibleItems.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleClearVisible}
+                    className="px-2.5 py-1.5 rounded-lg btn-glass text-[#C7CFDF] hover:text-white text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                    title="Limpiar lista de avisos"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Limpiar</span>
                   </button>
                 )}
                 <button
@@ -160,16 +253,16 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
             </div>
 
             <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
-              {items.length === 0 ? (
+              {visibleItems.length === 0 ? (
                 <div className="py-16 text-center space-y-2">
                   <Bell className="w-10 h-10 text-white/15 mx-auto" />
-                  <p className="text-xs font-bold text-white">Sin avisos recientes</p>
+                  <p className="text-xs font-bold text-white">Todo al día</p>
                   <p className="text-[11px] text-[#8B93A7]">
                     Aquí recibirás al instante cada nueva reserva, comprobante de pago o cambio de horario.
                   </p>
                 </div>
               ) : (
-                items.map(n => (
+                visibleItems.map(n => (
                   <div
                     key={n.id}
                     onClick={() => {
@@ -190,7 +283,14 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between gap-2">
                         <p className="text-xs font-bold text-white">{n.title}</p>
-                        {!n.is_read && <span className="w-2 h-2 rounded-full bg-[#D8B25A] shrink-0" />}
+                        <button
+                          type="button"
+                          onClick={(e) => handleDismissOne(n.id, e)}
+                          className="p-1 -m-1 rounded-md text-[#8B93A7] hover:text-white cursor-pointer shrink-0"
+                          title="Quitar aviso"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                       <p className="text-[11px] text-[#C7CFDF] mt-0.5 leading-snug">{n.body}</p>
                       <p className="text-[10px] text-[#7D93B2] mt-1">
