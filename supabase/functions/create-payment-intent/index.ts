@@ -109,6 +109,24 @@ serve(async (req) => {
     const businessNetDeposit = Math.max(0, round2(depositAmount - maintenanceFee - setupInstallment))
     const amountInCents = Math.round(totalCharge * 100)
 
+    if (body?.quoteOnly === true) {
+      return new Response(
+        JSON.stringify({
+          quoteOnly: true,
+          verifiedAmount: totalCharge,
+          totalCharge,
+          fullPrice,
+          depositAmount,
+          serviceFee,
+          remainingBalance,
+          maintenanceFee,
+          setupInstallment,
+          businessNetDeposit,
+        }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
+      )
+    }
+
     const paymentIntent = await stripe.paymentIntents.create({
       amount: amountInCents,
       currency,
