@@ -1,10 +1,10 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect, useRef, Suspense, lazy } from 'react'
 import { ElevateLogo } from '../components/ElevateLogo'
 import {
   TrendingUp, AlertTriangle, Zap, Power, BarChart2, Users, ShoppingCart, Settings,
   LogOut, Bell, DollarSign, Clock, ChevronRight, Check, Save, Loader2, Smartphone,
   Pencil, Upload, Scissors, Plus, Globe, PauseCircle, Rocket, Camera, Sparkles, X,
-  Store, Palette, Image, MousePointerClick, Calendar, Copy, Crown, UserCheck
+  Store, Palette, Image, MousePointerClick, Calendar, Copy, Crown, UserCheck, Menu
 } from 'lucide-react'
 import { CATEGORY_PRESETS } from '../data/categoryPresets'
 import { useRealtimeStaff } from '../hooks/useRealtimeStaff'
@@ -15,11 +15,12 @@ import { useStorageUpload } from '../hooks/useStorageUpload'
 import { useBusinessAnalytics } from '../hooks/useBusinessAnalytics'
 import { useManageInventory } from '../hooks/useManageInventory'
 import { useManageClients, isClientDueForRetouch } from '../hooks/useManageClients'
-import { AppPreviewModal } from '../components/AppPreviewModal'
-import { AgendaSection } from '../components/AgendaSection'
-import { InventorySection } from '../components/InventorySection'
-import { ClientsSection } from '../components/ClientsSection'
 import { DEFAULT_WORKING_HOURS, type DayKey, type DepositType, type WorkingHours } from '../types'
+
+const AppPreviewModal = lazy(() => import('../components/AppPreviewModal').then(m => ({ default: m.AppPreviewModal })))
+const AgendaSection = lazy(() => import('../components/AgendaSection').then(m => ({ default: m.AgendaSection })))
+const InventorySection = lazy(() => import('../components/InventorySection').then(m => ({ default: m.InventorySection })))
+const ClientsSection = lazy(() => import('../components/ClientsSection').then(m => ({ default: m.ClientsSection })))
 
 type Section = 'cockpit' | 'agenda' | 'clientas' | 'escaparate' | 'servicios' | 'staff' | 'contabilidad' | 'inventario' | 'ajustes'
 
@@ -57,6 +58,7 @@ interface CockpitProps {
   partnerType?: string
   onLogout: () => void
   initialSection?: Section
+  isDemoMode?: boolean
 }
 
 export const CockpitPage: React.FC<CockpitProps> = ({
@@ -65,8 +67,10 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   partnerType,
   onLogout,
   initialSection = 'cockpit',
+  isDemoMode = false,
 }) => {
   const [section, setSection] = useState<Section>(initialSection)
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false)
   const [selectedClientPhone, setSelectedClientPhone] = useState<string | null>(null)
   const [showPreviewModal, setShowPreviewModal] = useState(false)
 
@@ -447,8 +451,8 @@ export const CockpitPage: React.FC<CockpitProps> = ({
       <div className="flex-1 flex flex-col min-w-0">
 
         {/* Top bar con Botón WOW de Vista Previa */}
-        <header className="bg-[#0D1B2E] border-b border-[#1C2F4A] px-4 md:px-6 py-3.5 flex items-center justify-between shrink-0 gap-3">
-          <div className="flex items-center gap-3 md:hidden">
+        <header className="bg-[#0D1B2E] border-b border-[#1C2F4A] px-3 sm:px-4 md:px-6 py-3 flex items-center justify-between shrink-0 gap-2">
+          <div className="flex items-center gap-2 md:hidden shrink-0 max-w-[145px] overflow-hidden">
             <ElevateLogo variant="dark" size="sm" showTagline={false} />
           </div>
 
@@ -466,10 +470,10 @@ export const CockpitPage: React.FC<CockpitProps> = ({
           </div>
 
           {/* Acciones Superiores: Enlace directo + Simulador WOW + Usuario */}
-          <div className="flex items-center gap-2 sm:gap-3 ml-auto">
+          <div className="flex items-center gap-1.5 sm:gap-3 ml-auto shrink-0">
             <button
               onClick={handleCopyDirectLink}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-black hover:bg-emerald-500/25 transition cursor-pointer"
+              className="flex items-center gap-1.5 p-2 sm:px-3 sm:py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-black hover:bg-emerald-500/25 transition cursor-pointer shrink-0"
               title="Copiar enlace directo de tu agenda para WhatsApp Business"
             >
               {copiedAgendaLink ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
@@ -479,17 +483,17 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             {/* FASE 3: BOTÓN DESTACADO DE VISTA PREVIA DE APP */}
             <button
               onClick={() => setShowPreviewModal(true)}
-              className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#00F0FF]/15 via-[#00D4AA]/20 to-[#00F0FF]/15 border border-[#00F0FF]/60 text-[#00F0FF] text-xs font-black uppercase tracking-wider hover:bg-[#00F0FF]/25 hover:shadow-[0_0_20px_rgba(0,240,255,0.4)] transition cursor-pointer"
+              className="flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#00F0FF]/15 via-[#00D4AA]/20 to-[#00F0FF]/15 border border-[#00F0FF]/60 text-[#00F0FF] text-[11px] sm:text-xs font-black uppercase tracking-wider hover:bg-[#00F0FF]/25 hover:shadow-[0_0_20px_rgba(0,240,255,0.4)] transition cursor-pointer shrink-0"
             >
-              <Smartphone className="w-4 h-4" />
+              <Smartphone className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               <span className="hidden sm:inline">Vista Previa de App</span>
-              <span className="sm:hidden">Simulador</span>
+              <span className="sm:hidden">Preview</span>
             </button>
 
-            <button className="text-[#8CA4C0] hover:text-white p-2 rounded-xl hover:bg-[#111D35] transition cursor-pointer">
+            <button className="hidden sm:inline-flex text-[#8CA4C0] hover:text-white p-2 rounded-xl hover:bg-[#111D35] transition cursor-pointer">
               <Bell className="w-4 h-4" />
             </button>
-            <div className="flex items-center gap-2 pl-1 border-l border-[#1C2F4A]">
+            <div className="flex items-center gap-2 pl-1 border-l border-[#1C2F4A] shrink-0">
               <div className="w-8 h-8 rounded-full bg-[#1C2F4A] border border-[#00F0FF]/40 flex items-center justify-center text-xs font-bold text-[#00F0FF] uppercase">
                 {partnerName[0]}
               </div>
@@ -498,44 +502,63 @@ export const CockpitPage: React.FC<CockpitProps> = ({
           </div>
         </header>
 
+        {isDemoMode && (
+          <div className="bg-amber-500/15 border-b border-amber-500/30 px-4 py-2 text-[11px] text-amber-200 flex items-center justify-between gap-2 shrink-0">
+            <span>
+              <strong>Modo Demo (Solo lectura):</strong> Estás explorando datos públicos. Inicia sesión o registra tu negocio para guardar cambios en la nube.
+            </span>
+            <button
+              type="button"
+              onClick={onLogout}
+              className="px-2.5 py-1 rounded-lg bg-amber-400 text-[#070E1A] font-black text-[10px] uppercase shrink-0 cursor-pointer"
+            >
+              Iniciar Sesión
+            </button>
+          </div>
+        )}
+
         {/* ─────────────────── AGENDA / CITAS / BLOQUEOS / WAITLIST (C1.1 + C1.2) ─────────────────────── */}
         {section === 'agenda' && (
-          <main className="flex-1 p-4 md:p-6 overflow-auto">
-            <AgendaSection
-              businessId={business?.id}
-              businessName={business?.name || 'Mi Negocio'}
-              businessSlug={business?.slug || 'urban-barberia'}
-              staff={dbStaff}
-              onOpenClient={(phone) => {
-                setSelectedClientPhone(phone)
-                setSection('clientas')
-              }}
-            />
+          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-6 overflow-auto">
+            <Suspense fallback={<div className="py-12 text-center text-xs text-[#8CA4C0]">Cargando Agenda...</div>}>
+              <AgendaSection
+                businessId={business?.id}
+                businessName={business?.name || 'Mi Negocio'}
+                businessSlug={business?.slug || 'urban-barberia'}
+                staff={dbStaff}
+                onOpenClient={(phone) => {
+                  setSelectedClientPhone(phone)
+                  setSection('clientas')
+                }}
+              />
+            </Suspense>
           </main>
         )}
 
         {/* ─────────────────── CLIENTAS CRM (C1.2) ─────────────────────── */}
         {section === 'clientas' && (
-          <main className="flex-1 p-4 md:p-6 overflow-auto">
-            <ClientsSection
-              clients={clients}
-              loading={loadingClients}
-              saving={savingClients}
-              error={clientsError}
-              businessName={business?.name || 'Mi Negocio'}
-              businessSlug={business?.slug || 'urban-barberia'}
-              initialSelectedPhone={selectedClientPhone}
-              onClearInitialPhone={() => setSelectedClientPhone(null)}
-              onUpsertClient={upsertClient}
-              onUpdateNotes={updateClientNotes}
-              onFetchHistory={fetchClientHistory}
-            />
+          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-6 overflow-auto">
+            <Suspense fallback={<div className="py-12 text-center text-xs text-[#8CA4C0]">Cargando Clientas CRM...</div>}>
+              <ClientsSection
+                clients={clients}
+                loading={loadingClients}
+                saving={savingClients}
+                error={clientsError}
+                businessName={business?.name || 'Mi Negocio'}
+                businessSlug={business?.slug || 'urban-barberia'}
+                initialSelectedPhone={selectedClientPhone}
+                onClearInitialPhone={() => setSelectedClientPhone(null)}
+                onUpsertClient={upsertClient}
+                onUpdateNotes={updateClientNotes}
+                onFetchHistory={fetchClientHistory}
+              />
+            </Suspense>
           </main>
         )}
 
         {/* ─────────────────── COCKPIT (100% ANALÍTICA REAL) ─────────────────────── */}
         {section === 'cockpit' && (
-          <main className="flex-1 p-4 md:p-6 overflow-auto space-y-6">
+          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-6 overflow-auto space-y-6">
 
             {/* Metrics cards reales desde get_business_analytics */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -761,7 +784,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
         {/* ─────────────────── STOREFRONT STUDIO: MI ESCAPARATE B2C ────────────────── */}
         {section === 'escaparate' && (
-          <main className="flex-1 p-4 md:p-6 overflow-auto space-y-6">
+          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-6 overflow-auto space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2">
@@ -1044,7 +1067,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
         {/* ─────────────────── FASE 2: GESTIÓN DE SERVICIOS (EDICIÓN EXPLÍCITA) ──────── */}
         {section === 'servicios' && (
-          <main className="flex-1 p-4 md:p-6 overflow-auto space-y-5">
+          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-6 overflow-auto space-y-5">
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-lg font-black text-white">Catálogo de Servicios</h2>
@@ -1233,7 +1256,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
         {/* ─────────────────── FASE 2: GESTIÓN DE STAFF & SUBIDA DE AVATARES ──────── */}
         {section === 'staff' && (
-          <main className="flex-1 p-4 md:p-6 overflow-auto space-y-5">
+          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-6 overflow-auto space-y-5">
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-lg font-black text-white">Gestión de Especialistas & Avatares</h2>
@@ -1385,7 +1408,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
         {/* ─────────────────── CONTABILIDAD & CLABE EDITABLE (100% REAL) ────────────────── */}
         {section === 'contabilidad' && (
-          <main className="flex-1 p-4 md:p-6 overflow-auto space-y-5">
+          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-6 overflow-auto space-y-5">
             <h2 className="text-lg font-black text-white">Contabilidad & Desglose Real (30 días)</h2>
             
             {/* Card CLABE con edición explícita */}
@@ -1465,25 +1488,27 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
         {/* ─────────────────── INVENTARIO REAL (public.inventory_stock) ──────────────────── */}
         {section === 'inventario' && (
-          <main className="flex-1 p-4 md:p-6 overflow-auto">
-            <InventorySection
-              items={inventoryItems}
-              loading={loadingInventory}
-              saving={savingInventory}
-              error={inventoryError}
-              categoryLabel={categoryPreset.label}
-              categoryIcon={categoryPreset.icon}
-              onCreateItem={createInventoryItem}
-              onUpdateItem={updateInventoryItem}
-              onAdjustStock={adjustStock}
-              onDeleteItem={deleteInventoryItem}
-            />
+          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-6 overflow-auto">
+            <Suspense fallback={<div className="py-12 text-center text-xs text-[#8CA4C0]">Cargando Inventario...</div>}>
+              <InventorySection
+                items={inventoryItems}
+                loading={loadingInventory}
+                saving={savingInventory}
+                error={inventoryError}
+                categoryLabel={categoryPreset.label}
+                categoryIcon={categoryPreset.icon}
+                onCreateItem={createInventoryItem}
+                onUpdateItem={updateInventoryItem}
+                onAdjustStock={adjustStock}
+                onDeleteItem={deleteInventoryItem}
+              />
+            </Suspense>
           </main>
         )}
 
         {/* ─────────────────── FASE 2: AJUSTES & SUBIDA DE BANNER / PORTADA ───── */}
         {section === 'ajustes' && (
-          <main className="flex-1 p-4 md:p-6 overflow-auto space-y-6">
+          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-6 overflow-auto space-y-6">
             <h2 className="text-lg font-black text-white">Ajustes del Negocio & Portada B2C</h2>
 
             {/* Card Visual de Banner y Portada con useStorageUpload */}
@@ -1800,44 +1825,103 @@ export const CockpitPage: React.FC<CockpitProps> = ({
           </main>
         )}
 
-        {/* ── Bottom nav (mobile only) ──────────────────────── */}
-        <nav className="md:hidden bg-[#0D1B2E] border-t border-[#1C2F4A] flex shrink-0">
-          {nav.map(n => (
+        {/* Drawer móvil "Más" (Servicios, Staff, Finanzas, Inventario, Ajustes) */}
+        {mobileMoreOpen && (
+          <div className="md:hidden fixed inset-0 z-40 bg-black/60 backdrop-blur-xs flex flex-col justify-end" onClick={() => setMobileMoreOpen(false)}>
+            <div className="bg-[#0D1B2E] border-t border-[#1C2F4A] rounded-t-3xl p-4 pb-20 space-y-2" onClick={e => e.stopPropagation()}>
+              <div className="flex items-center justify-between px-1 pb-2 border-b border-[#1C2F4A]">
+                <span className="text-xs font-black text-[#00F0FF] uppercase tracking-wider">Más Módulos</span>
+                <button type="button" onClick={() => setMobileMoreOpen(false)} className="p-1 text-[#8CA4C0] hover:text-white">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {nav.filter(n => ['servicios', 'staff', 'contabilidad', 'inventario', 'ajustes'].includes(n.id)).map(n => (
+                  <button
+                    key={n.id}
+                    type="button"
+                    onClick={() => {
+                      setSection(n.id as Section)
+                      setMobileMoreOpen(false)
+                    }}
+                    className={`flex items-center gap-2.5 px-3.5 py-3 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                      section === n.id
+                        ? 'bg-[#111D35] text-[#00F0FF] border-[#00F0FF]/50'
+                        : 'bg-[#070E1A]/60 text-[#8CA4C0] border-[#1C2F4A]'
+                    }`}
+                  >
+                    {n.icon}
+                    <span>{n.label}</span>
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => { setMobileMoreOpen(false); onLogout() }}
+                  className="flex items-center gap-2.5 px-3.5 py-3 rounded-xl text-xs font-bold border border-[#E53935]/30 bg-[#E53935]/10 text-[#E53935] cursor-pointer"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>Cerrar Sesión</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ── Bottom nav (mobile only: 4 principales + Más para evitar overflow) ──────────────────────── */}
+        <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0D1B2E] border-t border-[#1C2F4A] flex shrink-0">
+          {nav.filter(n => ['cockpit', 'agenda', 'clientas', 'escaparate'].includes(n.id)).map(n => (
             <button
               key={n.id}
-              onClick={() => setSection(n.id as Section)}
-              className={`flex-1 flex flex-col items-center gap-1 py-2.5 transition cursor-pointer ${
-                section === n.id ? 'text-[#00F0FF]' : 'text-[#3A4F6A]'
+              type="button"
+              onClick={() => { setSection(n.id as Section); setMobileMoreOpen(false) }}
+              className={`flex-1 min-w-0 flex flex-col items-center gap-1 py-2.5 px-1 transition cursor-pointer ${
+                section === n.id ? 'text-[#00F0FF]' : 'text-[#8CA4C0]'
               }`}
             >
               {n.icon}
-              <span className="text-[9px] font-bold uppercase tracking-wider">{n.label}</span>
+              <span className="text-[10px] font-bold truncate max-w-full">{n.label}</span>
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => setMobileMoreOpen(v => !v)}
+            className={`flex-1 min-w-0 flex flex-col items-center gap-1 py-2.5 px-1 transition cursor-pointer ${
+              mobileMoreOpen || ['servicios', 'staff', 'contabilidad', 'inventario', 'ajustes'].includes(section)
+                ? 'text-[#00F0FF]'
+                : 'text-[#8CA4C0]'
+            }`}
+          >
+            <Menu className="w-4 h-4" />
+            <span className="text-[10px] font-bold">Más</span>
+          </button>
         </nav>
       </div>
 
       {/* ── FASE 3: SIMULADOR DE VISTA PREVIA (MODAL WOW DE IPHONE) ── */}
-      <AppPreviewModal
-        isOpen={showPreviewModal}
-        onClose={() => setShowPreviewModal(false)}
-        business={{
-          name: editName || business?.name || 'Mi Negocio',
-          subtitle: editSubtitle || business?.subtitle,
-          address: editAddress || business?.address || '',
-          schedule: business?.schedule || 'Lun a Sáb: 10:00 – 20:00',
-          isOpen: isBusinessOpen,
-          bannerUrl: business?.bannerUrl,
-          logoUrl: storefrontLogoUrl,
-          type: categoryPreset.label || business?.type || 'Barbería',
-          primaryColor: storefrontPrimaryColor,
-          accentColor: storefrontAccentColor,
-          ctaText: storefrontCtaText,
-          promoBanners: storefrontBanners,
-        }}
-        services={activeServicesList}
-        staff={activeStaffList}
-      />
+      {showPreviewModal && (
+        <Suspense fallback={null}>
+          <AppPreviewModal
+            isOpen={showPreviewModal}
+            onClose={() => setShowPreviewModal(false)}
+            business={{
+              name: editName || business?.name || 'Mi Negocio',
+              subtitle: editSubtitle || business?.subtitle,
+              address: editAddress || business?.address || '',
+              schedule: business?.schedule || 'Lun a Sáb: 10:00 – 20:00',
+              isOpen: isBusinessOpen,
+              bannerUrl: business?.bannerUrl,
+              logoUrl: storefrontLogoUrl,
+              type: categoryPreset.label || business?.type || 'Barbería',
+              primaryColor: storefrontPrimaryColor,
+              accentColor: storefrontAccentColor,
+              ctaText: storefrontCtaText,
+              promoBanners: storefrontBanners,
+            }}
+            services={activeServicesList}
+            staff={activeStaffList}
+          />
+        </Suspense>
+      )}
     </div>
   )
 }

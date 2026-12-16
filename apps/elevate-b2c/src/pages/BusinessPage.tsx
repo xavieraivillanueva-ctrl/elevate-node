@@ -771,14 +771,16 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
     <div className="min-h-screen bg-[#F0F2F5] flex flex-col">
 
       {/* ── Fixed Header ────────────────────────────────── */}
-      <header className="bg-white border-b border-[#E2E6EC] px-5 py-3 sticky top-0 z-30 flex items-center justify-between shadow-sm">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <button onClick={onBack} className="p-2 rounded-xl hover:bg-[#F0F2F5] transition">
+      <header className="bg-white border-b border-[#E2E6EC] px-3 sm:px-5 py-3 sticky top-0 z-30 flex items-center justify-between gap-2 shadow-sm">
+        <div className="flex items-center gap-2 min-w-0">
+          <button onClick={onBack} className="p-1.5 sm:p-2 rounded-xl hover:bg-[#F0F2F5] transition shrink-0">
             <ArrowLeft className="w-5 h-5 text-[#0A1628]" />
           </button>
-          <ElevateLogo variant="light" size="sm" showTagline={false} />
-          <span className="text-[#C0C9D6] font-light">|</span>
-          <div className="text-base font-black text-[#0A1628] truncate">{biz.name}</div>
+          <span className="hidden sm:inline-flex items-center gap-2 shrink-0">
+            <ElevateLogo variant="light" size="sm" showTagline={false} />
+            <span className="text-[#C0C9D6] font-light">|</span>
+          </span>
+          <div className="text-sm sm:text-base font-black text-[#0A1628] truncate">{biz.name}</div>
           {biz.isOpen && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-600 border border-emerald-200 shrink-0">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
@@ -791,7 +793,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
         </div>
       </header>
 
-      <main className="flex-1 max-w-2xl mx-auto w-full pb-28">
+      <main className="flex-1 max-w-2xl mx-auto w-full pb-32">
 
         {/* ── Banners carousel ──────────────────────────── */}
         <div className="relative overflow-hidden">

@@ -1,6 +1,8 @@
 ﻿import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 export interface StaffSpecialist {
   id: string
   businessId: string
@@ -19,14 +21,19 @@ export function useManageStaff(businessId?: string) {
   const [error, setError] = useState<string | null>(null)
 
   const fetchStaff = async () => {
+    if (!businessId || !UUID_REGEX.test(businessId)) {
+      setStaff([])
+      setLoading(false)
+      return
+    }
     setLoading(true)
     setError(null)
     try {
-      let query = supabase.from('staff_specialists').select('*').order('created_at', { ascending: true })
-      if (businessId) {
-        query = query.eq('business_id', businessId)
-      }
-      const { data, error: sbError } = await query
+      const { data, error: sbError } = await supabase
+        .from('staff_specialists')
+        .select('*')
+        .eq('business_id', businessId)
+        .order('created_at', { ascending: true })
 
       if (sbError) throw sbError
       if (data) {

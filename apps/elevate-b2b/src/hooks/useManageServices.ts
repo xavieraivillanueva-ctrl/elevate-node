@@ -1,6 +1,8 @@
 ﻿import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 export interface ServiceItem {
   id: string
   businessId: string
@@ -21,14 +23,19 @@ export function useManageServices(businessId?: string) {
   const [error, setError] = useState<string | null>(null)
 
   const fetchServices = async () => {
+    if (!businessId || !UUID_REGEX.test(businessId)) {
+      setServices([])
+      setLoading(false)
+      return
+    }
     setLoading(true)
     setError(null)
     try {
-      let query = supabase.from('services').select('*').order('created_at', { ascending: true })
-      if (businessId) {
-        query = query.eq('business_id', businessId)
-      }
-      const { data, error: sbError } = await query
+      const { data, error: sbError } = await supabase
+        .from('services')
+        .select('*')
+        .eq('business_id', businessId)
+        .order('created_at', { ascending: true })
 
       if (sbError) throw sbError
       if (data) {

@@ -43,7 +43,7 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({ onSelectBusiness }) => {
         </div>
       </header>
 
-      <main className="flex-1 max-w-2xl mx-auto w-full px-5 py-5 space-y-6 pb-24">
+      <main className="flex-1 max-w-2xl mx-auto w-full px-5 py-5 space-y-6 pb-32">
 
         {/* ── Categorías / Giros de negocio ─────────────────────── */}
         <section>

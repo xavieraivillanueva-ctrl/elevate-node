@@ -10,7 +10,9 @@ interface LoginPageProps {
   ) => void
 }
 
-type AuthMode = 'login' | 'register'
+type AuthMode = 'login' | 'register' | 'recovery'
+
+const showDemoMode = import.meta.env.VITE_ENABLE_DEMO_MODE !== 'false'
 
 interface BusinessTypeOption {
   id: string
@@ -93,6 +95,31 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
       }
     } catch (err: any) {
       setErrorMsg(translateAuthError(err?.message || 'Error al iniciar sesión'))
+      setLoading(false)
+    }
+  }
+
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!email.trim()) {
+      setErrorMsg('Ingresa tu correo electrónico para enviarte el enlace de recuperación.')
+      return
+    }
+    setLoading(true)
+    setErrorMsg('')
+    setSuccessMsg('')
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: window.location.origin,
+      })
+      if (error) {
+        setErrorMsg(translateAuthError(error.message))
+      } else {
+        setSuccessMsg('Te enviamos un correo con el enlace para restablecer tu contraseña.')
+      }
+    } catch (err: any) {
+      setErrorMsg(translateAuthError(err?.message || 'No se pudo enviar el correo de recuperación'))
+    } finally {
       setLoading(false)
     }
   }
@@ -221,12 +248,18 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
 
           <div className="text-center mb-6">
             <h1 className="text-2xl font-black text-white leading-tight">
-              {mode === 'login' ? 'Panel del Socio' : 'Comienza a Crecer con Elevate'}
+              {mode === 'login'
+                ? 'Panel del Socio'
+                : mode === 'register'
+                  ? 'Comienza a Crecer con Elevate'
+                  : 'Recuperar Contraseña'}
             </h1>
             <p className="text-xs text-[#8CA4C0] mt-1">
               {mode === 'login'
                 ? 'Ingresa tus credenciales de negocio para acceder al Cockpit'
-                : 'Configura tu cuenta comercial en menos de un minuto'}
+                : mode === 'register'
+                  ? 'Configura tu cuenta comercial en menos de un minuto'
+                  : 'Te enviaremos un enlace seguro a tu correo'}
             </p>
           </div>
 
@@ -290,7 +323,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                   <input type="checkbox" className="w-3.5 h-3.5 accent-[#00F0FF] rounded" defaultChecked />
                   Mantener sesión activa
                 </label>
-                <button type="button" className="text-[#E5A93C] hover:underline font-semibold cursor-pointer">
+                <button
+                  type="button"
+                  onClick={() => { setMode('recovery'); setErrorMsg(''); setSuccessMsg('') }}
+                  className="text-[#E5A93C] hover:underline font-semibold cursor-pointer"
+                >
                   ¿Olvidaste tu contraseña?
                 </button>
               </div>
@@ -313,16 +350,58 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
                 )}
               </button>
 
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={() => onLogin({ name: 'Xavier Villanueva', business: 'Urban Barbería', email: 'socio@elevatenode.com' })}
-                  className="w-full py-2.5 rounded-xl border border-[#00F0FF]/30 bg-[#00F0FF]/5 text-xs font-bold text-[#00F0FF] flex items-center justify-center gap-2 hover:bg-[#00F0FF]/15 transition cursor-pointer"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>Acceso Demo Directo al Cockpit</span>
-                </button>
+              {showDemoMode && (
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={() => onLogin({ name: 'Xavier Villanueva', business: 'Urban Barbería', email: 'socio@elevatenode.com' })}
+                    className="w-full py-2.5 rounded-xl border border-[#00F0FF]/30 bg-[#00F0FF]/5 text-xs font-bold text-[#00F0FF] flex items-center justify-center gap-2 hover:bg-[#00F0FF]/15 transition cursor-pointer"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Acceso Demo Directo al Cockpit</span>
+                  </button>
+                </div>
+              )}
+            </form>
+          )}
+
+          {/* ────────────────── MODO RECUPERAR CONTRASEÑA ────────────────── */}
+          {mode === 'recovery' && (
+            <form onSubmit={handleResetPassword} className="space-y-4">
+              <div>
+                <label className="text-xs font-bold text-[#8CA4C0] uppercase tracking-wider mb-1.5 block">
+                  Correo del Negocio
+                </label>
+                <div className="flex items-center gap-2.5 bg-[#111D35] border border-[#1C2F4A] rounded-xl px-3.5 py-3 focus-within:border-[#00F0FF] transition">
+                  <Mail className="w-4 h-4 text-[#8CA4C0] shrink-0" />
+                  <input
+                    type="email"
+                    placeholder="socio@negocio.com"
+                    value={email}
+                    onChange={e => setEmail(e.target.value)}
+                    required
+                    className="bg-transparent text-sm text-white outline-none w-full placeholder:text-[#3A4F6A]"
+                  />
+                </div>
               </div>
+
+              <button
+                type="submit"
+                disabled={loading || !email}
+                className="w-full py-3.5 rounded-xl text-sm flex items-center justify-center gap-2 font-black
+                  bg-[#00F0FF] text-[#070E1A] uppercase tracking-wider hover:brightness-110 transition
+                  disabled:opacity-50 cursor-pointer"
+              >
+                {loading ? 'Enviando enlace...' : 'Enviar enlace de recuperación'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => { setMode('login'); setErrorMsg(''); setSuccessMsg('') }}
+                className="w-full py-2 text-xs font-bold text-[#8CA4C0] hover:text-white transition cursor-pointer"
+              >
+                ← Volver a Iniciar Sesión
+              </button>
             </form>
           )}
 

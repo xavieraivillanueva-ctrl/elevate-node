@@ -103,9 +103,10 @@ export function useLiveBusinesses() {
         }
       })
 
-      // Combinar: negocios reales de Supabase + negocios demo locales (sin duplicar)
+      // Combinar: negocios reales de Supabase + negocios demo locales (sin duplicar por ID ni por slug)
       const supabaseIds = new Set(mapped.map(b => b.id))
-      const extras = fallbackBusinesses.filter(fb => !supabaseIds.has(fb.id))
+      const supabaseSlugs = new Set(mapped.map(b => b.slug))
+      const extras = fallbackBusinesses.filter(fb => !supabaseIds.has(fb.id) && !supabaseSlugs.has(fb.slug))
       setBusinesses([...mapped, ...extras])
     } catch (err) {
       console.error('Error cargando negocios vivos:', err)

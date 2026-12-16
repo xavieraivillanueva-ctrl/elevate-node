@@ -113,7 +113,7 @@ export const AppPreviewModal: React.FC<AppPreviewModalProps> = ({
           <div className="flex-1 bg-[#F0F2F5] flex flex-col overflow-y-auto relative scrollbar-none">
             
             {/* iOS Status Bar */}
-            <div className="sticky top-0 z-30 bg-white/90 backdrop-blur-md pt-2 px-6 pb-1 flex items-center justify-between text-black text-[11px] font-semibold tracking-tight border-b border-black/5">
+            <div className="sticky top-0 z-30 shrink-0 bg-white/95 backdrop-blur-md pt-2 px-6 pb-1 flex items-center justify-between text-black text-[11px] font-semibold tracking-tight border-b border-black/5">
               <span>9:41</span>
               
               {/* Dynamic Island simulada */}
@@ -129,7 +129,7 @@ export const AppPreviewModal: React.FC<AppPreviewModalProps> = ({
             </div>
 
             {/* Header del Marketplace B2C */}
-            <header className="bg-white px-4 py-2.5 flex items-center justify-between border-b border-[#E2E6EC] sticky top-7 z-20 shadow-xs">
+            <header className="bg-white px-4 py-2.5 flex items-center justify-between border-b border-[#E2E6EC] sticky top-7 z-20 shrink-0 shadow-xs">
               <div className="flex items-center gap-2">
                 {business.logoUrl ? (
                   <img src={business.logoUrl} alt="Logo" className="w-6 h-6 rounded-lg object-contain" />
@@ -155,7 +155,7 @@ export const AppPreviewModal: React.FC<AppPreviewModalProps> = ({
 
             {/* Hero Banner del Negocio con Estilos Dinámicos */}
             <div
-              className="relative h-36 overflow-hidden flex flex-col justify-end p-4 transition-colors"
+              className="relative h-36 shrink-0 overflow-hidden flex flex-col justify-end p-4 transition-colors"
               style={{ backgroundColor: primaryCol }}
             >
               {business.bannerUrl ? (

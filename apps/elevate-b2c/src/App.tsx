@@ -1,12 +1,13 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, Suspense, lazy } from 'react'
 import './index.css'
 import { LoginPage } from './pages/LoginPage'
 import { LobbyPage } from './pages/LobbyPage'
-import { BusinessPage } from './pages/BusinessPage'
-import { AppointmentsPage } from './pages/AppointmentsPage'
-import { ProfilePage } from './pages/ProfilePage'
-import { ManageAppointmentPage } from './pages/ManageAppointmentPage'
 import { supabase } from './lib/supabase'
+
+const BusinessPage = lazy(() => import('./pages/BusinessPage').then(m => ({ default: m.BusinessPage })))
+const AppointmentsPage = lazy(() => import('./pages/AppointmentsPage').then(m => ({ default: m.AppointmentsPage })))
+const ProfilePage = lazy(() => import('./pages/ProfilePage').then(m => ({ default: m.ProfilePage })))
+const ManageAppointmentPage = lazy(() => import('./pages/ManageAppointmentPage').then(m => ({ default: m.ManageAppointmentPage })))
 
 type View = 'login' | 'lobby' | 'business'
 type BottomTab = 'inicio' | 'citas' | 'perfil' | 'ajustes'
@@ -50,6 +51,10 @@ export default function App() {
   const [loading, setLoading]         = useState(!directBiz && !getManageTokenFromUrl())
   const [selectedBiz, setSelectedBiz] = useState<string | null>(directBiz)
   const [tab, setTab]                 = useState<BottomTab>('inicio')
+  const [recoveryMode, setRecoveryMode] = useState(false)
+  const [newPassword, setNewPassword] = useState('')
+  const [recoveryMsg, setRecoveryMsg] = useState('')
+  const [recoverySaving, setRecoverySaving] = useState(false)
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -65,7 +70,10 @@ export default function App() {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setRecoveryMode(true)
+      }
       if (session?.user) {
         setUser({ id: session.user.id, email: session.user.email || '', isGuest: false })
         setView(prev => (prev === 'login' ? 'lobby' : prev))
@@ -81,30 +89,77 @@ export default function App() {
   const handleSelectBiz = (id: string) => { setSelectedBiz(id); setView('business') }
   const handleBack = () => { setSelectedBiz(null); setView('lobby') }
 
-  // Invitado sin ID falso para no violar UUID en appointments.user_id
   const handleGuestLogin = () => {
     setUser({ email: 'invitado@elevatenode.com', isGuest: true })
     setView('lobby')
   }
 
+  const handleUpdateRecoveredPassword = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (newPassword.length < 6) {
+      setRecoveryMsg('La contraseña debe tener al menos 6 caracteres.')
+      return
+    }
+    setRecoverySaving(true)
+    setRecoveryMsg('')
+    const { error } = await supabase.auth.updateUser({ password: newPassword })
+    setRecoverySaving(false)
+    if (error) {
+      setRecoveryMsg(error.message)
+    } else {
+      setRecoveryMode(false)
+      setNewPassword('')
+    }
+  }
+
+  if (recoveryMode) {
+    return (
+      <div className="min-h-screen bg-[#F0F2F5] flex items-center justify-center px-4">
+        <form onSubmit={handleUpdateRecoveredPassword} className="w-full max-w-sm bg-white border border-[#E2E6EC] rounded-3xl p-7 shadow-xl space-y-4">
+          <h1 className="text-xl font-black text-[#0A1628]">Nueva Contraseña</h1>
+          <p className="text-xs text-[#6B7B8F]">Ingresa tu nueva contraseña para continuar en Elevate Node.</p>
+          <input
+            type="password"
+            minLength={6}
+            required
+            placeholder="Mínimo 6 caracteres"
+            value={newPassword}
+            onChange={e => setNewPassword(e.target.value)}
+            className="w-full bg-[#F0F2F5] border border-[#E2E6EC] rounded-xl px-4 py-3 text-sm text-[#0A1628] outline-none focus:border-[#0A1628]"
+          />
+          {recoveryMsg && <p className="text-xs text-red-600 font-bold">{recoveryMsg}</p>}
+          <button
+            type="submit"
+            disabled={recoverySaving}
+            className="btn-cta w-full py-3 rounded-xl text-sm disabled:opacity-50"
+          >
+            {recoverySaving ? 'Actualizando...' : 'Guardar Nueva Contraseña'}
+          </button>
+        </form>
+      </div>
+    )
+  }
+
   // Vista directa de autogestión por ?manage=<uuid> (sin obligar login)
   if (manageToken) {
     return (
-      <ManageAppointmentPage
-        token={manageToken}
-        onBack={() => {
-          setManageToken(null)
-          try {
-            const url = new URL(window.location.href)
-            if (url.searchParams.has('manage')) {
-              url.searchParams.delete('manage')
-              window.history.replaceState({}, '', url.toString())
+      <Suspense fallback={<div className="min-h-screen bg-[#F0F2F5] flex items-center justify-center text-[#0A1628]">Cargando...</div>}>
+        <ManageAppointmentPage
+          token={manageToken}
+          onBack={() => {
+            setManageToken(null)
+            try {
+              const url = new URL(window.location.href)
+              if (url.searchParams.has('manage')) {
+                url.searchParams.delete('manage')
+                window.history.replaceState({}, '', url.toString())
+              }
+            } catch {
+              // ignore
             }
-          } catch {
-            // ignore
-          }
-        }}
-      />
+          }}
+        />
+      </Suspense>
     )
   }
 
@@ -113,30 +168,31 @@ export default function App() {
 
   return (
     <div className="relative min-h-screen">
-      {/* Vista principal según la pestaña o selección de negocio */}
-      {tab === 'citas' ? (
-        <AppointmentsPage
-          onExplore={() => { setTab('inicio'); setView('lobby'); setSelectedBiz(null) }}
-          onManageAppointment={(token) => setManageToken(token)}
-        />
-      ) : tab === 'perfil' || tab === 'ajustes' ? (
-        <ProfilePage
-          userEmail={user?.email || 'invitado@elevatenode.com'}
-          userName={user?.isGuest ? 'Invitado' : (user?.email?.split('@')[0] || 'Cliente')}
-          onGoToAppointments={() => setTab('citas')}
-        />
-      ) : view === 'business' && selectedBiz ? (
-        <BusinessPage
-          businessId={selectedBiz}
-          onBack={handleBack}
-          tab={tab}
-          onTabChange={setTab}
-          userId={user?.isGuest ? undefined : user?.id}
-          userName={user?.isGuest ? '' : (user?.email?.split('@')[0] || '')}
-        />
-      ) : (
-        <LobbyPage onSelectBusiness={handleSelectBiz} />
-      )}
+      <Suspense fallback={<div className="min-h-screen bg-[#F0F2F5] flex items-center justify-center text-[#0A1628]">Cargando...</div>}>
+        {tab === 'citas' ? (
+          <AppointmentsPage
+            onExplore={() => { setTab('inicio'); setView('lobby'); setSelectedBiz(null) }}
+            onManageAppointment={(token) => setManageToken(token)}
+          />
+        ) : tab === 'perfil' || tab === 'ajustes' ? (
+          <ProfilePage
+            userEmail={user?.email || 'invitado@elevatenode.com'}
+            userName={user?.isGuest ? 'Invitado' : (user?.email?.split('@')[0] || 'Cliente')}
+            onGoToAppointments={() => setTab('citas')}
+          />
+        ) : view === 'business' && selectedBiz ? (
+          <BusinessPage
+            businessId={selectedBiz}
+            onBack={handleBack}
+            tab={tab}
+            onTabChange={setTab}
+            userId={user?.isGuest ? undefined : user?.id}
+            userName={user?.isGuest ? '' : (user?.email?.split('@')[0] || '')}
+          />
+        ) : (
+          <LobbyPage onSelectBusiness={handleSelectBiz} />
+        )}
+      </Suspense>
 
       {/* Barra de navegación inferior global persistente */}
       <nav className="fixed bottom-0 inset-x-0 bg-white border-t border-[#E2E6EC] z-40 max-w-2xl mx-auto">
