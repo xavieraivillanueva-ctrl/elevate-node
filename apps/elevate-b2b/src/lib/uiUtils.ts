@@ -33,6 +33,9 @@ export function translateUserError(raw?: string | null, fallback = 'Ocurrió un 
   if (msg.includes('invalid email')) {
     return 'Ingresa un correo electrónico válido.'
   }
+  if (msg.includes('otp_expired') || msg.includes('email link is invalid') || msg.includes('token has expired') || msg.includes('access_denied') || msg.includes('expired')) {
+    return 'Este enlace ya fue usado o expiró. Si ya confirmaste tu correo, inicia sesión con tu contraseña o solicita un enlace nuevo.'
+  }
   if (msg.includes('network') || msg.includes('failed to fetch')) {
     return 'Sin conexión estable. Verifica tu internet e intenta otra vez.'
   }
@@ -46,4 +49,33 @@ export function translateUserError(raw?: string | null, fallback = 'Ocurrió un 
     return fallback
   }
   return raw
+}
+
+export function consumeAuthUrlError(): string | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const rawHash = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : window.location.hash
+    const hashParams = new URLSearchParams(rawHash)
+    const searchParams = new URLSearchParams(window.location.search)
+
+    const errorCode = hashParams.get('error_code') || searchParams.get('error_code')
+    const errorDesc = hashParams.get('error_description') || searchParams.get('error_description')
+    const errorName = hashParams.get('error') || searchParams.get('error')
+
+    const raw = errorCode || errorDesc || errorName
+    if (!raw) return null
+
+    if (searchParams.has('error') || searchParams.has('error_code') || searchParams.has('error_description')) {
+      searchParams.delete('error')
+      searchParams.delete('error_code')
+      searchParams.delete('error_description')
+    }
+    const qs = searchParams.toString()
+    const cleanUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}`
+    window.history.replaceState({}, '', cleanUrl)
+
+    return translateUserError(raw, 'El enlace de verificación expiró o ya fue utilizado. Inicia sesión con tu contraseña.')
+  } catch {
+    return null
+  }
 }

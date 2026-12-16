@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { ElevateLogo } from '../components/ElevateLogo'
 import { Eye, EyeOff, Lock, Mail, ArrowRight, User, Check, Compass } from 'lucide-react'
 import { supabase } from '../lib/supabase'
@@ -8,9 +8,10 @@ const showDemoMode = import.meta.env.VITE_ENABLE_DEMO_MODE !== 'false'
 
 interface LoginPageProps {
   onGuestLogin?: () => void
+  initialError?: string
 }
 
-export const LoginPage: React.FC<LoginPageProps> = ({ onGuestLogin }) => {
+export const LoginPage: React.FC<LoginPageProps> = ({ onGuestLogin, initialError = '' }) => {
   const [isRegister, setIsRegister] = useState(false)
   const [isRecovery, setIsRecovery] = useState(false)
   const [email, setEmail] = useState('')
@@ -18,8 +19,40 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onGuestLogin }) => {
   const [name, setName] = useState('')
   const [showPwd, setShowPwd] = useState(false)
   const [loading, setLoading] = useState(false)
-  const [errorMsg, setErrorMsg] = useState('')
+  const [resending, setResending] = useState(false)
+  const [pendingConfirmEmail, setPendingConfirmEmail] = useState('')
+  const [errorMsg, setErrorMsg] = useState(initialError)
   const [successMsg, setSuccessMsg] = useState('')
+
+  useEffect(() => {
+    if (initialError) setErrorMsg(initialError)
+  }, [initialError])
+
+  const handleResendConfirmation = async () => {
+    const target = (pendingConfirmEmail || email).trim()
+    if (!target) {
+      setErrorMsg('Ingresa tu correo electrónico para reenviar la confirmación.')
+      return
+    }
+    setResending(true)
+    setErrorMsg('')
+    try {
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: target,
+        options: { emailRedirectTo: window.location.origin },
+      })
+      if (error) {
+        setErrorMsg(translateUserError(error.message, 'No pudimos reenviar el correo en este momento.'))
+      } else {
+        setSuccessMsg(`Reenviamos el enlace de activación a ${target}. Revisa tu bandeja o carpeta de spam.`)
+      }
+    } catch (err: any) {
+      setErrorMsg(translateUserError(err?.message))
+    } finally {
+      setResending(false)
+    }
+  }
 
   const handle = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -39,21 +72,37 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onGuestLogin }) => {
       }
 
       if (isRegister) {
-        const { error } = await supabase.auth.signUp({
-          email: email.trim(),
+        const cleanEmail = email.trim()
+        const { data, error } = await supabase.auth.signUp({
+          email: cleanEmail,
           password,
           options: {
+            emailRedirectTo: window.location.origin,
             data: {
-              full_name: name.trim() || email.split('@')[0],
+              full_name: name.trim() || cleanEmail.split('@')[0],
               role: 'client',
             },
           },
         })
-        if (error) setErrorMsg(translateUserError(error.message))
-        else setSuccessMsg('Cuenta creada. Revisa tu correo o inicia sesión con tu contraseña.')
+        if (error) {
+          setErrorMsg(translateUserError(error.message))
+        } else if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+          setPendingConfirmEmail('')
+          setIsRegister(false)
+          setErrorMsg('Este correo ya tiene una cuenta registrada. Inicia sesión con tu contraseña o recupérala si la olvidaste.')
+        } else if (!data?.session) {
+          setPendingConfirmEmail(cleanEmail)
+          setIsRegister(false)
+          setSuccessMsg('Cuenta creada. Abre el enlace que enviamos a tu correo para activarla y volver aquí automáticamente.')
+        }
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
-        if (error) setErrorMsg(translateUserError(error.message))
+        if (error) {
+          setErrorMsg(translateUserError(error.message))
+          if (error.message.toLowerCase().includes('email not confirmed')) {
+            setPendingConfirmEmail(email.trim())
+          }
+        }
       }
     } catch (err: any) {
       setErrorMsg(translateUserError(err?.message))
@@ -171,6 +220,17 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onGuestLogin }) => {
                 <div className="text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-xl p-3 text-center">
                   {errorMsg}
                 </div>
+              )}
+
+              {(pendingConfirmEmail || errorMsg.toLowerCase().includes('confirm')) && !isRecovery && (
+                <button
+                  type="button"
+                  disabled={resending}
+                  onClick={handleResendConfirmation}
+                  className="w-full py-2.5 rounded-xl bg-[#0A1628]/[0.05] hover:bg-[#0A1628]/[0.09] border border-[#0A1628]/12 text-xs font-semibold text-[#0A1628] transition cursor-pointer disabled:opacity-50"
+                >
+                  {resending ? 'Reenviando enlace...' : 'Reenviar correo de confirmación'}
+                </button>
               )}
 
               <button

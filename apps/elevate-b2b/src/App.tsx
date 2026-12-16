@@ -2,7 +2,7 @@ import React, { useState, useEffect, Suspense, lazy } from 'react'
 import './index.css'
 import { LoginPage } from './pages/LoginPage'
 import { supabase } from './lib/supabase'
-import { translateUserError } from './lib/uiUtils'
+import { translateUserError, consumeAuthUrlError } from './lib/uiUtils'
 
 const CockpitPage = lazy(() => import('./pages/CockpitPage').then(m => ({ default: m.CockpitPage })))
 
@@ -17,11 +17,15 @@ export default function App() {
   const [recoveryMsg, setRecoveryMsg] = useState('')
   const [recoverySaving, setRecoverySaving] = useState(false)
   const [initialSection, setInitialSection] = useState<Section>('cockpit')
+  const [authUrlError, setAuthUrlError] = useState<string>(() => consumeAuthUrlError() || '')
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session)
-      if (session) setIsDemoMode(false)
+      if (session) {
+        setIsDemoMode(false)
+        setAuthUrlError('')
+      }
       setLoading(false)
     })
 
@@ -29,7 +33,17 @@ export default function App() {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
       setSession(session)
-      if (session) setIsDemoMode(false)
+      if (session) {
+        setIsDemoMode(false)
+        setAuthUrlError('')
+        try {
+          if (window.location.hash.includes('access_token=') || window.location.hash.includes('type=')) {
+            window.history.replaceState({}, '', `${window.location.pathname}${window.location.search}`)
+          }
+        } catch {
+          // ignore
+        }
+      }
       if (event === 'PASSWORD_RECOVERY') {
         setRecoveryMode(true)
       }
@@ -98,6 +112,7 @@ export default function App() {
   if (!session && !isDemoMode) {
     return (
       <LoginPage
+        initialError={authUrlError}
         onDemoLogin={() => {
           setInitialSection('cockpit')
           setIsDemoMode(true)

@@ -4,7 +4,7 @@ import { Home, Calendar, Bell, User } from 'lucide-react'
 import { LoginPage } from './pages/LoginPage'
 import { LobbyPage } from './pages/LobbyPage'
 import { supabase } from './lib/supabase'
-import { translateUserError } from './lib/uiUtils'
+import { translateUserError, consumeAuthUrlError } from './lib/uiUtils'
 
 const BusinessPage = lazy(() => import('./pages/BusinessPage').then(m => ({ default: m.BusinessPage })))
 const AppointmentsPage = lazy(() => import('./pages/AppointmentsPage').then(m => ({ default: m.AppointmentsPage })))
@@ -75,10 +75,12 @@ export default function App() {
   const [newPassword, setNewPassword] = useState('')
   const [recoveryMsg, setRecoveryMsg] = useState('')
   const [recoverySaving, setRecoverySaving] = useState(false)
+  const [authUrlError, setAuthUrlError] = useState<string>(() => consumeAuthUrlError() || '')
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (session?.user) {
+        setAuthUrlError('')
         setUser({
           id: session.user.id,
           email: session.user.email || '',
@@ -100,6 +102,14 @@ export default function App() {
         setRecoveryMode(true)
       }
       if (session?.user) {
+        setAuthUrlError('')
+        try {
+          if (window.location.hash.includes('access_token=') || window.location.hash.includes('type=')) {
+            window.history.replaceState({}, '', `${window.location.pathname}${window.location.search}`)
+          }
+        } catch {
+          // ignore
+        }
         setUser({
           id: session.user.id,
           email: session.user.email || '',
@@ -233,7 +243,7 @@ export default function App() {
     )
   }
 
-  if (view === 'login') return <LoginPage onGuestLogin={handleGuestLogin} />
+  if (view === 'login') return <LoginPage onGuestLogin={handleGuestLogin} initialError={authUrlError} />
 
   const navItems: Array<{ id: BottomTab; label: string; icon: React.ReactNode }> = [
     { id: 'inicio',  label: 'Inicio',  icon: <Home className="w-4 h-4" /> },
