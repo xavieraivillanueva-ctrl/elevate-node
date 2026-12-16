@@ -150,7 +150,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
       <div className="flex-1 flex flex-col items-center justify-center px-4 py-8 md:py-12 relative z-10">
         {/* Official Logo */}
         <div className="mb-7 text-center">
-          <ElevateLogo variant="dark" size="lg" showTagline tagline="GESTIÓN Y RESERVAS PARA TU NEGOCIO" />
+          <ElevateLogo variant="dark" size="lg" showTagline tagline="CONTROL INTELIGENTE" />
         </div>
 
         {/* Main Glass Card */}
