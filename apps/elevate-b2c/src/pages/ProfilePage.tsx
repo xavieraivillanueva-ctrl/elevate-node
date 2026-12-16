@@ -5,7 +5,7 @@ import {
 } from 'lucide-react'
 import { loadStripe } from '@stripe/stripe-js'
 import { Elements, CardElement, useStripe, useElements } from '@stripe/react-stripe-js'
-import { supabase } from '../lib/supabase'
+import { supabase, supabaseUrl, supabaseAnonKey } from '../lib/supabase'
 import { ElevateLogo } from '../components/ElevateLogo'
 import { translateUserError } from '../lib/uiUtils'
 import type { ClientCredit, SavedCard } from '../types'
@@ -46,11 +46,11 @@ const AddCardSetupForm: React.FC<{ accessToken: string; onSaved: () => void }> =
     setSaving(true)
     setErr(null)
     try {
-      const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/manage-payment-methods`, {
+      const res = await fetch(`${supabaseUrl}/functions/v1/manage-payment-methods`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY,
+          'apikey': supabaseAnonKey,
           'Authorization': `Bearer ${accessToken}`,
         },
         body: JSON.stringify({ action: 'create_setup_intent' }),
@@ -151,11 +151,11 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     setLoadingCards(true)
     setCardsError(null)
     try {
-      const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/manage-payment-methods`, {
+      const res = await fetch(`${supabaseUrl}/functions/v1/manage-payment-methods`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY,
+          'apikey': supabaseAnonKey,
           'Authorization': `Bearer ${tk}`,
         },
         body: JSON.stringify({ action: 'list' }),
@@ -258,11 +258,11 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const handleDetachCard = async (pmId: string) => {
     if (!accessToken) return
     setLoadingCards(true)
-    await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/manage-payment-methods`, {
+    await fetch(`${supabaseUrl}/functions/v1/manage-payment-methods`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY,
+        'apikey': supabaseAnonKey,
         'Authorization': `Bearer ${accessToken}`,
       },
       body: JSON.stringify({ action: 'detach', paymentMethodId: pmId }),

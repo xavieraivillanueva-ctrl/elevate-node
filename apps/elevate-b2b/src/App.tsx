@@ -60,7 +60,7 @@ export default function App() {
     return (
       <div className="min-h-screen obsidian-bg flex items-center justify-center">
         <div className="glass-card rounded-2xl px-6 py-4 flex items-center gap-3">
-          <span className="w-4 h-4 border-2 border-[#D8B25A] border-t-transparent rounded-full animate-spin" />
+          <span className="w-4 h-4 border-2 border-[#818CF8] border-t-transparent rounded-full animate-spin" />
           <span className="text-sm font-medium text-[#E8EDF5]">Cargando tu espacio...</span>
         </div>
       </div>
@@ -72,7 +72,7 @@ export default function App() {
       <div className="min-h-screen obsidian-bg flex items-center justify-center px-4">
         <form onSubmit={handleUpdateRecoveredPassword} className="w-full max-w-sm glass-card rounded-3xl p-7 space-y-4">
           <h1 className="text-xl font-bold text-white">Nueva contraseña</h1>
-          <p className="text-xs text-[#9AB0CA]">Ingresa una contraseña segura para acceder a tu negocio.</p>
+          <p className="text-xs text-[#9AA3B8]">Ingresa una contraseña segura para acceder a tu negocio.</p>
           <input
             type="password"
             minLength={6}
@@ -123,7 +123,7 @@ export default function App() {
       fallback={
         <div className="min-h-screen obsidian-bg flex items-center justify-center">
           <div className="glass-card rounded-2xl px-6 py-4 flex items-center gap-3">
-            <span className="w-4 h-4 border-2 border-[#D8B25A] border-t-transparent rounded-full animate-spin" />
+            <span className="w-4 h-4 border-2 border-[#818CF8] border-t-transparent rounded-full animate-spin" />
             <span className="text-sm font-medium text-[#E8EDF5]">Preparando panel...</span>
           </div>
         </div>

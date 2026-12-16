@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { supabase } from '../lib/supabase'
+import { supabase, supabaseUrl, supabaseAnonKey } from '../lib/supabase'
 import type {
   BlockedSlot,
   ExtendedPaymentStatus,
@@ -247,11 +247,11 @@ export function useManageAgenda(businessId?: string) {
         const { data: { session } } = await supabase.auth.getSession()
         const token = session?.access_token
         if (token) {
-          const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/capture-or-refund-payment`, {
+          const res = await fetch(`${supabaseUrl}/functions/v1/capture-or-refund-payment`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY,
+              'apikey': supabaseAnonKey,
               'Authorization': `Bearer ${token}`,
             },
             body: JSON.stringify({

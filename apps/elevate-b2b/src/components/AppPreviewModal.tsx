@@ -108,20 +108,20 @@ export const AppPreviewModal: React.FC<AppPreviewModalProps> = ({
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-400" />
             <span className="text-xs font-bold text-white tracking-wide flex items-center gap-1.5">
-              <Smartphone className="w-3.5 h-3.5 text-[#D8B25A]" /> Vista previa de tu página de reservas
+              <Smartphone className="w-3.5 h-3.5 text-[#818CF8]" /> Vista previa de tu página de reservas
             </span>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-full btn-glass text-[#B6C6DA] hover:text-white cursor-pointer"
+            className="p-1.5 rounded-full btn-glass text-[#C7CFDF] hover:text-white cursor-pointer"
             title="Cerrar vista previa"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Marco de teléfono en Obsidian Glass */}
-        <div className="relative w-[345px] sm:w-[372px] h-[660px] sm:h-[725px] bg-[#0B1220] rounded-[48px] border-[8px] border-[#1F2B40] shadow-[0_30px_80px_rgba(0,0,0,0.85)] flex flex-col overflow-hidden select-none ring-1 ring-white/15">
+        {/* Marco de teléfono en Linear Dark */}
+        <div className="relative w-[345px] sm:w-[372px] h-[660px] sm:h-[725px] bg-[#0B0C10] rounded-[48px] border-[8px] border-[#222631] shadow-[0_30px_80px_rgba(0,0,0,0.85)] flex flex-col overflow-hidden select-none ring-1 ring-white/15">
           {/* Pantalla Frosted Pearl Glass (1:1 con B2C) */}
           <div
             className="flex-1 flex flex-col overflow-y-auto relative scrollbar-none"

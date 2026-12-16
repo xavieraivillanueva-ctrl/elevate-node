@@ -1,7 +1,7 @@
 ﻿import React, { useState } from 'react'
 import { CardElement, useStripe, useElements } from '@stripe/react-stripe-js'
 import { Loader2, CreditCard, ShieldCheck, Zap, Lock } from 'lucide-react'
-import { supabase } from '../lib/supabase'
+import { supabase, supabaseUrl, supabaseAnonKey } from '../lib/supabase'
 import { translateUserError } from '../lib/uiUtils'
 import type { PaymentCaptureMode, SavedCard } from '../types'
 
@@ -49,8 +49,6 @@ export const StripePaymentForm: React.FC<StripePaymentFormProps> = ({
     setProcessing(true)
 
     try {
-      const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
-      const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
       const { data: sessionData } = await supabase.auth.getSession()
       const bearer = sessionData?.session?.access_token || supabaseAnonKey
 

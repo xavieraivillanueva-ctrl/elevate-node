@@ -491,7 +491,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     return (
       <div className="min-h-screen obsidian-bg flex items-center justify-center">
         <div className="glass-card rounded-2xl px-6 py-4 flex items-center gap-3">
-          <Loader2 className="w-5 h-5 animate-spin text-[#D8B25A]" />
+          <Loader2 className="w-5 h-5 animate-spin text-[#818CF8]" />
           <span className="text-sm font-medium text-white">Cargando tu negocio...</span>
         </div>
       </div>
@@ -514,7 +514,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
         >
           <div>
             <h1 className="text-xl font-bold text-white">Vincula tu primer negocio</h1>
-            <p className="text-xs text-[#8EA3BE] mt-1">
+            <p className="text-xs text-[#8B93A7] mt-1">
               Tu cuenta aún no tiene un negocio activo. Completa estos dos datos para abrir tu panel personalizado.
             </p>
           </div>
@@ -529,7 +529,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
           <div>
             <label className="text-xs font-semibold text-[#B8C7DC] mb-1.5 block">Nombre comercial</label>
             <div className="flex items-center gap-2.5 glass-input rounded-xl px-3.5 py-3">
-              <Building2 className="w-4 h-4 text-[#8EA3BE] shrink-0" />
+              <Building2 className="w-4 h-4 text-[#8B93A7] shrink-0" />
               <input
                 type="text"
                 required
@@ -553,11 +553,11 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                     onClick={() => setSetupVerticalKey(vt.id)}
                     className={`p-3 rounded-2xl border text-left transition flex flex-col gap-1.5 cursor-pointer ${
                       selected
-                        ? 'bg-[#D8B25A]/15 border-[#D8B25A]'
+                        ? 'bg-[#818CF8]/15 border-[#818CF8]'
                         : 'glass-subcard hover:border-white/25'
                     }`}
                   >
-                    <CategoryIcon iconKey={vt.iconKey} className={`w-4 h-4 ${selected ? 'text-[#D8B25A]' : 'text-[#9AB0CA]'}`} />
+                    <CategoryIcon iconKey={vt.iconKey} className={`w-4 h-4 ${selected ? 'text-[#818CF8]' : 'text-[#9AA3B8]'}`} />
                     <span className="text-xs font-bold text-white leading-tight">{vt.label}</span>
                   </button>
                 )
@@ -577,7 +577,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             <button
               type="button"
               onClick={onLogout}
-              className="px-4 py-3 rounded-xl btn-glass text-xs font-semibold text-[#B6C6DA] cursor-pointer"
+              className="px-4 py-3 rounded-xl btn-glass text-xs font-semibold text-[#C7CFDF] cursor-pointer"
             >
               Cerrar sesión
             </button>
@@ -616,64 +616,11 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   )
 
   return (
-    <div className="min-h-screen obsidian-bg flex flex-col md:flex-row overflow-x-hidden">
-      {/* ── Sidebar (Desktop) ─────────────────────────────────── */}
-      <aside className="hidden md:flex flex-col w-60 glass-sidebar shrink-0 sticky top-0 h-screen">
-        <div className="p-5 border-b border-white/[0.07]">
-          <ElevateLogo variant="dark" size="sm" showTagline tagline={business?.name || 'Mi negocio'} />
-          {linkedBusinesses.length > 1 && (
-            <select
-              value={business?.id || ''}
-              onChange={e => selectBusiness(e.target.value)}
-              className="mt-3 w-full glass-input rounded-xl px-2.5 py-1.5 text-xs font-medium"
-            >
-              {linkedBusinesses.map(b => (
-                <option key={b.id} value={b.id} className="bg-[#0B1528]">{b.name}</option>
-              ))}
-            </select>
-          )}
-        </div>
-
-        <nav className="flex-1 overflow-y-auto p-3 space-y-5">
-          {navGroups.map(group => (
-            <div key={group.title} className="space-y-1">
-              <p className="px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-[#68809E]">
-                {group.title}
-              </p>
-              {group.items.map(n => {
-                const isActive = section === n.id
-                return (
-                  <button
-                    key={n.id}
-                    onClick={() => setSection(n.id)}
-                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13px] font-semibold transition cursor-pointer ${
-                      isActive
-                        ? 'glass-subcard border-[#D8B25A]/45 text-[#E8C875] shadow-[0_4px_16px_rgba(0,0,0,0.2)]'
-                        : 'text-[#9AB0CA] hover:text-white hover:bg-white/[0.04]'
-                    }`}
-                  >
-                    <span className={isActive ? 'text-[#D8B25A]' : 'text-[#7F96B3]'}>{n.icon}</span>
-                    <span className="truncate">{n.label}</span>
-                  </button>
-                )
-              })}
-            </div>
-          ))}
-        </nav>
-
-        <div className="p-3 border-t border-white/[0.07]">
-          <button
-            onClick={onLogout}
-            className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-rose-300 hover:bg-rose-500/12 transition cursor-pointer"
-          >
-            <LogOut className="w-4 h-4" /> Cerrar sesión
-          </button>
-        </div>
-      </aside>
-
-      {/* ── Main Content ─────────────────────────────────────── */}
-      <div className="flex-1 flex flex-col min-w-0">
-        <header className="glass-header px-3 sm:px-4 md:px-6 py-2.5 sm:py-3 flex items-center justify-between shrink-0 gap-2 sm:gap-3 sticky top-0 z-30">
+    <div className="min-h-screen obsidian-bg flex flex-col overflow-x-hidden">
+      {/* ── Linear Precision Topbar (Desktop & Móvil) ─────────── */}
+      <header className="glass-header sticky top-0 z-30 shrink-0">
+        <div className="max-w-[1440px] w-full mx-auto px-3 sm:px-5 md:px-6 py-2.5 flex items-center justify-between gap-2 sm:gap-3">
+          {/* Identidad Móvil */}
           <div className="flex items-center gap-2 md:hidden min-w-0">
             <ElevateLogo variant="dark" size="sm" layout="emblem-only" className="shrink-0" />
             <div className="min-w-0 leading-tight">
@@ -681,29 +628,48 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 ELEVATE <span className="font-normal text-[#CBD7E8]">NODE</span>
               </div>
               {business?.name && (
-                <div className="text-[9px] font-semibold tracking-[0.08em] text-[#D8B25A] uppercase truncate">
+                <div className="text-[9px] font-semibold tracking-[0.08em] text-[#818CF8] uppercase truncate">
                   {business.name}
                 </div>
               )}
             </div>
           </div>
 
-          <div className="hidden md:flex items-center gap-2.5">
-            <span className={`w-2.5 h-2.5 rounded-full ${isBusinessOpen ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
-            <div className="flex flex-col">
-              <span className={`text-xs font-bold ${isBusinessOpen ? 'text-white' : 'text-amber-300'}`}>
-                {isBusinessOpen ? 'Reservas activas en línea' : 'Página en borrador'}
-              </span>
-              <span className="text-[11px] text-[#8EA3BE]">
-                {personality.label} · {isBusinessOpen ? 'Visible para clientes' : 'Oculta mientras editas'}
-              </span>
+          {/* Identidad + Estado + Selector Desktop */}
+          <div className="hidden md:flex items-center gap-3.5 min-w-0">
+            <ElevateLogo variant="dark" size="sm" showTagline tagline={business?.name || 'Mi negocio'} />
+
+            {linkedBusinesses.length > 1 && (
+              <select
+                value={business?.id || ''}
+                onChange={e => selectBusiness(e.target.value)}
+                className="glass-input rounded-lg px-2.5 py-1.5 text-xs font-medium max-w-[190px]"
+              >
+                {linkedBusinesses.map(b => (
+                  <option key={b.id} value={b.id} className="bg-[#12141A]">{b.name}</option>
+                ))}
+              </select>
+            )}
+
+            <div className="h-5 w-px bg-[#222631] shrink-0" />
+
+            <div className="flex items-center gap-2 min-w-0">
+              <span className={`w-2 h-2 rounded-full shrink-0 ${isBusinessOpen ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
+              <div className="flex items-center gap-1.5 text-xs truncate">
+                <span className={`font-semibold ${isBusinessOpen ? 'text-[#F1F5F9]' : 'text-amber-300'}`}>
+                  {isBusinessOpen ? 'En línea' : 'Borrador'}
+                </span>
+                <span className="text-[#6B7387] hidden xl:inline">·</span>
+                <span className="text-[#8B93A7] hidden xl:inline truncate">{personality.label}</span>
+              </div>
             </div>
           </div>
 
+          {/* Acciones globales */}
           <div className="flex items-center gap-1.5 sm:gap-2 ml-auto shrink-0">
             <button
               onClick={handleCopyDirectLink}
-              className="flex items-center gap-1.5 p-2 sm:px-3 sm:py-2 rounded-xl btn-glass text-emerald-300 text-xs font-semibold cursor-pointer shrink-0"
+              className="flex items-center gap-1.5 p-2 sm:px-2.5 sm:py-1.5 rounded-lg btn-glass text-emerald-300 text-xs font-medium cursor-pointer shrink-0"
               title="Copiar enlace directo de reservas"
             >
               {copiedAgendaLink ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
@@ -712,7 +678,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
             <button
               onClick={() => setShowPreviewModal(true)}
-              className="flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl btn-gold text-[11px] sm:text-xs cursor-pointer shrink-0"
+              className="flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg btn-gold text-[11px] sm:text-xs cursor-pointer shrink-0"
             >
               <Smartphone className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Vista previa de app</span>
@@ -722,12 +688,12 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             <button
               type="button"
               onClick={() => setNotifOpen(true)}
-              className="relative text-[#9AB0CA] hover:text-white p-1.5 sm:p-2 rounded-xl btn-glass cursor-pointer shrink-0"
+              className="relative text-[#9AA3B8] hover:text-white p-1.5 sm:p-2 rounded-lg btn-glass cursor-pointer shrink-0"
               title="Avisos recientes"
             >
               <Bell className="w-4 h-4" />
               {notifUnread > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#D8B25A] text-[#070D19] text-[10px] font-bold flex items-center justify-center">
+                <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#818CF8] text-white text-[10px] font-bold flex items-center justify-center">
                   {notifUnread}
                 </span>
               )}
@@ -736,19 +702,63 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             <button
               type="button"
               onClick={() => setSection('perfil')}
-              className="flex items-center gap-2 pl-1.5 sm:pl-2 border-l border-white/10 shrink-0 cursor-pointer hover:opacity-90"
+              className="flex items-center gap-2 pl-1.5 sm:pl-2 border-l border-[#222631] shrink-0 cursor-pointer hover:opacity-90"
               title="Mi perfil y pagos"
             >
-              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full glass-subcard border-[#D8B25A]/40 flex items-center justify-center text-xs font-bold text-[#D8B25A] uppercase">
+              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full glass-subcard border-[#818CF8]/40 flex items-center justify-center text-xs font-bold text-[#A5B4FC] uppercase">
                 {partnerName[0]}
               </div>
-              <span className="text-xs font-semibold text-white hidden lg:block">{partnerName}</span>
+              <span className="text-xs font-medium text-[#F1F5F9] hidden xl:block">{partnerName}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onLogout}
+              className="hidden md:flex items-center justify-center p-2 rounded-lg btn-glass text-[#8B93A7] hover:text-rose-300 transition cursor-pointer shrink-0"
+              title="Cerrar sesión"
+            >
+              <LogOut className="w-3.5 h-3.5" />
             </button>
           </div>
-        </header>
+        </div>
+
+        {/* Segunda fila Desktop: Navegación de precisión agrupada */}
+        <nav className="hidden md:block border-t border-[#222631]/80 bg-[#0B0C10]/65">
+          <div className="max-w-[1440px] w-full mx-auto px-6 py-1.5 flex items-center gap-1 overflow-x-auto scrollbar-none">
+            {navGroups.map((group, gIdx) => (
+              <React.Fragment key={group.title}>
+                {gIdx > 0 && <div className="h-4 w-px bg-[#222631] mx-1.5 shrink-0" />}
+                <div className="flex items-center gap-1 shrink-0">
+                  {group.items.map(n => {
+                    const isActive = section === n.id
+                    return (
+                      <button
+                        key={n.id}
+                        type="button"
+                        onClick={() => setSection(n.id)}
+                        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer shrink-0 ${
+                          isActive
+                            ? 'bg-[#818CF8]/15 text-[#A5B4FC] border border-[#818CF8]/35'
+                            : 'text-[#8B93A7] hover:text-[#F1F5F9] hover:bg-white/[0.04] border border-transparent'
+                        }`}
+                      >
+                        <span className={isActive ? 'text-[#818CF8]' : 'text-[#6B7387]'}>{n.icon}</span>
+                        <span className="whitespace-nowrap">{n.label}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </React.Fragment>
+            ))}
+          </div>
+        </nav>
+      </header>
+
+      {/* ── Main Content ─────────────────────────────────────── */}
+      <div className="flex-1 flex flex-col min-w-0 max-w-[1440px] w-full mx-auto">
 
         {isDemoMode && (
-          <div className="bg-[#D8B25A]/12 border-b border-[#D8B25A]/25 px-4 py-2 text-xs text-[#F4D992] flex items-center justify-between gap-3 shrink-0">
+          <div className="bg-[#818CF8]/12 border-b border-[#818CF8]/25 px-4 py-2 text-xs text-[#C7D2FE] flex items-center justify-between gap-3 shrink-0">
             <span>
               <strong>Demostración interactiva ({business?.name}):</strong> Estás viendo datos ficticios de ejemplo. Inicia sesión para administrar tu propio negocio.
             </span>
@@ -779,7 +789,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
         {/* ── AGENDA ──────────────────────────────────────────── */}
         {section === 'agenda' && (
           <main className="flex-1 p-4 md:p-6 pb-24 md:pb-8 overflow-auto">
-            <Suspense fallback={<div className="py-12 text-center text-xs text-[#8EA3BE]">Cargando agenda...</div>}>
+            <Suspense fallback={<div className="py-12 text-center text-xs text-[#8B93A7]">Cargando agenda...</div>}>
               <AgendaSection
                 businessId={business?.id}
                 businessName={business?.name || 'Mi negocio'}
@@ -799,7 +809,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
         {/* ── CLIENTES ────────────────────────────────────────── */}
         {section === 'clientas' && (
           <main className="flex-1 p-4 md:p-6 pb-24 md:pb-8 overflow-auto">
-            <Suspense fallback={<div className="py-12 text-center text-xs text-[#8EA3BE]">Cargando directorio...</div>}>
+            <Suspense fallback={<div className="py-12 text-center text-xs text-[#8B93A7]">Cargando directorio...</div>}>
               <ClientsSection
                 clients={clients}
                 loading={loadingClients}
@@ -825,7 +835,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h1 className="text-xl font-bold text-white">Resumen de {business?.name}</h1>
-                <p className="text-xs text-[#8EA3BE] mt-0.5">
+                <p className="text-xs text-[#8B93A7] mt-0.5">
                   Indicadores reales de ocupación, ingresos y atención para tu {personality.venueNoun}.
                 </p>
               </div>
@@ -837,8 +847,8 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                     onClick={() => setPeriodDays(d)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
                       periodDays === d
-                        ? 'bg-[#D8B25A] text-[#070D19]'
-                        : 'text-[#8EA3BE] hover:text-white'
+                        ? 'bg-[#818CF8] text-[#FFFFFF]'
+                        : 'text-[#8B93A7] hover:text-white'
                     }`}
                   >
                     {d} días
@@ -850,41 +860,46 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             {/* Fila 1: 4 KPIs */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
               <div className="glass-card rounded-2xl p-4">
-                <p className="text-xs font-medium text-[#8EA3BE]">Ingresos ({periodDays} días)</p>
-                <p className="text-2xl font-bold text-emerald-400 mt-1.5 tabular-nums">
-                  {loadingAnalytics ? '...' : `$${analytics.total_revenue.toLocaleString()} MXN`}
+                <p className="text-xs font-medium text-[#8B93A7]">Ingresos ({periodDays} días)</p>
+                <p className="text-xl sm:text-2xl font-bold text-emerald-400 mt-1.5 tabular-nums whitespace-nowrap">
+                  {loadingAnalytics ? '...' : (
+                    <>
+                      ${analytics.total_revenue.toLocaleString()}{' '}
+                      <span className="text-xs sm:text-sm font-semibold opacity-80">MXN</span>
+                    </>
+                  )}
                 </p>
-                <p className="text-[11px] text-[#9AB0CA] mt-1 tabular-nums">
+                <p className="text-[11px] text-[#9AA3B8] mt-1 tabular-nums">
                   Hoy: ${analytics.today_revenue.toLocaleString()} MXN
                 </p>
               </div>
 
               <div className="glass-card rounded-2xl p-4">
-                <p className="text-xs font-medium text-[#8EA3BE]">Citas ({periodDays} días)</p>
-                <p className="text-2xl font-bold text-[#E8C875] mt-1.5 tabular-nums">
+                <p className="text-xs font-medium text-[#8B93A7]">Citas ({periodDays} días)</p>
+                <p className="text-2xl font-bold text-[#A5B4FC] mt-1.5 tabular-nums">
                   {loadingAnalytics ? '...' : analytics.total_appointments}
                 </p>
-                <p className="text-[11px] text-[#9AB0CA] mt-1 tabular-nums">
+                <p className="text-[11px] text-[#9AA3B8] mt-1 tabular-nums">
                   Hoy: {analytics.today_appointments} · Promedio: ${analytics.avg_ticket.toLocaleString()}
                 </p>
               </div>
 
               <div className="glass-card rounded-2xl p-4">
-                <p className="text-xs font-medium text-[#8EA3BE]">Ocupación hoy</p>
+                <p className="text-xs font-medium text-[#8B93A7]">Ocupación hoy</p>
                 <p className="text-2xl font-bold text-white mt-1.5 tabular-nums">
                   {loadingAnalytics ? '...' : `${analytics.occupancy_rate}%`}
                 </p>
-                <p className="text-[11px] text-[#9AB0CA] mt-1">
+                <p className="text-[11px] text-[#9AA3B8] mt-1">
                   {dbStaff.length} {dbStaff.length === 1 ? personality.staffSingular.toLowerCase() : personality.staffPlural.toLowerCase()} activos
                 </p>
               </div>
 
               <div className="glass-card rounded-2xl p-4">
-                <p className="text-xs font-medium text-[#8EA3BE]">{personality.clientPlural} recurrentes</p>
+                <p className="text-xs font-medium text-[#8B93A7]">{personality.clientPlural} recurrentes</p>
                 <p className="text-2xl font-bold text-sky-300 mt-1.5 tabular-nums">
                   {loadingAnalytics ? '...' : `${analytics.retention_rate}%`}
                 </p>
-                <p className="text-[11px] text-[#9AB0CA] mt-1 tabular-nums">
+                <p className="text-[11px] text-[#9AA3B8] mt-1 tabular-nums">
                   {clients.length} registrados en directorio
                 </p>
               </div>
@@ -896,7 +911,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               <div className="glass-card rounded-2xl p-5 space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Activity className="w-4 h-4 text-[#D8B25A]" />
+                    <Activity className="w-4 h-4 text-[#818CF8]" />
                     <h2 className="text-sm font-bold text-white">Desempeño de citas</h2>
                   </div>
                   <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30 tabular-nums">
@@ -913,7 +928,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   />
                   <div
                     style={{ width: `${(analytics.confirmed_count / totalApptsBar) * 100}%` }}
-                    className="bg-[#D8B25A] transition-all duration-500"
+                    className="bg-[#818CF8] transition-all duration-500"
                     title="Confirmadas"
                   />
                   <div
@@ -930,19 +945,19 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
                   <div className="glass-subcard rounded-xl p-2.5">
-                    <span className="text-[11px] text-[#8EA3BE] block">Completadas</span>
+                    <span className="text-[11px] text-[#8B93A7] block">Completadas</span>
                     <span className="text-base font-bold text-emerald-400 tabular-nums">{analytics.completed_count}</span>
                   </div>
                   <div className="glass-subcard rounded-xl p-2.5">
-                    <span className="text-[11px] text-[#8EA3BE] block">Confirmadas</span>
-                    <span className="text-base font-bold text-[#E8C875] tabular-nums">{analytics.confirmed_count}</span>
+                    <span className="text-[11px] text-[#8B93A7] block">Confirmadas</span>
+                    <span className="text-base font-bold text-[#A5B4FC] tabular-nums">{analytics.confirmed_count}</span>
                   </div>
                   <div className="glass-subcard rounded-xl p-2.5">
-                    <span className="text-[11px] text-[#8EA3BE] block">En atención</span>
+                    <span className="text-[11px] text-[#8B93A7] block">En atención</span>
                     <span className="text-base font-bold text-sky-300 tabular-nums">{analytics.in_progress_count}</span>
                   </div>
                   <div className="glass-subcard rounded-xl p-2.5">
-                    <span className="text-[11px] text-[#8EA3BE] block">Cancel. / Faltas</span>
+                    <span className="text-[11px] text-[#8B93A7] block">Cancel. / Faltas</span>
                     <span className="text-base font-bold text-rose-300 tabular-nums">
                       {analytics.cancelled_count + (analytics.no_show_count || 0)}
                     </span>
@@ -960,7 +975,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   <button
                     type="button"
                     onClick={() => setSection('contabilidad')}
-                    className="text-xs font-semibold text-[#D8B25A] hover:underline cursor-pointer"
+                    className="text-xs font-semibold text-[#818CF8] hover:underline cursor-pointer"
                   >
                     Ver finanzas →
                   </button>
@@ -976,7 +991,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                     {
                       label: `Saldo por cobrar en ${personality.venueNoun}`,
                       value: Number(analytics.remaining_receivable ?? 0),
-                      color: 'bg-[#D8B25A]',
+                      color: 'bg-[#818CF8]',
                     },
                     {
                       label: 'Cobrado en línea con tarjeta',
@@ -986,7 +1001,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   ].map(row => (
                     <div key={row.label} className="space-y-1">
                       <div className="flex items-center justify-between text-xs">
-                        <span className="text-[#B6C6DA]">{row.label}</span>
+                        <span className="text-[#C7CFDF]">{row.label}</span>
                         <span className="font-bold text-white tabular-nums">${row.value.toLocaleString()} MXN</span>
                       </div>
                       <div className="h-2 rounded-full bg-white/[0.06] overflow-hidden">
@@ -1008,7 +1023,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 <h3 className="text-sm font-bold text-white">{personality.staffPlural} en turno</h3>
                 <span className="ml-auto text-xs text-emerald-400 font-medium">En vivo</span>
                 {liveCount > 0 && (
-                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#D8B25A]/15 text-[#E8C875] border border-[#D8B25A]/30">
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#818CF8]/15 text-[#A5B4FC] border border-[#818CF8]/30">
                     {liveCount} en atención
                   </span>
                 )}
@@ -1016,13 +1031,13 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
               {dbStaff.length === 0 ? (
                 <div className="py-4 text-center space-y-2.5">
-                  <p className="text-xs text-[#8EA3BE]">
+                  <p className="text-xs text-[#8B93A7]">
                     Aún no has agregado {personality.staffPlural.toLowerCase()} a tu equipo.
                   </p>
                   <button
                     type="button"
                     onClick={() => setSection('staff')}
-                    className="px-4 py-2 rounded-xl btn-glass text-[#E8C875] text-xs font-semibold cursor-pointer"
+                    className="px-4 py-2 rounded-xl btn-glass text-[#A5B4FC] text-xs font-semibold cursor-pointer"
                   >
                     + Agregar {personality.staffSingular.toLowerCase()}
                   </button>
@@ -1038,7 +1053,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                       />
                       <div className="min-w-0 flex-1">
                         <p className="text-xs font-bold text-white truncate">{sp.name}</p>
-                        <p className="text-[11px] text-[#8EA3BE] truncate">{sp.role}</p>
+                        <p className="text-[11px] text-[#8B93A7] truncate">{sp.role}</p>
                       </div>
                       <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full shrink-0 ${statusConfig[sp.status].cellClass}`}>
                         {statusConfig[sp.status].label}
@@ -1062,13 +1077,13 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                     <button
                       type="button"
                       onClick={() => setSection('inventario')}
-                      className="text-xs text-[#D8B25A] font-semibold hover:underline cursor-pointer"
+                      className="text-xs text-[#818CF8] font-semibold hover:underline cursor-pointer"
                     >
                       Gestionar →
                     </button>
                   </div>
                   {inventoryItems.length === 0 ? (
-                    <p className="text-xs text-[#8EA3BE]">
+                    <p className="text-xs text-[#8B93A7]">
                       Sin insumos registrados. Agrega artículos en Inventario para controlar tus existencias mínimas.
                     </p>
                   ) : (
@@ -1090,7 +1105,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
                 <div className="glass-card-gold rounded-2xl p-5 flex flex-col justify-between gap-3">
                   <div>
-                    <p className="text-[11px] font-semibold text-[#D8B25A] uppercase tracking-wider">
+                    <p className="text-[11px] font-semibold text-[#818CF8] uppercase tracking-wider">
                       {retouchDueCount > 0
                         ? `${retouchDueCount} ${retouchDueCount === 1 ? personality.clientSingular : personality.clientPlural} por contactar`
                         : 'Agenda al día'}
@@ -1104,7 +1119,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   <button
                     type="button"
                     onClick={() => setSection(retouchDueCount > 0 ? 'clientas' : 'agenda')}
-                    className="w-full py-2.5 rounded-xl btn-glass text-xs font-semibold text-[#E8C875] cursor-pointer"
+                    className="w-full py-2.5 rounded-xl btn-glass text-xs font-semibold text-[#A5B4FC] cursor-pointer"
                   >
                     {retouchDueCount > 0 ? `Ver ${personality.clientPlural.toLowerCase()} →` : 'Ir a la agenda →'}
                   </button>
@@ -1132,7 +1147,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                     </span>
                   </div>
 
-                  <p className="text-xs text-[#8EA3BE] leading-relaxed">
+                  <p className="text-xs text-[#8B93A7] leading-relaxed">
                     {isBusinessOpen
                       ? `Tu página pública está activa y recibiendo citas en línea para tu ${personality.venueNoun}.`
                       : 'Tu página está en modo borrador. Ajusta servicios, precios y horarios con tranquilidad antes de publicarla.'}
@@ -1172,7 +1187,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowPreviewModal(true)}
-                      className="py-2.5 px-3 rounded-xl btn-glass text-xs font-semibold text-[#E8C875] flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="py-2.5 px-3 rounded-xl btn-glass text-xs font-semibold text-[#A5B4FC] flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Smartphone className="w-3.5 h-3.5" />
                       <span>Vista previa</span>
@@ -1190,10 +1205,10 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2">
-                  <CategoryIcon iconKey={personality.iconKey} className="w-5 h-5 text-[#D8B25A]" />
+                  <CategoryIcon iconKey={personality.iconKey} className="w-5 h-5 text-[#818CF8]" />
                   <h2 className="text-lg font-bold text-white">Mi página pública</h2>
                 </div>
-                <p className="text-xs text-[#8EA3BE] mt-0.5">
+                <p className="text-xs text-[#8B93A7] mt-0.5">
                   Personaliza colores, logotipo y promociones tal como los verán tus {personality.clientPlural.toLowerCase()} al reservar.
                 </p>
               </div>
@@ -1202,7 +1217,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowPreviewModal(true)}
-                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl btn-glass text-[#E8C875] text-xs font-semibold cursor-pointer"
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl btn-glass text-[#A5B4FC] text-xs font-semibold cursor-pointer"
                 >
                   <Smartphone className="w-3.5 h-3.5" />
                   <span>Vista previa</span>
@@ -1230,15 +1245,15 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               <div className="glass-card rounded-2xl p-5 space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <Palette className="w-4 h-4 text-[#D8B25A]" />
+                    <Palette className="w-4 h-4 text-[#818CF8]" />
                     <h3 className="text-sm font-bold text-white">Colores de tu marca</h3>
                   </div>
-                  <span className="text-[11px] text-[#8EA3BE] font-medium">{personality.label}</span>
+                  <span className="text-[11px] text-[#8B93A7] font-medium">{personality.label}</span>
                 </div>
 
                 <div className="space-y-3">
                   <div>
-                    <label className="text-xs font-medium text-[#B6C6DA] block mb-1.5">Color principal (encabezado y acentos)</label>
+                    <label className="text-xs font-medium text-[#C7CFDF] block mb-1.5">Color principal (encabezado y acentos)</label>
                     <div className="flex items-center gap-3">
                       <input
                         type="color"
@@ -1256,7 +1271,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   </div>
 
                   <div>
-                    <label className="text-xs font-medium text-[#B6C6DA] block mb-1.5">Color secundario (botones y etiquetas)</label>
+                    <label className="text-xs font-medium text-[#C7CFDF] block mb-1.5">Color secundario (botones y etiquetas)</label>
                     <div className="flex items-center gap-3">
                       <input
                         type="color"
@@ -1293,12 +1308,12 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               {/* Logotipo y botón */}
               <div className="glass-card rounded-2xl p-5 space-y-4">
                 <div className="flex items-center gap-2">
-                  <MousePointerClick className="w-4 h-4 text-[#D8B25A]" />
+                  <MousePointerClick className="w-4 h-4 text-[#818CF8]" />
                   <h3 className="text-sm font-bold text-white">Botón principal y logotipo</h3>
                 </div>
 
                 <div>
-                  <label className="text-xs font-medium text-[#B6C6DA] block mb-1.5">Texto del botón para agendar</label>
+                  <label className="text-xs font-medium text-[#C7CFDF] block mb-1.5">Texto del botón para agendar</label>
                   <input
                     type="text"
                     value={storefrontCtaText}
@@ -1309,13 +1324,13 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 </div>
 
                 <div className="pt-2 border-t border-white/[0.08]">
-                  <label className="text-xs font-medium text-[#B6C6DA] block mb-2">Logotipo de tu negocio</label>
+                  <label className="text-xs font-medium text-[#C7CFDF] block mb-2">Logotipo de tu negocio</label>
                   <div className="flex items-center gap-3">
                     <div className="w-12 h-12 rounded-xl glass-subcard flex items-center justify-center overflow-hidden shrink-0">
                       {storefrontLogoUrl ? (
                         <img src={storefrontLogoUrl} alt="Logotipo" className="w-full h-full object-contain" />
                       ) : (
-                        <Store className="w-5 h-5 text-[#8EA3BE]" />
+                        <Store className="w-5 h-5 text-[#8B93A7]" />
                       )}
                     </div>
 
@@ -1330,7 +1345,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                       type="button"
                       onClick={() => logoFileRef.current?.click()}
                       disabled={uploadingMedia}
-                      className="px-3.5 py-2 rounded-xl btn-glass text-xs font-semibold text-[#E8C875] flex items-center gap-1.5 cursor-pointer"
+                      className="px-3.5 py-2 rounded-xl btn-glass text-xs font-semibold text-[#A5B4FC] flex items-center gap-1.5 cursor-pointer"
                     >
                       {uploadingMedia ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
                       <span>{storefrontLogoUrl ? 'Cambiar logotipo' : 'Subir logotipo'}</span>
@@ -1345,7 +1360,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             <div className="glass-card rounded-2xl p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <ImageIcon className="w-4 h-4 text-[#D8B25A]" />
+                  <ImageIcon className="w-4 h-4 text-[#818CF8]" />
                   <h3 className="text-sm font-bold text-white">Avisos destacados en portada</h3>
                 </div>
                 <div className="flex items-center gap-2">
@@ -1370,11 +1385,11 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               </div>
 
               {showAddBanner && (
-                <div className="glass-subcard rounded-2xl p-4 space-y-3 border border-[#D8B25A]/30">
+                <div className="glass-subcard rounded-2xl p-4 space-y-3 border border-[#818CF8]/30">
                   <h4 className="text-xs font-bold text-white">Crear aviso en portada</h4>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Título</label>
+                      <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">Título</label>
                       <input
                         type="text"
                         placeholder={personality.promoPlaceholder}
@@ -1384,7 +1399,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Subtítulo</label>
+                      <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">Subtítulo</label>
                       <input
                         type="text"
                         placeholder="ej. Válido de lunes a jueves"
@@ -1394,7 +1409,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Etiqueta breve</label>
+                      <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">Etiqueta breve</label>
                       <input
                         type="text"
                         placeholder="ej. Recomendado o Nuevo"
@@ -1404,7 +1419,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Precio o beneficio (opcional)</label>
+                      <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">Precio o beneficio (opcional)</label>
                       <input
                         type="text"
                         placeholder="ej. $450 MXN"
@@ -1426,7 +1441,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                       type="button"
                       disabled={uploadingMedia}
                       onClick={() => newBannerFileRef.current?.click()}
-                      className="px-3 py-1.5 rounded-lg btn-glass text-xs font-semibold text-[#E8C875] flex items-center gap-1.5 cursor-pointer"
+                      className="px-3 py-1.5 rounded-lg btn-glass text-xs font-semibold text-[#A5B4FC] flex items-center gap-1.5 cursor-pointer"
                     >
                       <Upload className="w-3.5 h-3.5" />
                       <span>{uploadingMedia ? 'Subiendo...' : 'Subir foto o video'}</span>
@@ -1439,7 +1454,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowAddBanner(false)}
-                      className="px-3 py-1.5 rounded-lg text-xs font-semibold text-[#8EA3BE] hover:text-white cursor-pointer"
+                      className="px-3 py-1.5 rounded-lg text-xs font-semibold text-[#8B93A7] hover:text-white cursor-pointer"
                     >
                       Cancelar
                     </button>
@@ -1455,7 +1470,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               )}
 
               {storefrontBanners.length === 0 ? (
-                <p className="text-xs text-[#8EA3BE] py-2">
+                <p className="text-xs text-[#8B93A7] py-2">
                   No tienes avisos en portada todavía. Agrega uno o usa ejemplos sugeridos y guarda tus cambios.
                 </p>
               ) : (
@@ -1464,18 +1479,18 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                     <div key={b.id} className="glass-subcard p-3.5 rounded-xl flex items-center justify-between gap-3">
                       <div className="min-w-0 flex-1">
                         {b.tag && (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#D8B25A]/15 text-[#E8C875] mb-1 inline-block">
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#818CF8]/15 text-[#A5B4FC] mb-1 inline-block">
                             {b.tag}
                           </span>
                         )}
                         <p className="text-xs font-bold text-white truncate">{b.title}</p>
-                        <p className="text-[11px] text-[#8EA3BE] truncate">{b.subtitle}</p>
-                        {b.price && <p className="text-xs font-bold text-[#E8C875] mt-0.5 tabular-nums">{b.price}</p>}
+                        <p className="text-[11px] text-[#8B93A7] truncate">{b.subtitle}</p>
+                        {b.price && <p className="text-xs font-bold text-[#A5B4FC] mt-0.5 tabular-nums">{b.price}</p>}
                       </div>
                       <button
                         type="button"
                         onClick={() => handleRemoveBanner(b.id)}
-                        className="p-1.5 rounded-lg btn-glass text-[#8EA3BE] hover:text-rose-400 cursor-pointer shrink-0"
+                        className="p-1.5 rounded-lg btn-glass text-[#8B93A7] hover:text-rose-400 cursor-pointer shrink-0"
                         title="Eliminar aviso"
                       >
                         <X className="w-3.5 h-3.5" />
@@ -1486,7 +1501,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               )}
             </div>
 
-            <Suspense fallback={<div className="p-6 text-center text-xs text-[#8EA3BE]">Cargando promociones...</div>}>
+            <Suspense fallback={<div className="p-6 text-center text-xs text-[#8B93A7]">Cargando promociones...</div>}>
               <PromotionsSection businessId={business?.id} personality={personality} isDemoMode={isDemoMode} />
             </Suspense>
           </main>
@@ -1498,7 +1513,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-lg font-bold text-white">Catálogo de servicios</h2>
-                <p className="text-xs text-[#8EA3BE] mt-0.5">
+                <p className="text-xs text-[#8B93A7] mt-0.5">
                   Define precios, duración y disponibilidad para tus {personality.clientPlural.toLowerCase()}.
                 </p>
               </div>
@@ -1513,7 +1528,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             {showAddService && (
               <form onSubmit={handleCreateNewService} className="glass-card-gold rounded-2xl p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                 <div className="sm:col-span-2">
-                  <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Nombre del servicio *</label>
+                  <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">Nombre del servicio *</label>
                   <input
                     type="text"
                     required
@@ -1524,7 +1539,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Precio (MXN) *</label>
+                  <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">Precio (MXN) *</label>
                   <input
                     type="number"
                     required
@@ -1536,7 +1551,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Categoría</label>
+                  <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">Categoría</label>
                   <input
                     type="text"
                     value={newSvcCategory}
@@ -1545,7 +1560,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Duración (min)</label>
+                  <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">Duración (min)</label>
                   <input
                     type="number"
                     min={5}
@@ -1556,7 +1571,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Tiempo entre citas (min)</label>
+                  <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">Tiempo entre citas (min)</label>
                   <input
                     type="number"
                     min={0}
@@ -1570,20 +1585,20 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 {personality.supportsRetouches && (
                   <>
                     <div>
-                      <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Tipo de servicio</label>
+                      <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">Tipo de servicio</label>
                       <select
                         value={newSvcKind}
                         onChange={e => setNewSvcKind(e.target.value as ServiceKind)}
                         className="w-full glass-input rounded-xl px-3 py-2 text-xs"
                       >
-                        <option value="base" className="bg-[#0B1528]">Servicio base</option>
-                        <option value="retouch_2w" className="bg-[#0B1528]">Retoque 2 semanas</option>
-                        <option value="retouch_3w" className="bg-[#0B1528]">Retoque 3 semanas</option>
-                        <option value="renewal" className="bg-[#0B1528]">Renovación completa</option>
+                        <option value="base" className="bg-[#12141A]">Servicio base</option>
+                        <option value="retouch_2w" className="bg-[#12141A]">Retoque 2 semanas</option>
+                        <option value="retouch_3w" className="bg-[#12141A]">Retoque 3 semanas</option>
+                        <option value="renewal" className="bg-[#12141A]">Renovación completa</option>
                       </select>
                     </div>
                     <div>
-                      <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">
+                      <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">
                         {(newSvcKind === 'retouch_2w' || newSvcKind === 'retouch_3w') ? 'Servicio base asociado' : 'Ciclo de renovación (días)'}
                       </label>
                       {(newSvcKind === 'retouch_2w' || newSvcKind === 'retouch_3w') ? (
@@ -1593,9 +1608,9 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                           required
                           className="w-full glass-input rounded-xl px-3 py-2 text-xs"
                         >
-                          <option value="" className="bg-[#0B1528]">Selecciona servicio base...</option>
+                          <option value="" className="bg-[#12141A]">Selecciona servicio base...</option>
                           {dbServices.filter(s => s.serviceKind === 'base').map(base => (
-                            <option key={base.id} value={base.id} className="bg-[#0B1528]">{base.name}</option>
+                            <option key={base.id} value={base.id} className="bg-[#12141A]">{base.name}</option>
                           ))}
                         </select>
                       ) : (
@@ -1612,12 +1627,12 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 )}
 
                 <div className="sm:col-span-2 flex flex-wrap items-center gap-3">
-                  <label className="flex items-center gap-2 text-xs text-[#E8C875] font-semibold cursor-pointer">
+                  <label className="flex items-center gap-2 text-xs text-[#A5B4FC] font-semibold cursor-pointer">
                     <input
                       type="checkbox"
                       checked={newSvcVip}
                       onChange={e => setNewSvcVip(e.target.checked)}
-                      className="accent-[#D8B25A]"
+                      className="accent-[#818CF8]"
                     />
                     <Crown className="w-3.5 h-3.5" />
                     <span>Destacar como VIP</span>
@@ -1634,7 +1649,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                     type="button"
                     disabled={uploadingMedia}
                     onClick={() => svcNewFileRef.current?.click()}
-                    className="px-3 py-2 rounded-xl btn-glass text-xs font-semibold text-[#E8C875] flex items-center gap-1.5 cursor-pointer"
+                    className="px-3 py-2 rounded-xl btn-glass text-xs font-semibold text-[#A5B4FC] flex items-center gap-1.5 cursor-pointer"
                   >
                     <Upload className="w-3.5 h-3.5" />
                     <span>{newSvcMediaUrl ? 'Archivo cargado' : 'Foto o video'}</span>
@@ -1645,7 +1660,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowAddService(false)}
-                    className="px-4 py-2 rounded-xl btn-glass text-[#8EA3BE] text-xs font-semibold cursor-pointer"
+                    className="px-4 py-2 rounded-xl btn-glass text-[#8B93A7] text-xs font-semibold cursor-pointer"
                   >
                     Cancelar
                   </button>
@@ -1664,7 +1679,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               <div className="glass-card rounded-2xl p-8 text-center space-y-2">
                 <Briefcase className="w-8 h-8 text-[#506684] mx-auto" />
                 <p className="text-sm font-bold text-white">Tu catálogo está vacío</p>
-                <p className="text-xs text-[#8EA3BE]">
+                <p className="text-xs text-[#8B93A7]">
                   Agrega tus servicios con precio y duración para que tus {personality.clientPlural.toLowerCase()} puedan reservar.
                 </p>
               </div>
@@ -1681,7 +1696,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                           <img src={svc.mediaUrl} alt={svc.name} className="w-12 h-12 rounded-xl object-cover shrink-0 border border-white/15" />
                         )
                       ) : (
-                        <div className="w-12 h-12 rounded-xl glass-subcard flex items-center justify-center shrink-0 text-[#D8B25A]">
+                        <div className="w-12 h-12 rounded-xl glass-subcard flex items-center justify-center shrink-0 text-[#818CF8]">
                           {svc.isVip ? <Crown className="w-5 h-5" /> : <Briefcase className="w-5 h-5" />}
                         </div>
                       )}
@@ -1698,13 +1713,13 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                               </span>
                             )}
                             {svc.isVip && (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#D8B25A]/20 text-[#E8C875] border border-[#D8B25A]/40">
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#818CF8]/20 text-[#A5B4FC] border border-[#818CF8]/40">
                                 VIP
                               </span>
                             )}
                           </div>
                         </div>
-                        <p className="text-xs text-[#8EA3BE] mt-1">
+                        <p className="text-xs text-[#8B93A7] mt-1">
                           {svc.durationMinutes} min{svc.bufferMinutes > 0 ? ` · ${svc.bufferMinutes} min entre citas` : ''} · {svc.category || 'General'}
                         </p>
                       </div>
@@ -1741,7 +1756,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                         </div>
                       ) : (
                         <div className="flex items-center gap-2">
-                          <span className="text-base font-bold text-[#E8C875] tabular-nums">
+                          <span className="text-base font-bold text-[#A5B4FC] tabular-nums">
                             ${svc.price.toLocaleString()} MXN
                           </span>
                           <button
@@ -1749,7 +1764,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                               setEditingPriceId(svc.id)
                               setTempPrice(svc.price)
                             }}
-                            className="p-1.5 rounded-lg btn-glass text-[#9AB0CA] hover:text-white cursor-pointer"
+                            className="p-1.5 rounded-lg btn-glass text-[#9AA3B8] hover:text-white cursor-pointer"
                             title="Editar precio"
                           >
                             <Pencil className="w-3.5 h-3.5" />
@@ -1769,7 +1784,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                           type="button"
                           onClick={() => svcCardFileRefs.current[svc.id]?.click()}
                           disabled={uploadingMedia}
-                          className="p-1.5 rounded-lg btn-glass text-[#9AB0CA] hover:text-white cursor-pointer"
+                          className="p-1.5 rounded-lg btn-glass text-[#9AA3B8] hover:text-white cursor-pointer"
                           title="Subir foto o video"
                         >
                           <Camera className="w-3.5 h-3.5" />
@@ -1779,8 +1794,8 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                           onClick={() => !guardDemo() && updateServiceOptions(svc.id, { isVip: !svc.isVip })}
                           className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg border transition cursor-pointer ${
                             svc.isVip
-                              ? 'bg-[#D8B25A]/20 text-[#E8C875] border-[#D8B25A]/45'
-                              : 'glass-subcard text-[#8EA3BE] hover:text-white'
+                              ? 'bg-[#818CF8]/20 text-[#A5B4FC] border-[#818CF8]/45'
+                              : 'glass-subcard text-[#8B93A7] hover:text-white'
                           }`}
                           title="Destacar servicio"
                         >
@@ -1812,7 +1827,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-lg font-bold text-white">Equipo de {personality.staffPlural.toLowerCase()}</h2>
-                <p className="text-xs text-[#8EA3BE] mt-0.5">
+                <p className="text-xs text-[#8B93A7] mt-0.5">
                   Actualiza disponibilidad en turno, roles y fotografías de perfil.
                 </p>
               </div>
@@ -1827,7 +1842,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             {showAddStaff && (
               <form onSubmit={handleCreateNewStaff} className="glass-card-gold rounded-2xl p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Nombre completo</label>
+                  <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">Nombre completo</label>
                   <input
                     type="text"
                     required
@@ -1838,7 +1853,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Puesto o especialidad</label>
+                  <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">Puesto o especialidad</label>
                   <input
                     type="text"
                     required
@@ -1859,7 +1874,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowAddStaff(false)}
-                    className="p-2 rounded-xl btn-glass text-[#8EA3BE] hover:text-white cursor-pointer"
+                    className="p-2 rounded-xl btn-glass text-[#8B93A7] hover:text-white cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -1869,7 +1884,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
             <div className="space-y-3">
               {dbStaff.length === 0 ? (
-                <div className="glass-card rounded-2xl p-8 text-center text-xs text-[#8EA3BE]">
+                <div className="glass-card rounded-2xl p-8 text-center text-xs text-[#8B93A7]">
                   Aún no hay {personality.staffPlural.toLowerCase()} registrados. Usa "Añadir {personality.staffSingular.toLowerCase()}" para crear tu equipo.
                 </div>
               ) : dbStaff.map(sp => {
@@ -1896,7 +1911,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                         className="absolute inset-0 bg-black/60 rounded-full flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition text-[10px] font-semibold text-white cursor-pointer"
                         title="Cambiar foto"
                       >
-                        {uploadingMedia ? <Loader2 className="w-4 h-4 animate-spin text-[#D8B25A]" /> : <Camera className="w-4 h-4" />}
+                        {uploadingMedia ? <Loader2 className="w-4 h-4 animate-spin text-[#818CF8]" /> : <Camera className="w-4 h-4" />}
                       </button>
                     </div>
 
@@ -1909,13 +1924,13 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                         <button
                           type="button"
                           onClick={() => avatarFileRefs.current[sp.id]?.click()}
-                          className="flex items-center gap-1 text-[11px] text-[#E8C875] btn-glass px-2 py-0.5 rounded-lg cursor-pointer"
+                          className="flex items-center gap-1 text-[11px] text-[#A5B4FC] btn-glass px-2 py-0.5 rounded-lg cursor-pointer"
                         >
                           <Pencil className="w-2.5 h-2.5" />
                           <span>Cambiar foto</span>
                         </button>
                       </div>
-                      <p className="text-xs text-[#8EA3BE]">{sp.role}</p>
+                      <p className="text-xs text-[#8B93A7]">{sp.role}</p>
                     </div>
 
                     <div className="flex items-center gap-1.5 glass-subcard p-1 rounded-xl w-fit">
@@ -1926,8 +1941,8 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                           onClick={() => !guardDemo() && toggleStaffStatus(sp.id, st)}
                           className={`text-xs font-semibold px-3 py-1.5 rounded-lg transition cursor-pointer ${
                             currentStatus === st
-                              ? 'bg-[#D8B25A] text-[#070D19]'
-                              : 'text-[#8EA3BE] hover:text-white'
+                              ? 'bg-[#818CF8] text-[#FFFFFF]'
+                              : 'text-[#8B93A7] hover:text-white'
                           }`}
                         >
                           {statusConfig[st].label}
@@ -1936,11 +1951,11 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                     </div>
 
                     <div className="text-left md:text-right shrink-0 tabular-nums">
-                      <p className="text-[11px] text-[#8EA3BE]">Recurrencia</p>
-                      <p className="text-sm font-bold text-[#E8C875]">
+                      <p className="text-[11px] text-[#8B93A7]">Recurrencia</p>
+                      <p className="text-sm font-bold text-[#A5B4FC]">
                         {sp.retentionRate > 0 ? `${sp.retentionRate}%` : 'Sin datos'}
                       </p>
-                      <p className="text-[11px] text-[#8EA3BE]">{sp.avgDurationMinutes} min promedio</p>
+                      <p className="text-[11px] text-[#8B93A7]">{sp.avgDurationMinutes} min promedio</p>
                     </div>
                   </div>
                 )
@@ -1955,7 +1970,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-lg font-bold text-white">Finanzas y cobros</h2>
-                <p className="text-xs text-[#8EA3BE] mt-0.5">Resumen financiero de los últimos {analytics.period_days} días</p>
+                <p className="text-xs text-[#8B93A7] mt-0.5">Resumen financiero de los últimos {analytics.period_days} días</p>
               </div>
               <div className="flex items-center gap-1.5 glass-subcard p-1 rounded-xl">
                 {([7, 30, 90] as const).map(d => (
@@ -1964,7 +1979,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                     type="button"
                     onClick={() => setPeriodDays(d)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                      periodDays === d ? 'bg-[#D8B25A] text-[#070D19]' : 'text-[#8EA3BE] hover:text-white'
+                      periodDays === d ? 'bg-[#818CF8] text-[#FFFFFF]' : 'text-[#8B93A7] hover:text-white'
                     }`}
                   >
                     {d}d
@@ -1978,12 +1993,12 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               <div className="flex items-center justify-between mb-3">
                 <div>
                   <p className="text-sm font-bold text-white">Cuenta bancaria receptora (CLABE)</p>
-                  <p className="text-xs text-[#8EA3BE]">Los depósitos de tus reservas en línea se envían a esta cuenta</p>
+                  <p className="text-xs text-[#8B93A7]">Los depósitos de tus reservas en línea se envían a esta cuenta</p>
                 </div>
                 {!editingClabe && (
                   <button
                     onClick={() => setEditingClabe(true)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl btn-glass text-xs font-semibold text-[#E8C875] cursor-pointer"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl btn-glass text-xs font-semibold text-[#A5B4FC] cursor-pointer"
                   >
                     <Pencil className="w-3.5 h-3.5" /> Editar CLABE
                   </button>
@@ -2028,28 +2043,28 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               <div className="glass-card-gold rounded-2xl p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <p className="text-[11px] font-semibold text-[#D8B25A] uppercase tracking-wider">
+                    <p className="text-[11px] font-semibold text-[#818CF8] uppercase tracking-wider">
                       Plan {analytics.maintenance_plan === 'fixed' ? 'Fijo mensual' : 'Flexible por reserva'}
                     </p>
                     <h3 className="text-base font-bold text-white">
                       Activación de plataforma (${Number(analytics.setup_total_amount ?? 0).toLocaleString()} MXN)
                     </h3>
                   </div>
-                  <span className="px-3 py-1 rounded-full text-xs font-bold bg-[#D8B25A]/15 text-[#E8C875] border border-[#D8B25A]/35 tabular-nums">
+                  <span className="px-3 py-1 rounded-full text-xs font-bold bg-[#818CF8]/15 text-[#A5B4FC] border border-[#818CF8]/35 tabular-nums">
                     {Number(analytics.setup_progress_pct ?? 0)}% cubierto
                   </span>
                 </div>
 
                 <div className="h-2.5 rounded-full bg-white/[0.06] overflow-hidden">
                   <div
-                    className="h-full bg-gradient-to-r from-[#D8B25A] to-emerald-400 transition-all duration-500"
+                    className="h-full bg-gradient-to-r from-[#818CF8] to-emerald-400 transition-all duration-500"
                     style={{ width: `${Math.min(100, Number(analytics.setup_progress_pct ?? 0))}%` }}
                   />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs tabular-nums">
                   <div className="glass-subcard rounded-xl p-3">
-                    <p className="text-[#8EA3BE]">
+                    <p className="text-[#8B93A7]">
                       Abonado (${Number(analytics.setup_installment_per_booking ?? 0)}/cita)
                     </p>
                     <p className="text-base font-bold text-emerald-400 mt-0.5">
@@ -2057,13 +2072,13 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                     </p>
                   </div>
                   <div className="glass-subcard rounded-xl p-3">
-                    <p className="text-[#8EA3BE]">Saldo pendiente</p>
-                    <p className="text-base font-bold text-[#E8C875] mt-0.5">
+                    <p className="text-[#8B93A7]">Saldo pendiente</p>
+                    <p className="text-base font-bold text-[#A5B4FC] mt-0.5">
                       ${Math.max(0, Number(analytics.setup_total_amount ?? 0) - Number(analytics.setup_paid_amount ?? 0)).toLocaleString()} MXN
                     </p>
                   </div>
                   <div className="glass-subcard rounded-xl p-3">
-                    <p className="text-[#8EA3BE]">Neto actual por anticipo</p>
+                    <p className="text-[#8B93A7]">Neto actual por anticipo</p>
                     <p className="text-base font-bold text-white mt-0.5">
                       ${Number(analytics.current_net_per_deposit ?? 0).toLocaleString()} MXN
                     </p>
@@ -2085,14 +2100,14 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   <h3 className="text-sm font-bold text-white tabular-nums mt-0.5">
                     Saldo en cuenta: ${Number(analytics.platform_balance_due ?? business?.platformBalanceDue ?? 0).toLocaleString()} MXN
                   </h3>
-                  <p className="text-xs text-[#8EA3BE] mt-0.5 leading-snug">
+                  <p className="text-xs text-[#8B93A7] mt-0.5 leading-snug">
                     Cuando tus {personality.clientPlural.toLowerCase()} pagan por transferencia directa a tu cuenta, la cuota correspondiente se compensa automáticamente en los siguientes anticipos con tarjeta.
                   </p>
                 </div>
               </div>
               <div className="text-left sm:text-right shrink-0 tabular-nums">
-                <span className="text-[11px] font-medium text-[#8EA3BE] block">Por validar</span>
-                <span className="text-base font-bold text-[#E8C875]">{analytics.pending_spei_count ?? 0} citas</span>
+                <span className="text-[11px] font-medium text-[#8B93A7] block">Por validar</span>
+                <span className="text-base font-bold text-[#A5B4FC]">{analytics.pending_spei_count ?? 0} citas</span>
               </div>
             </div>
 
@@ -2111,15 +2126,15 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   ? [{ label: 'Cuota de operación de plataforma', value: `-$${Number(analytics.total_maintenance_fees ?? 0).toLocaleString()} MXN`, color: 'text-amber-300' }]
                   : []),
                 ...(Number(analytics.total_setup_installments ?? 0) > 0
-                  ? [{ label: 'Abono a activación', value: `-$${Number(analytics.total_setup_installments ?? 0).toLocaleString()} MXN`, color: 'text-[#E8C875]' }]
+                  ? [{ label: 'Abono a activación', value: `-$${Number(analytics.total_setup_installments ?? 0).toLocaleString()} MXN`, color: 'text-[#A5B4FC]' }]
                   : []),
                 { label: `Neto para tu ${personality.venueNoun} (anticipos)`, value: `$${Number(analytics.net_business_deposits ?? 0).toLocaleString()} MXN`, color: 'text-emerald-400' },
                 { label: `Saldo pendiente por cobrar en ${personality.venueNoun}`, value: `$${analytics.remaining_receivable.toLocaleString()} MXN`, color: 'text-white' },
                 { label: 'Ticket promedio', value: `$${analytics.avg_ticket.toLocaleString()} MXN`, color: 'text-white' },
-                { label: 'Completadas · Canceladas · Inasistencias', value: `${analytics.completed_count} · ${analytics.cancelled_count} · ${analytics.no_show_count ?? 0}`, color: 'text-[#9AB0CA]' },
+                { label: 'Completadas · Canceladas · Inasistencias', value: `${analytics.completed_count} · ${analytics.cancelled_count} · ${analytics.no_show_count ?? 0}`, color: 'text-[#9AA3B8]' },
               ].map(r => (
                 <div key={r.label} className="flex items-center justify-between py-3 border-b border-white/[0.07] last:border-0 gap-3">
-                  <span className="text-xs sm:text-sm text-[#8EA3BE]">{r.label}</span>
+                  <span className="text-xs sm:text-sm text-[#8B93A7]">{r.label}</span>
                   <span className={`text-xs sm:text-sm font-bold tabular-nums shrink-0 ${r.color}`}>{r.value}</span>
                 </div>
               ))}
@@ -2130,7 +2145,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
         {/* ── INVENTARIO ──────────────────────────────────────── */}
         {section === 'inventario' && (
           <main className="flex-1 p-4 md:p-6 pb-24 md:pb-8 overflow-auto">
-            <Suspense fallback={<div className="py-12 text-center text-xs text-[#8EA3BE]">Cargando inventario...</div>}>
+            <Suspense fallback={<div className="py-12 text-center text-xs text-[#8B93A7]">Cargando inventario...</div>}>
               <InventorySection
                 items={inventoryItems}
                 loading={loadingInventory}
@@ -2150,7 +2165,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
         {/* ── MI PERFIL ───────────────────────────────────────── */}
         {section === 'perfil' && (
           <main className="flex-1 p-4 md:p-6 pb-24 md:pb-8 overflow-auto">
-            <Suspense fallback={<div className="py-12 text-center text-xs text-[#8EA3BE]">Cargando perfil...</div>}>
+            <Suspense fallback={<div className="py-12 text-center text-xs text-[#8B93A7]">Cargando perfil...</div>}>
               <PartnerProfileSection
                 partnerName={partnerName}
                 business={business}
@@ -2175,7 +2190,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h3 className="text-sm font-bold text-white">Imagen o video de portada</h3>
-                  <p className="text-xs text-[#8EA3BE]">Aparece en el encabezado de tu página de reservas</p>
+                  <p className="text-xs text-[#8B93A7]">Aparece en el encabezado de tu página de reservas</p>
                 </div>
 
                 <input
@@ -2202,7 +2217,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 </div>
               )}
 
-              <div className="relative h-44 rounded-2xl overflow-hidden border border-white/10 bg-[#0B1528] flex flex-col justify-end p-5">
+              <div className="relative h-44 rounded-2xl overflow-hidden border border-white/10 bg-[#12141A] flex flex-col justify-end p-5">
                 {business?.bannerUrl && (
                   business.bannerMediaType === 'video' ? (
                     <video src={business.bannerUrl} autoPlay muted loop playsInline className="absolute inset-0 w-full h-full object-cover opacity-65" />
@@ -2210,13 +2225,13 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                     <img src={business.bannerUrl} alt="Portada" className="absolute inset-0 w-full h-full object-cover opacity-65" />
                   )
                 )}
-                <div className="absolute inset-0 bg-gradient-to-t from-[#060B16] via-transparent to-transparent opacity-90" />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#0B0C10] via-transparent to-transparent opacity-90" />
                 <div className="relative z-10">
-                  <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#D8B25A] text-[#070D19] text-[10px] font-bold mb-1">
+                  <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#818CF8] text-[#FFFFFF] text-[10px] font-bold mb-1">
                     Vista previa de portada
                   </span>
                   <p className="text-white font-bold text-lg">{editName || 'Tu negocio'}</p>
-                  <p className="text-[#B6C6DA] text-xs">{editSubtitle || personality.description}</p>
+                  <p className="text-[#C7CFDF] text-xs">{editSubtitle || personality.description}</p>
                 </div>
               </div>
             </div>
@@ -2225,7 +2240,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             <form onSubmit={handleSaveProfile} className="glass-card rounded-2xl p-5 space-y-5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="text-xs font-medium text-[#B6C6DA] block mb-1.5">Nombre comercial</label>
+                  <label className="text-xs font-medium text-[#C7CFDF] block mb-1.5">Nombre comercial</label>
                   <input
                     type="text"
                     value={editName}
@@ -2235,21 +2250,21 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-medium text-[#B6C6DA] block mb-1.5">Giro del negocio</label>
+                  <label className="text-xs font-medium text-[#C7CFDF] block mb-1.5">Giro del negocio</label>
                   <select
                     value={editVerticalKey}
                     onChange={e => setEditVerticalKey(e.target.value as VerticalKey)}
                     className="w-full glass-input rounded-xl px-4 py-3 text-sm"
                   >
                     {VERTICAL_LIST.map(v => (
-                      <option key={v.id} value={v.id} className="bg-[#0B1528]">{v.label}</option>
+                      <option key={v.id} value={v.id} className="bg-[#12141A]">{v.label}</option>
                     ))}
                   </select>
                 </div>
               </div>
 
               <div>
-                <label className="text-xs font-medium text-[#B6C6DA] block mb-1.5">Descripción o especialidad</label>
+                <label className="text-xs font-medium text-[#C7CFDF] block mb-1.5">Descripción o especialidad</label>
                 <input
                   type="text"
                   value={editSubtitle}
@@ -2261,7 +2276,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="text-xs font-medium text-[#B6C6DA] block mb-1.5">Dirección</label>
+                  <label className="text-xs font-medium text-[#C7CFDF] block mb-1.5">Dirección</label>
                   <input
                     type="text"
                     value={editAddress}
@@ -2271,7 +2286,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-medium text-[#B6C6DA] block mb-1.5">WhatsApp de atención (10 dígitos o con lada)</label>
+                  <label className="text-xs font-medium text-[#C7CFDF] block mb-1.5">WhatsApp de atención (10 dígitos o con lada)</label>
                   <input
                     type="tel"
                     value={editWhatsapp}
@@ -2302,7 +2317,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl glass-subcard">
                 <div>
                   <p className="text-sm font-bold text-white">Permitir pagar al asistir</p>
-                  <p className="text-xs text-[#8EA3BE] mt-0.5">
+                  <p className="text-xs text-[#8B93A7] mt-0.5">
                     Tus {personality.clientPlural.toLowerCase()} pueden apartar su lugar y liquidar directamente en tu {personality.venueNoun}.
                   </p>
                 </div>
@@ -2325,7 +2340,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="text-sm font-bold text-white">Anticipo y cancelaciones</p>
-                    <p className="text-xs text-[#8EA3BE]">Define el anticipo solicitado y el plazo mínimo para cancelar sin cargo</p>
+                    <p className="text-xs text-[#8B93A7]">Define el anticipo solicitado y el plazo mínimo para cancelar sin cargo</p>
                   </div>
                   <button
                     type="button"
@@ -2338,19 +2353,19 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Tipo de anticipo</label>
+                    <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">Tipo de anticipo</label>
                     <select
                       value={editDepositType}
                       onChange={e => setEditDepositType(e.target.value as DepositType)}
                       className="w-full glass-input rounded-lg px-3 py-2 text-xs"
                     >
-                      <option value="none" className="bg-[#0B1528]">Sin anticipo</option>
-                      <option value="fixed" className="bg-[#0B1528]">Monto fijo (MXN)</option>
-                      <option value="percent" className="bg-[#0B1528]">Porcentaje (%)</option>
+                      <option value="none" className="bg-[#12141A]">Sin anticipo</option>
+                      <option value="fixed" className="bg-[#12141A]">Monto fijo (MXN)</option>
+                      <option value="percent" className="bg-[#12141A]">Porcentaje (%)</option>
                     </select>
                   </div>
                   <div>
-                    <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">
+                    <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">
                       {editDepositType === 'percent' ? 'Porcentaje (%)' : 'Monto (MXN)'}
                     </label>
                     <input
@@ -2364,7 +2379,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Anticipación para cancelar (horas)</label>
+                    <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">Anticipación para cancelar (horas)</label>
                     <input
                       type="number"
                       min={0}
@@ -2382,7 +2397,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="text-sm font-bold text-white">Horarios de atención</p>
-                    <p className="text-xs text-[#8EA3BE]">Días y horas disponibles para reservar en línea</p>
+                    <p className="text-xs text-[#8B93A7]">Días y horas disponibles para reservar en línea</p>
                   </div>
                   <button
                     type="button"
@@ -2406,7 +2421,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                               ...prev,
                               [key]: { ...dayCfg, active: e.target.checked },
                             }))}
-                            className="accent-[#D8B25A]"
+                            className="accent-[#818CF8]"
                           />
                           <span>{label}</span>
                         </label>
@@ -2421,7 +2436,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                               }))}
                               className="glass-input rounded-lg px-2.5 py-1 text-xs"
                             />
-                            <span className="text-xs text-[#8EA3BE]">a</span>
+                            <span className="text-xs text-[#8B93A7]">a</span>
                             <input
                               type="time"
                               value={dayCfg.end}
@@ -2433,7 +2448,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                             />
                           </div>
                         ) : (
-                          <span className="text-xs text-[#8EA3BE] italic">Cerrado</span>
+                          <span className="text-xs text-[#8B93A7] italic">Cerrado</span>
                         )}
                       </div>
                     )
@@ -2457,8 +2472,8 @@ export const CockpitPage: React.FC<CockpitProps> = ({
           <div className="md:hidden fixed inset-0 z-40 bg-black/65 backdrop-blur-sm flex flex-col justify-end" onClick={() => setMobileMoreOpen(false)}>
             <div className="glass-sidebar border-t border-white/10 rounded-t-3xl p-5 pb-20 space-y-4 max-h-[82vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
               <div className="flex items-center justify-between pb-2 border-b border-white/[0.08]">
-                <span className="text-xs font-bold text-[#D8B25A] uppercase tracking-wider">Menú de navegación</span>
-                <button type="button" onClick={() => setMobileMoreOpen(false)} className="p-1 text-[#8EA3BE] hover:text-white cursor-pointer">
+                <span className="text-xs font-bold text-[#818CF8] uppercase tracking-wider">Menú de navegación</span>
+                <button type="button" onClick={() => setMobileMoreOpen(false)} className="p-1 text-[#8B93A7] hover:text-white cursor-pointer">
                   <X className="w-4 h-4" />
                 </button>
               </div>
@@ -2470,14 +2485,14 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   className="w-full glass-input rounded-xl px-3 py-2 text-xs"
                 >
                   {linkedBusinesses.map(b => (
-                    <option key={b.id} value={b.id} className="bg-[#0B1528]">{b.name}</option>
+                    <option key={b.id} value={b.id} className="bg-[#12141A]">{b.name}</option>
                   ))}
                 </select>
               )}
 
               {navGroups.map(group => (
                 <div key={group.title} className="space-y-1.5">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#68809E] px-1">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#6B7387] px-1">
                     {group.title}
                   </p>
                   <div className="grid grid-cols-2 gap-2">
@@ -2493,11 +2508,11 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                           }}
                           className={`flex items-center gap-2.5 px-3.5 py-3 rounded-xl text-xs font-semibold border transition cursor-pointer ${
                             active
-                              ? 'bg-[#D8B25A]/15 text-[#E8C875] border-[#D8B25A]/45'
-                              : 'glass-subcard text-[#B6C6DA]'
+                              ? 'bg-[#818CF8]/15 text-[#A5B4FC] border-[#818CF8]/45'
+                              : 'glass-subcard text-[#C7CFDF]'
                           }`}
                         >
-                          <span className={active ? 'text-[#D8B25A]' : 'text-[#8EA3BE]'}>{n.icon}</span>
+                          <span className={active ? 'text-[#818CF8]' : 'text-[#8B93A7]'}>{n.icon}</span>
                           <span className="truncate">{n.label}</span>
                         </button>
                       )
@@ -2528,7 +2543,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 type="button"
                 onClick={() => { setSection(n.id); setMobileMoreOpen(false) }}
                 className={`flex-1 min-w-0 flex flex-col items-center gap-1 py-2.5 px-1 transition cursor-pointer ${
-                  active ? 'text-[#D8B25A]' : 'text-[#8EA3BE]'
+                  active ? 'text-[#818CF8]' : 'text-[#8B93A7]'
                 }`}
               >
                 {n.icon}
@@ -2541,8 +2556,8 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             onClick={() => setMobileMoreOpen(v => !v)}
             className={`flex-1 min-w-0 flex flex-col items-center gap-1 py-2.5 px-1 transition cursor-pointer ${
               mobileMoreOpen || ['staff', 'inventario', 'escaparate', 'contabilidad', 'perfil', 'ajustes'].includes(section)
-                ? 'text-[#D8B25A]'
-                : 'text-[#8EA3BE]'
+                ? 'text-[#818CF8]'
+                : 'text-[#8B93A7]'
             }`}
           >
             <Menu className="w-4 h-4" />

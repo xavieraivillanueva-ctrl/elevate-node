@@ -3,7 +3,7 @@ import {
   Calendar, Clock, MapPin, User, CheckCircle2, XCircle,
   Loader2, MessageCircle, ArrowLeft, RefreshCw, AlertTriangle, Wallet, CreditCard, Upload
 } from 'lucide-react'
-import { supabase } from '../lib/supabase'
+import { supabase, supabaseUrl, supabaseAnonKey } from '../lib/supabase'
 import { ElevateLogo } from '../components/ElevateLogo'
 import { useAvailability, getDaySchedule } from '../hooks/useAvailability'
 import { translateUserError } from '../lib/uiUtils'
@@ -244,12 +244,12 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
     setErrorMsg(null)
     setActionMsg(null)
     try {
-      const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/capture-or-refund-payment`, {
+      const res = await fetch(`${supabaseUrl}/functions/v1/capture-or-refund-payment`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY,
-          'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
+          'apikey': supabaseAnonKey,
+          'Authorization': `Bearer ${supabaseAnonKey}`,
         },
         body: JSON.stringify({
           action: 'refund_or_release',

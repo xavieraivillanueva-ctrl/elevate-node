@@ -12,7 +12,7 @@ import { CATEGORIES, type PaymentCaptureMode, type SavedCard, type Service, type
 import { useBooking } from '../hooks/useBooking'
 import { useLiveBusiness } from '../hooks/useLiveBusiness'
 import { useAvailability, getDaySchedule, registerWaitlist } from '../hooks/useAvailability'
-import { supabase } from '../lib/supabase'
+import { supabase, supabaseUrl, supabaseAnonKey } from '../lib/supabase'
 import { loadStripe } from '@stripe/stripe-js'
 import { Elements } from '@stripe/react-stripe-js'
 import { StripePaymentForm } from '../components/StripePaymentForm'
@@ -20,6 +20,17 @@ import { StripePaymentForm } from '../components/StripePaymentForm'
 const stripeKey = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY as string | undefined
 const stripePromise = stripeKey && stripeKey.startsWith('pk_') ? loadStripe(stripeKey) : null
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function makeBookingToken(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+    const r = (Math.random() * 16) | 0
+    const v = c === 'x' ? r : (r & 0x3) | 0x8
+    return v.toString(16)
+  })
+}
 
 type Step = 'home' | 'step1' | 'step2' | 'step3' | 'step4' | 'step5'
 type PayMode = 'venue' | 'stripe' | 'spei_direct' | 'credit'
@@ -92,6 +103,7 @@ interface BusinessPageProps {
   onBack: () => void
   tab: 'inicio' | 'citas' | 'perfil' | 'ajustes'
   onTabChange: (t: 'inicio' | 'citas' | 'perfil' | 'ajustes') => void
+  onBookingFlowChange?: (inFlow: boolean) => void
   userId?: string
   userName: string
   userEmail?: string
@@ -100,6 +112,7 @@ interface BusinessPageProps {
 export const BusinessPage: React.FC<BusinessPageProps> = ({
   businessId,
   onBack,
+  onBookingFlowChange,
   userId,
   userName,
   userEmail = '',
@@ -129,6 +142,12 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   const [selectedService, setSelectedService] = useState<Service | null>(null)
   const [expandedBaseService, setExpandedBaseService] = useState<Service | null>(null)
   const [selectedStaff, setSelectedStaff] = useState<StaffMember | null>(null)
+  const [pendingManageToken, setPendingManageToken] = useState<string>(() => makeBookingToken())
+
+  useEffect(() => {
+    onBookingFlowChange?.(step !== 'home')
+    return () => onBookingFlowChange?.(false)
+  }, [step, onBookingFlowChange])
   const [selectedDateStr, setSelectedDateStr] = useState<string>(() => {
     const initial = generateDateSlots()
     return (initial.find(s => s.isAvailable) || initial[0]).fullDateStr
@@ -187,11 +206,11 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
     supabase.auth.getSession().then(async ({ data: { session } }) => {
       if (!active || !session?.access_token) return
       try {
-        const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/manage-payment-methods`, {
+        const res = await fetch(`${supabaseUrl}/functions/v1/manage-payment-methods`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY,
+            'apikey': supabaseAnonKey,
             'Authorization': `Bearer ${session.access_token}`,
           },
           body: JSON.stringify({ action: 'list' }),
@@ -324,6 +343,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
     setShowWaitlistForm(false)
     setWlSuccess(false)
     setWlError(null)
+    setPendingManageToken(makeBookingToken())
     resetBooking2()
   }
 
@@ -494,13 +514,13 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
         return
       }
       const { data: sessionData } = await supabase.auth.getSession()
-      const bearer = sessionData?.session?.access_token || import.meta.env.VITE_SUPABASE_ANON_KEY
+      const bearer = sessionData?.session?.access_token || supabaseAnonKey
 
-      const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/create-payment-intent`, {
+      const res = await fetch(`${supabaseUrl}/functions/v1/create-payment-intent`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY,
+          'apikey': supabaseAnonKey,
           'Authorization': `Bearer ${bearer}`,
         },
         body: JSON.stringify({
@@ -1334,6 +1354,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                       clientEmail,
                       appointmentDate: selectedSlot.fullDateStr,
                       timeSlot: selectedTime,
+                      manageToken: pendingManageToken,
                     }}
                     isSubmitting={bookingState === 'loading'}
                     onError={(err) => setSlotConflictMsg(err)}
@@ -1362,6 +1383,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                         paymentStatus: nextPayStatus,
                         stripePaymentIntentId: paymentIntentId,
                         stripeSessionId: paymentIntentId,
+                        manageToken: pendingManageToken,
                       })
                       if (token) {
                         setConfirmedMethodLabel(

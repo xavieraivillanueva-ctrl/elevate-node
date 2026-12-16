@@ -66,6 +66,7 @@ export default function App() {
   const [loading, setLoading]         = useState(!directBiz && !getManageTokenFromUrl())
   const [selectedBiz, setSelectedBiz] = useState<string | null>(directBiz)
   const [tab, setTab]                 = useState<BottomTab>(() => getInitialTabFromUrl())
+  const [inBookingFlow, setInBookingFlow] = useState(false)
   const [unreadCount, setUnreadCount] = useState(0)
   const [clientPhone, setClientPhone] = useState(() => {
     try { return localStorage.getItem('elevate_b2c_phone') || '' } catch { return '' }
@@ -275,6 +276,7 @@ export default function App() {
               onBack={handleBack}
               tab={tab === 'inicio' ? 'inicio' : 'perfil'}
               onTabChange={(next) => setTab(next === 'ajustes' ? 'perfil' : next)}
+              onBookingFlowChange={setInBookingFlow}
               userId={user?.isGuest ? undefined : user?.id}
               userName={user?.isGuest ? '' : (user?.fullName || user?.email?.split('@')[0] || '')}
               userEmail={user?.isGuest ? '' : (user?.email || '')}
@@ -285,40 +287,42 @@ export default function App() {
         </Suspense>
       )}
 
-      {/* Glass Floating Dock */}
-      <div className="fixed bottom-3 inset-x-0 z-40 px-4 pointer-events-none">
-        <nav className="max-w-md mx-auto glass-dock-light rounded-2xl px-2 py-1.5 pointer-events-auto">
-          <div className="grid grid-cols-4 gap-1">
-            {navItems.map(item => {
-              const isActive = tab === item.id
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => {
-                    setTab(item.id)
-                    if (item.id === 'inicio' && !selectedBiz) setView('lobby')
-                  }}
-                  className={`relative flex flex-col items-center justify-center gap-1 py-2 rounded-xl transition cursor-pointer ${
-                    isActive
-                      ? 'bg-[#0A1628] text-[#F4D584] shadow-sm'
-                      : 'text-[#5C6D85] hover:text-[#0A1628] hover:bg-[#0A1628]/[0.04]'
-                  }`}
-                >
-                  <span className="relative">
-                    {item.icon}
-                    {item.id === 'alertas' && unreadCount > 0 && (
-                      <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">
-                        {unreadCount}
-                      </span>
-                    )}
-                  </span>
-                  <span className="text-[10px] font-semibold leading-none">{item.label}</span>
-                </button>
-              )
-            })}
-          </div>
-        </nav>
-      </div>
+      {/* Glass Floating Dock (oculto durante el checkout para no tapar CTA) */}
+      {!(inBookingFlow && view === 'business' && tab === 'inicio') && (
+        <div className="fixed bottom-3 inset-x-0 z-40 px-4 pointer-events-none">
+          <nav className="max-w-md mx-auto glass-dock-light rounded-2xl px-2 py-1.5 pointer-events-auto">
+            <div className="grid grid-cols-4 gap-1">
+              {navItems.map(item => {
+                const isActive = tab === item.id
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => {
+                      setTab(item.id)
+                      if (item.id === 'inicio' && !selectedBiz) setView('lobby')
+                    }}
+                    className={`relative flex flex-col items-center justify-center gap-1 py-2 rounded-xl transition cursor-pointer ${
+                      isActive
+                        ? 'bg-[#0A1628] text-[#F4D584] shadow-sm'
+                        : 'text-[#5C6D85] hover:text-[#0A1628] hover:bg-[#0A1628]/[0.04]'
+                    }`}
+                  >
+                    <span className="relative">
+                      {item.icon}
+                      {item.id === 'alertas' && unreadCount > 0 && (
+                        <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">
+                          {unreadCount}
+                        </span>
+                      )}
+                    </span>
+                    <span className="text-[10px] font-semibold leading-none">{item.label}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </nav>
+        </div>
+      )}
     </div>
   )
 }

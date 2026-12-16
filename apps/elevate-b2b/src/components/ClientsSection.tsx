@@ -180,10 +180,10 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-white flex items-center gap-2">
-            <Users className="w-5 h-5 text-[#D8B25A]" />
+            <Users className="w-5 h-5 text-[#818CF8]" />
             <span>Directorio de {personality.clientPlural}</span>
           </h2>
-          <p className="text-xs text-[#8EA3BE] mt-0.5">
+          <p className="text-xs text-[#8B93A7] mt-0.5">
             {supportsRetouches
               ? 'Administra fichas técnicas, ciclos de retoque y seguimiento de visitas.'
               : `Consulta historial de visitas, notas de seguimiento y recordatorios para tus ${personality.clientPlural.toLowerCase()}.`}
@@ -202,7 +202,7 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
       {/* Buscador + Filtros */}
       <div className="flex flex-col sm:flex-row gap-2.5">
         <div className="flex-1 flex items-center gap-2 glass-input rounded-xl px-3.5 py-2.5">
-          <Search className="w-4 h-4 text-[#8EA3BE]" />
+          <Search className="w-4 h-4 text-[#8B93A7]" />
           <input
             type="text"
             placeholder="Buscar por nombre, teléfono o notas..."
@@ -217,8 +217,8 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
             onClick={() => setFilterMode('all')}
             className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
               filterMode === 'all'
-                ? 'bg-[#D8B25A] text-[#070D19] border-[#D8B25A]'
-                : 'glass-subcard text-[#8EA3BE] hover:text-white'
+                ? 'bg-[#818CF8] text-[#FFFFFF] border-[#818CF8]'
+                : 'glass-subcard text-[#8B93A7] hover:text-white'
             }`}
           >
             Todos ({clients.length})
@@ -228,8 +228,8 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
             onClick={() => setFilterMode('followup')}
             className={`px-3.5 py-2 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition cursor-pointer ${
               filterMode === 'followup'
-                ? 'bg-[#D8B25A] text-[#070D19] border-[#D8B25A]'
-                : 'glass-subcard text-[#E8C875] border-[#D8B25A]/30'
+                ? 'bg-[#818CF8] text-[#FFFFFF] border-[#818CF8]'
+                : 'glass-subcard text-[#A5B4FC] border-[#818CF8]/30'
             }`}
           >
             <RefreshCw className="w-3.5 h-3.5" />
@@ -247,7 +247,7 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
 
       {showAdd && (
         <form onSubmit={handleCreateManual} className="glass-card-gold rounded-2xl p-4 sm:p-5 space-y-3">
-          <p className="text-xs font-bold text-[#D8B25A] uppercase tracking-wider">
+          <p className="text-xs font-bold text-[#818CF8] uppercase tracking-wider">
             Nueva ficha de {personality.clientSingular.toLowerCase()}
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -299,7 +299,7 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
             <button type="submit" disabled={saving} className="px-4 py-2 rounded-xl btn-gold text-xs cursor-pointer">
               {saving ? 'Guardando...' : 'Guardar ficha'}
             </button>
-            <button type="button" onClick={() => setShowAdd(false)} className="px-4 py-2 rounded-xl btn-glass text-[#8EA3BE] text-xs font-semibold cursor-pointer">
+            <button type="button" onClick={() => setShowAdd(false)} className="px-4 py-2 rounded-xl btn-glass text-[#8B93A7] text-xs font-semibold cursor-pointer">
               Cancelar
             </button>
           </div>
@@ -310,15 +310,15 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
         {/* Lista */}
         <div className={`${selectedClient ? 'lg:col-span-6' : 'lg:col-span-12'} space-y-2.5`}>
           {loading ? (
-            <div className="glass-card rounded-2xl p-10 flex flex-col items-center text-[#8EA3BE]">
-              <Loader2 className="w-6 h-6 animate-spin text-[#D8B25A] mb-2" />
+            <div className="glass-card rounded-2xl p-10 flex flex-col items-center text-[#8B93A7]">
+              <Loader2 className="w-6 h-6 animate-spin text-[#818CF8] mb-2" />
               <span className="text-xs">Cargando directorio...</span>
             </div>
           ) : filtered.length === 0 ? (
             <div className="glass-card rounded-2xl p-8 text-center space-y-2">
               <Users className="w-8 h-8 text-[#506684] mx-auto" />
               <p className="text-sm font-bold text-white">Sin {personality.clientPlural.toLowerCase()} en esta vista</p>
-              <p className="text-xs text-[#8EA3BE]">
+              <p className="text-xs text-[#8B93A7]">
                 Cada nueva reserva crea automáticamente el perfil de seguimiento en tu directorio.
               </p>
             </div>
@@ -335,7 +335,7 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
                   key={c.id}
                   onClick={() => openClientDetail(c)}
                   className={`glass-card rounded-2xl p-4 transition cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                    isSelected ? 'border-[#D8B25A]/70' : 'hover:border-white/20'
+                    isSelected ? 'border-[#818CF8]/70' : 'hover:border-white/20'
                   }`}
                 >
                   <div className="min-w-0">
@@ -355,15 +355,15 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
                           Set: {daysSinceFullSet}d / 90d
                         </span>
                       ) : due ? (
-                        <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#D8B25A]/15 text-[#E8C875] border border-[#D8B25A]/35">
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#818CF8]/15 text-[#A5B4FC] border border-[#818CF8]/35">
                           {supportsRetouches ? `Por retocar (${daysAgo}d)` : `Seguimiento (${daysAgo}d)`}
                         </span>
                       ) : null}
-                      <span className="px-2 py-0.5 rounded-full text-[11px] font-medium glass-subcard text-[#B6C6DA]">
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-medium glass-subcard text-[#C7CFDF]">
                         {c.totalVisits} {c.totalVisits === 1 ? 'visita' : 'visitas'}
                       </span>
                     </div>
-                    <p className="text-xs text-[#8EA3BE] mt-1 flex items-center gap-2 flex-wrap">
+                    <p className="text-xs text-[#8B93A7] mt-1 flex items-center gap-2 flex-wrap">
                       <span className="inline-flex items-center gap-1"><Phone className="w-3 h-3" /> {c.clientPhone}</span>
                       <span>· Frecuencia: {c.retouchCycleDays}d</span>
                       {supportsRetouches && daysSinceFullSet !== null && (
@@ -371,7 +371,7 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
                       )}
                     </p>
                     {c.technicalNotes && (
-                      <p className="text-[11px] text-[#9AB0CA] mt-1 line-clamp-1">{c.technicalNotes}</p>
+                      <p className="text-[11px] text-[#9AA3B8] mt-1 line-clamp-1">{c.technicalNotes}</p>
                     )}
                   </div>
 
@@ -397,16 +397,16 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
           <div className="lg:col-span-6 glass-card-gold rounded-2xl p-5 space-y-4 h-fit">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <p className="text-[11px] font-semibold text-[#D8B25A] uppercase tracking-wider">Ficha de seguimiento</p>
+                <p className="text-[11px] font-semibold text-[#818CF8] uppercase tracking-wider">Ficha de seguimiento</p>
                 <h3 className="text-base font-bold text-white">{selectedClient.clientName}</h3>
-                <p className="text-xs text-[#8EA3BE] flex items-center gap-1 mt-0.5">
+                <p className="text-xs text-[#8B93A7] flex items-center gap-1 mt-0.5">
                   <Phone className="w-3 h-3" /> {selectedClient.clientPhone}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedClient(null)}
-                className="p-1.5 rounded-lg btn-glass text-[#8EA3BE] hover:text-white cursor-pointer"
+                className="p-1.5 rounded-lg btn-glass text-[#8B93A7] hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -422,18 +422,18 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
                     ? 'bg-rose-500/15 border-rose-400/35 text-rose-200'
                     : daysFull >= 75
                       ? 'bg-amber-500/15 border-amber-400/35 text-amber-200'
-                      : 'glass-subcard text-[#B6C6DA]'
+                      : 'glass-subcard text-[#C7CFDF]'
                 }`}>
                   <div className="flex items-center justify-between font-semibold">
                     <span className="flex items-center gap-1.5">
-                      {daysFull >= 75 ? <AlertTriangle className="w-3.5 h-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5 text-[#D8B25A]" />}
+                      {daysFull >= 75 ? <AlertTriangle className="w-3.5 h-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5 text-[#818CF8]" />}
                       <span>Días desde último set completo</span>
                     </span>
                     <span className="font-bold text-white tabular-nums">{daysFull} / 90 días</span>
                   </div>
                   <div className="h-1.5 rounded-full bg-black/30 overflow-hidden">
                     <div
-                      className={`h-full rounded-full ${daysFull >= 90 ? 'bg-rose-400' : daysFull >= 75 ? 'bg-amber-400' : 'bg-[#D8B25A]'}`}
+                      className={`h-full rounded-full ${daysFull >= 90 ? 'bg-rose-400' : daysFull >= 75 ? 'bg-amber-400' : 'bg-[#818CF8]'}`}
                       style={{ width: `${pct}%` }}
                     />
                   </div>
@@ -446,20 +446,20 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
                 <label className="flex items-center justify-between gap-3 glass-subcard rounded-xl px-3.5 py-2.5 cursor-pointer">
                   <div>
                     <p className="text-xs font-bold text-white">{personality.clientSingular} activa (habilitar retoques)</p>
-                    <p className="text-[11px] text-[#8EA3BE]">Permite elegir opciones de retoque al reservar</p>
+                    <p className="text-[11px] text-[#8B93A7]">Permite elegir opciones de retoque al reservar</p>
                   </div>
                   <input
                     type="checkbox"
                     checked={existingClientInput}
                     onChange={e => setExistingClientInput(e.target.checked)}
-                    className="w-4 h-4 accent-[#D8B25A]"
+                    className="w-4 h-4 accent-[#818CF8]"
                   />
                 </label>
               )}
 
               <div>
-                <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1 flex items-center gap-1">
-                  <FileText className="w-3.5 h-3.5 text-[#D8B25A]" /> Notas de atención y preferencias
+                <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1 flex items-center gap-1">
+                  <FileText className="w-3.5 h-3.5 text-[#818CF8]" /> Notas de atención y preferencias
                 </label>
                 <textarea
                   rows={4}
@@ -472,7 +472,7 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
 
               <div className="flex items-center justify-between gap-3">
                 <div className="flex-1">
-                  <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">
+                  <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">
                     {supportsRetouches ? 'Ciclo de retoque (días)' : 'Frecuencia recomendada de visita (días)'}
                   </label>
                   <input
@@ -496,28 +496,28 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
             </form>
 
             <div className="pt-3 border-t border-white/[0.08] space-y-2">
-              <p className="text-[11px] font-semibold text-[#8EA3BE] uppercase tracking-wider">Historial de visitas</p>
+              <p className="text-[11px] font-semibold text-[#8B93A7] uppercase tracking-wider">Historial de visitas</p>
               {loadingHistory ? (
                 <div className="py-4 flex justify-center">
-                  <Loader2 className="w-5 h-5 animate-spin text-[#D8B25A]" />
+                  <Loader2 className="w-5 h-5 animate-spin text-[#818CF8]" />
                 </div>
               ) : history.length === 0 ? (
-                <p className="text-xs text-[#8EA3BE]">Sin visitas previas registradas.</p>
+                <p className="text-xs text-[#8B93A7]">Sin visitas previas registradas.</p>
               ) : (
                 <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
                   {history.map(h => (
                     <div key={h.id} className="glass-subcard rounded-xl p-2.5 flex items-center justify-between text-xs">
                       <div>
                         <p className="font-semibold text-white">{h.serviceName}</p>
-                        <p className="text-[11px] text-[#8EA3BE] flex items-center gap-2">
+                        <p className="text-[11px] text-[#8B93A7] flex items-center gap-2">
                           <span className="flex items-center gap-1"><Calendar className="w-3 h-3" /> {h.appointmentDate}</span>
                           <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {h.timeSlot}</span>
                           <span>· {h.specialistName}</span>
                         </p>
                       </div>
                       <div className="text-right tabular-nums">
-                        <p className="font-bold text-[#E8C875]">${h.totalPrice.toLocaleString()}</p>
-                        <p className="text-[10px] text-[#8EA3BE]">{STATUS_LABELS[h.status] || h.status}</p>
+                        <p className="font-bold text-[#A5B4FC]">${h.totalPrice.toLocaleString()}</p>
+                        <p className="text-[10px] text-[#8B93A7]">{STATUS_LABELS[h.status] || h.status}</p>
                       </div>
                     </div>
                   ))}

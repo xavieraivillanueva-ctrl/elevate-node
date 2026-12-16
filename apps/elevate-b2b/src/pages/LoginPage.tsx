@@ -145,7 +145,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
   return (
     <div className="min-h-screen obsidian-bg flex flex-col justify-between relative overflow-hidden">
       {/* Ambient top gold hairline */}
-      <div className="h-[2px] w-full bg-gradient-to-r from-transparent via-[#D8B25A]/70 to-transparent" />
+      <div className="h-[2px] w-full bg-gradient-to-r from-transparent via-[#818CF8]/70 to-transparent" />
 
       <div className="flex-1 flex flex-col items-center justify-center px-4 py-8 md:py-12 relative z-10">
         {/* Official Logo */}
@@ -162,8 +162,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
               onClick={() => { setMode('login'); setErrorMsg(''); setSuccessMsg('') }}
               className={`flex-1 py-2.5 rounded-xl text-xs font-bold tracking-wide transition cursor-pointer ${
                 mode === 'login'
-                  ? 'bg-[#D8B25A] text-[#070D19] shadow-[0_6px_20px_rgba(216,178,90,0.28)]'
-                  : 'text-[#9AB0CA] hover:text-white'
+                  ? 'bg-[#818CF8] text-[#FFFFFF] shadow-[0_6px_20px_rgba(216,178,90,0.28)]'
+                  : 'text-[#9AA3B8] hover:text-white'
               }`}
             >
               Iniciar sesión
@@ -173,8 +173,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
               onClick={() => { setMode('register'); setErrorMsg(''); setSuccessMsg('') }}
               className={`flex-1 py-2.5 rounded-xl text-xs font-bold tracking-wide transition cursor-pointer ${
                 mode === 'register'
-                  ? 'bg-[#D8B25A] text-[#070D19] shadow-[0_6px_20px_rgba(216,178,90,0.28)]'
-                  : 'text-[#9AB0CA] hover:text-white'
+                  ? 'bg-[#818CF8] text-[#FFFFFF] shadow-[0_6px_20px_rgba(216,178,90,0.28)]'
+                  : 'text-[#9AA3B8] hover:text-white'
               }`}
             >
               Registrar negocio
@@ -183,7 +183,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
 
           {/* Heading */}
           <div className="text-center mb-6">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.05] border border-white/[0.09] text-[11px] font-semibold text-[#D8B25A] mb-3">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.05] border border-white/[0.09] text-[11px] font-semibold text-[#818CF8] mb-3">
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>
                 {mode === 'login'
@@ -200,7 +200,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
                   ? 'Crea tu cuenta comercial'
                   : 'Restablecer contraseña'}
             </h1>
-            <p className="text-xs text-[#9AB0CA] mt-1">
+            <p className="text-xs text-[#9AA3B8] mt-1">
               {mode === 'login'
                 ? 'Ingresa con tu cuenta para administrar tu agenda, equipo y cobros.'
                 : mode === 'register'
@@ -230,7 +230,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
                   Correo electrónico
                 </label>
                 <div className="flex items-center gap-2.5 glass-input rounded-xl px-3.5 py-3">
-                  <Mail className="w-4 h-4 text-[#8EA3BE] shrink-0" />
+                  <Mail className="w-4 h-4 text-[#8B93A7] shrink-0" />
                   <input
                     type="email"
                     placeholder="nombre@tunegocio.com"
@@ -247,7 +247,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
                   Contraseña
                 </label>
                 <div className="flex items-center gap-2.5 glass-input rounded-xl px-3.5 py-3">
-                  <Lock className="w-4 h-4 text-[#8EA3BE] shrink-0" />
+                  <Lock className="w-4 h-4 text-[#8B93A7] shrink-0" />
                   <input
                     type={showPwd ? 'text' : 'password'}
                     placeholder="••••••••"
@@ -259,7 +259,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
                   <button
                     type="button"
                     onClick={() => setShowPwd(!showPwd)}
-                    className="text-[#8EA3BE] hover:text-white transition cursor-pointer"
+                    className="text-[#8B93A7] hover:text-white transition cursor-pointer"
                   >
                     {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -267,14 +267,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
               </div>
 
               <div className="flex justify-between items-center text-xs pt-0.5">
-                <label className="flex items-center gap-2 text-[#9AB0CA] cursor-pointer">
-                  <input type="checkbox" className="w-3.5 h-3.5 accent-[#D8B25A] rounded" defaultChecked />
+                <label className="flex items-center gap-2 text-[#9AA3B8] cursor-pointer">
+                  <input type="checkbox" className="w-3.5 h-3.5 accent-[#818CF8] rounded" defaultChecked />
                   Mantener sesión activa
                 </label>
                 <button
                   type="button"
                   onClick={() => { setMode('recovery'); setErrorMsg(''); setSuccessMsg('') }}
-                  className="text-[#D8B25A] hover:text-[#E8C875] font-semibold cursor-pointer transition"
+                  className="text-[#818CF8] hover:text-[#A5B4FC] font-semibold cursor-pointer transition"
                 >
                   ¿Olvidaste tu contraseña?
                 </button>
@@ -286,7 +286,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
                 className="w-full py-3.5 rounded-xl text-sm flex items-center justify-center gap-2 btn-gold mt-2 disabled:opacity-50 cursor-pointer"
               >
                 {loading ? (
-                  <span className="w-4 h-4 border-2 border-[#070D19] border-t-transparent rounded-full animate-spin" />
+                  <span className="w-4 h-4 border-2 border-[#FFFFFF] border-t-transparent rounded-full animate-spin" />
                 ) : (
                   <>
                     <span>Entrar a mi panel</span>
@@ -323,7 +323,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
                     onClick={onDemoLogin}
                     className="w-full py-2.5 rounded-xl btn-glass text-xs font-semibold text-[#C8D6E8] flex items-center justify-center gap-2 cursor-pointer"
                   >
-                    <Compass className="w-3.5 h-3.5 text-[#D8B25A]" />
+                    <Compass className="w-3.5 h-3.5 text-[#818CF8]" />
                     <span>Explorar demostración interactiva</span>
                   </button>
                 </div>
@@ -339,7 +339,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
                   Correo de tu cuenta
                 </label>
                 <div className="flex items-center gap-2.5 glass-input rounded-xl px-3.5 py-3">
-                  <Mail className="w-4 h-4 text-[#8EA3BE] shrink-0" />
+                  <Mail className="w-4 h-4 text-[#8B93A7] shrink-0" />
                   <input
                     type="email"
                     placeholder="nombre@tunegocio.com"
@@ -362,7 +362,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
               <button
                 type="button"
                 onClick={() => { setMode('login'); setErrorMsg(''); setSuccessMsg('') }}
-                className="w-full py-2 text-xs font-semibold text-[#9AB0CA] hover:text-white transition cursor-pointer"
+                className="w-full py-2 text-xs font-semibold text-[#9AA3B8] hover:text-white transition cursor-pointer"
               >
                 ← Volver a iniciar sesión
               </button>
@@ -377,7 +377,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
                   Nombre comercial del negocio
                 </label>
                 <div className="flex items-center gap-2.5 glass-input rounded-xl px-3.5 py-3">
-                  <Building2 className="w-4 h-4 text-[#8EA3BE] shrink-0" />
+                  <Building2 className="w-4 h-4 text-[#8B93A7] shrink-0" />
                   <input
                     type="text"
                     placeholder="ej. Clínica Dental Centro o Atelier Norte"
@@ -394,7 +394,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
                   <label className="text-xs font-semibold text-[#B8C7DC]">
                     Giro del negocio
                   </label>
-                  <span className="text-[11px] text-[#D8B25A] font-medium">
+                  <span className="text-[11px] text-[#818CF8] font-medium">
                     Personaliza tu panel automáticamente
                   </span>
                 </div>
@@ -409,25 +409,25 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
                         onClick={() => setVerticalKey(vt.id)}
                         className={`p-3 rounded-2xl border text-left transition relative flex flex-col gap-2 cursor-pointer ${
                           isSelected
-                            ? 'bg-[#D8B25A]/15 border-[#D8B25A] shadow-[0_0_20px_rgba(216,178,90,0.18)]'
+                            ? 'bg-[#818CF8]/15 border-[#818CF8] shadow-[0_0_20px_rgba(216,178,90,0.18)]'
                             : 'bg-white/[0.03] border-white/[0.08] hover:border-white/25 hover:bg-white/[0.06]'
                         }`}
                       >
                         <div className="flex items-center justify-between">
                           <span className={`w-8 h-8 rounded-xl flex items-center justify-center ${
-                            isSelected ? 'bg-[#D8B25A] text-[#070D19]' : 'bg-white/[0.06] text-[#C8D6E8]'
+                            isSelected ? 'bg-[#818CF8] text-[#FFFFFF]' : 'bg-white/[0.06] text-[#C8D6E8]'
                           }`}>
                             <CategoryIcon iconKey={vt.iconKey} className="w-4 h-4" />
                           </span>
                           {isSelected && (
-                            <Check className="w-3.5 h-3.5 text-[#D8B25A]" />
+                            <Check className="w-3.5 h-3.5 text-[#818CF8]" />
                           )}
                         </div>
                         <div>
                           <p className={`text-xs font-bold leading-tight ${isSelected ? 'text-white' : 'text-[#D6E1F0]'}`}>
                             {vt.label}
                           </p>
-                          <p className="text-[10px] text-[#8EA3BE] leading-snug mt-0.5 line-clamp-2">
+                          <p className="text-[10px] text-[#8B93A7] leading-snug mt-0.5 line-clamp-2">
                             {vt.description}
                           </p>
                         </div>
@@ -443,7 +443,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
                     Correo electrónico
                   </label>
                   <div className="flex items-center gap-2.5 glass-input rounded-xl px-3.5 py-3">
-                    <Mail className="w-4 h-4 text-[#8EA3BE] shrink-0" />
+                    <Mail className="w-4 h-4 text-[#8B93A7] shrink-0" />
                     <input
                       type="email"
                       placeholder="contacto@tunegocio.com"
@@ -460,7 +460,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
                     Contraseña
                   </label>
                   <div className="flex items-center gap-2.5 glass-input rounded-xl px-3.5 py-3">
-                    <Lock className="w-4 h-4 text-[#8EA3BE] shrink-0" />
+                    <Lock className="w-4 h-4 text-[#8B93A7] shrink-0" />
                     <input
                       type={showPwd ? 'text' : 'password'}
                       placeholder="Mínimo 6 caracteres"
@@ -473,7 +473,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
                     <button
                       type="button"
                       onClick={() => setShowPwd(!showPwd)}
-                      className="text-[#8EA3BE] hover:text-white transition cursor-pointer"
+                      className="text-[#8B93A7] hover:text-white transition cursor-pointer"
                     >
                       {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -487,7 +487,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
                 className="w-full py-3.5 rounded-xl text-sm flex items-center justify-center gap-2 btn-gold disabled:opacity-50 cursor-pointer"
               >
                 {loading ? (
-                  <span className="w-4 h-4 border-2 border-[#070D19] border-t-transparent rounded-full animate-spin" />
+                  <span className="w-4 h-4 border-2 border-[#FFFFFF] border-t-transparent rounded-full animate-spin" />
                 ) : (
                   <>
                     <Building2 className="w-4 h-4" />

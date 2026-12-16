@@ -114,10 +114,10 @@ export const InventorySection: React.FC<InventorySectionProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-white flex items-center gap-2">
-            <Package className="w-5 h-5 text-[#D8B25A]" />
+            <Package className="w-5 h-5 text-[#818CF8]" />
             <span>Inventario e insumos</span>
           </h2>
-          <p className="text-xs text-[#8EA3BE] mt-0.5">
+          <p className="text-xs text-[#8B93A7] mt-0.5">
             Control de existencias y alertas de reposición para tu {personality.venueNoun} ({personality.label})
           </p>
         </div>
@@ -134,18 +134,18 @@ export const InventorySection: React.FC<InventorySectionProps> = ({
       {/* KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="glass-card rounded-2xl p-4">
-          <p className="text-[11px] font-medium text-[#8EA3BE]">Insumos registrados</p>
+          <p className="text-[11px] font-medium text-[#8B93A7]">Insumos registrados</p>
           <p className="text-2xl font-bold text-white mt-1 tabular-nums">{items.length}</p>
         </div>
         <div className="glass-card rounded-2xl p-4">
-          <p className="text-[11px] font-medium text-[#8EA3BE]">Existencia baja</p>
+          <p className="text-[11px] font-medium text-[#8B93A7]">Existencia baja</p>
           <p className={`text-2xl font-bold mt-1 tabular-nums ${lowStockCount > 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
             {lowStockCount}
           </p>
         </div>
         <div className="glass-card rounded-2xl p-4">
-          <p className="text-[11px] font-medium text-[#8EA3BE]">Valor en inventario</p>
-          <p className="text-2xl font-bold text-[#E8C875] mt-1 tabular-nums">${totalValue.toLocaleString()} MXN</p>
+          <p className="text-[11px] font-medium text-[#8B93A7]">Valor en inventario</p>
+          <p className="text-2xl font-bold text-[#A5B4FC] mt-1 tabular-nums">${totalValue.toLocaleString()} MXN</p>
         </div>
       </div>
 
@@ -158,10 +158,10 @@ export const InventorySection: React.FC<InventorySectionProps> = ({
 
       {showAdd && (
         <form onSubmit={handleCreate} className="glass-card-gold rounded-2xl p-4 sm:p-5 space-y-3">
-          <p className="text-xs font-bold text-[#D8B25A] uppercase tracking-wider">Registrar nuevo insumo</p>
+          <p className="text-xs font-bold text-[#818CF8] uppercase tracking-wider">Registrar nuevo insumo</p>
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
             <div className="sm:col-span-2">
-              <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Nombre del insumo *</label>
+              <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">Nombre del insumo *</label>
               <input
                 type="text"
                 required
@@ -172,7 +172,7 @@ export const InventorySection: React.FC<InventorySectionProps> = ({
               />
             </div>
             <div>
-              <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Existencia actual</label>
+              <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">Existencia actual</label>
               <input
                 type="number"
                 min={0}
@@ -183,7 +183,7 @@ export const InventorySection: React.FC<InventorySectionProps> = ({
               />
             </div>
             <div>
-              <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Mínimo deseado</label>
+              <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">Mínimo deseado</label>
               <input
                 type="number"
                 min={0}
@@ -196,7 +196,7 @@ export const InventorySection: React.FC<InventorySectionProps> = ({
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Costo unitario (MXN)</label>
+              <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">Costo unitario (MXN)</label>
               <input
                 type="number"
                 min={0}
@@ -207,7 +207,7 @@ export const InventorySection: React.FC<InventorySectionProps> = ({
               />
             </div>
             <div className="sm:col-span-2">
-              <label className="text-[11px] font-medium text-[#9AB0CA] block mb-1">Notas o proveedor (opcional)</label>
+              <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">Notas o proveedor (opcional)</label>
               <input
                 type="text"
                 placeholder="ej. Marca, presentación o proveedor"
@@ -228,7 +228,7 @@ export const InventorySection: React.FC<InventorySectionProps> = ({
             <button
               type="button"
               onClick={() => setShowAdd(false)}
-              className="px-4 py-2 rounded-xl btn-glass text-[#8EA3BE] text-xs font-semibold cursor-pointer"
+              className="px-4 py-2 rounded-xl btn-glass text-[#8B93A7] text-xs font-semibold cursor-pointer"
             >
               Cancelar
             </button>
@@ -237,15 +237,15 @@ export const InventorySection: React.FC<InventorySectionProps> = ({
       )}
 
       {loading ? (
-        <div className="glass-card rounded-2xl p-10 flex flex-col items-center text-[#8EA3BE]">
-          <Loader2 className="w-6 h-6 animate-spin text-[#D8B25A] mb-2" />
+        <div className="glass-card rounded-2xl p-10 flex flex-col items-center text-[#8B93A7]">
+          <Loader2 className="w-6 h-6 animate-spin text-[#818CF8] mb-2" />
           <span className="text-xs">Cargando inventario...</span>
         </div>
       ) : items.length === 0 ? (
         <div className="glass-card rounded-2xl p-8 text-center space-y-2">
           <PackageCheck className="w-8 h-8 text-[#506684] mx-auto" />
           <p className="text-sm font-bold text-white">Tu inventario está vacío</p>
-          <p className="text-xs text-[#8EA3BE]">
+          <p className="text-xs text-[#8B93A7]">
             Agrega tu primer insumo para recibir avisos cuando se acerque al mínimo.
           </p>
         </div>
@@ -325,7 +325,7 @@ export const InventorySection: React.FC<InventorySectionProps> = ({
                             </span>
                           )}
                         </div>
-                        <p className="text-xs text-[#8EA3BE] mt-0.5 tabular-nums">
+                        <p className="text-xs text-[#8B93A7] mt-0.5 tabular-nums">
                           Existencias: <strong className="text-white">{item.currentStock}</strong> / Mín: {item.minStock}
                           {item.unitCost > 0 && ` · Costo: $${item.unitCost.toLocaleString()} MXN`}
                           {item.description && ` · ${item.description}`}
@@ -347,7 +347,7 @@ export const InventorySection: React.FC<InventorySectionProps> = ({
                         type="button"
                         disabled={saving}
                         onClick={() => !guardDemo() && onAdjustStock(item.id, 1)}
-                        className="p-1.5 rounded-lg btn-glass text-[#E8C875] hover:border-[#D8B25A] cursor-pointer"
+                        className="p-1.5 rounded-lg btn-glass text-[#A5B4FC] hover:border-[#818CF8] cursor-pointer"
                         title="Sumar 1"
                       >
                         <Plus className="w-3.5 h-3.5" />
@@ -355,7 +355,7 @@ export const InventorySection: React.FC<InventorySectionProps> = ({
                       <button
                         type="button"
                         onClick={() => startEdit(item)}
-                        className="p-1.5 rounded-lg btn-glass text-[#8EA3BE] hover:text-white cursor-pointer"
+                        className="p-1.5 rounded-lg btn-glass text-[#8B93A7] hover:text-white cursor-pointer"
                         title="Editar insumo"
                       >
                         <Pencil className="w-3.5 h-3.5" />

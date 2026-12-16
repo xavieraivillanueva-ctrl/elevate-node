@@ -98,26 +98,26 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
       return <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
     }
     if (type === 'new_booking' || type === 'reschedule') {
-      return <Calendar className="w-4 h-4 text-[#D8B25A] shrink-0" />
+      return <Calendar className="w-4 h-4 text-[#818CF8] shrink-0" />
     }
-    return <Bell className="w-4 h-4 text-[#D8B25A] shrink-0" />
+    return <Bell className="w-4 h-4 text-[#818CF8] shrink-0" />
   }
 
   return (
     <>
       {popup && (
         <div className="fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-50 glass-card-gold rounded-2xl p-4 shadow-2xl flex items-start gap-3">
-          <div className="w-9 h-9 rounded-xl bg-[#D8B25A]/15 text-[#D8B25A] flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-xl bg-[#818CF8]/15 text-[#818CF8] flex items-center justify-center shrink-0">
             <Bell className="w-4 h-4" />
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-[11px] font-bold text-[#D8B25A] uppercase tracking-wider">{popup.title}</p>
+            <p className="text-[11px] font-bold text-[#818CF8] uppercase tracking-wider">{popup.title}</p>
             <p className="text-xs text-white mt-0.5 leading-snug">{popup.body}</p>
           </div>
           <button
             type="button"
             onClick={() => setPopup(null)}
-            className="text-[#8EA3BE] hover:text-white p-1 cursor-pointer"
+            className="text-[#8B93A7] hover:text-white p-1 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -133,17 +133,17 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
             <div className="p-4 border-b border-white/[0.08] flex items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                  <Bell className="w-4 h-4 text-[#D8B25A]" />
+                  <Bell className="w-4 h-4 text-[#818CF8]" />
                   <span>Avisos recientes</span>
                 </h3>
-                <p className="text-[11px] text-[#8EA3BE]">Nuevas reservas, transferencias, cancelaciones e inasistencias</p>
+                <p className="text-[11px] text-[#8B93A7]">Nuevas reservas, transferencias, cancelaciones e inasistencias</p>
               </div>
               <div className="flex items-center gap-1.5">
                 {items.some(i => !i.is_read) && (
                   <button
                     type="button"
                     onClick={handleMarkAllRead}
-                    className="px-2.5 py-1.5 rounded-lg btn-glass text-[#E8C875] text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-1.5 rounded-lg btn-glass text-[#A5B4FC] text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
                   >
                     <CheckCheck className="w-3.5 h-3.5" />
                     <span>Marcar todo leído</span>
@@ -152,7 +152,7 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="p-1.5 rounded-lg btn-glass text-[#8EA3BE] hover:text-white cursor-pointer"
+                  className="p-1.5 rounded-lg btn-glass text-[#8B93A7] hover:text-white cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -164,7 +164,7 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
                 <div className="py-16 text-center space-y-2">
                   <Bell className="w-10 h-10 text-white/15 mx-auto" />
                   <p className="text-xs font-bold text-white">Sin avisos recientes</p>
-                  <p className="text-[11px] text-[#8EA3BE]">
+                  <p className="text-[11px] text-[#8B93A7]">
                     Aquí recibirás al instante cada nueva reserva, comprobante de pago o cambio de horario.
                   </p>
                 </div>
@@ -190,9 +190,9 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between gap-2">
                         <p className="text-xs font-bold text-white">{n.title}</p>
-                        {!n.is_read && <span className="w-2 h-2 rounded-full bg-[#D8B25A] shrink-0" />}
+                        {!n.is_read && <span className="w-2 h-2 rounded-full bg-[#818CF8] shrink-0" />}
                       </div>
-                      <p className="text-[11px] text-[#B6C6DA] mt-0.5 leading-snug">{n.body}</p>
+                      <p className="text-[11px] text-[#C7CFDF] mt-0.5 leading-snug">{n.body}</p>
                       <p className="text-[10px] text-[#7D93B2] mt-1">
                         {new Date(n.created_at).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' })}
                       </p>

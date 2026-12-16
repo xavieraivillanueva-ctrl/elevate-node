@@ -78,10 +78,10 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-sm font-bold text-white flex items-center gap-2">
-            <Tag className="w-4 h-4 text-[#D8B25A]" />
+            <Tag className="w-4 h-4 text-[#818CF8]" />
             <span>Promociones activas</span>
           </h3>
-          <p className="text-xs text-[#8EA3BE] mt-0.5">
+          <p className="text-xs text-[#8B93A7] mt-0.5">
             Se muestran automáticamente en tu página de reservas antes de tu catálogo de servicios.
           </p>
         </div>
@@ -103,7 +103,7 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
       )}
 
       {showForm && (
-        <form onSubmit={handleSubmit} className="glass-subcard rounded-2xl p-4 space-y-3 border border-[#D8B25A]/30">
+        <form onSubmit={handleSubmit} className="glass-subcard rounded-2xl p-4 space-y-3 border border-[#818CF8]/30">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <input
               type="text"
@@ -159,7 +159,7 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
               onClick={() => fileRef.current?.click()}
               className="px-3.5 py-2 rounded-xl btn-glass text-xs text-white font-semibold flex items-center gap-1.5 cursor-pointer"
             >
-              {uploading ? <Loader2 className="w-3.5 h-3.5 animate-spin text-[#D8B25A]" /> : <Upload className="w-3.5 h-3.5 text-[#D8B25A]" />}
+              {uploading ? <Loader2 className="w-3.5 h-3.5 animate-spin text-[#818CF8]" /> : <Upload className="w-3.5 h-3.5 text-[#818CF8]" />}
               <span>{uploading ? 'Optimizando archivo...' : 'Subir foto o video'}</span>
             </button>
 
@@ -182,7 +182,7 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
             <button
               type="button"
               onClick={() => setShowForm(false)}
-              className="px-4 py-2 rounded-xl btn-glass text-[#8EA3BE] text-xs font-semibold cursor-pointer"
+              className="px-4 py-2 rounded-xl btn-glass text-[#8B93A7] text-xs font-semibold cursor-pointer"
             >
               Cancelar
             </button>
@@ -191,11 +191,11 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
       )}
 
       {loading ? (
-        <div className="py-6 flex justify-center text-[#8EA3BE]">
-          <Loader2 className="w-5 h-5 animate-spin text-[#D8B25A]" />
+        <div className="py-6 flex justify-center text-[#8B93A7]">
+          <Loader2 className="w-5 h-5 animate-spin text-[#818CF8]" />
         </div>
       ) : promotions.length === 0 ? (
-        <p className="text-xs text-[#8EA3BE] text-center py-4">
+        <p className="text-xs text-[#8B93A7] text-center py-4">
           Aún no tienes promociones publicadas. Crea una para destacarla en tu página de reservas.
         </p>
       ) : (
@@ -215,14 +215,14 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
                 <div className="flex items-center gap-2 flex-wrap">
                   <p className="text-xs font-bold text-white truncate">{p.title}</p>
                   {p.discountLabel && (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#D8B25A] text-[#070D19]">
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#818CF8] text-[#FFFFFF]">
                       {p.discountLabel}
                     </span>
                   )}
                 </div>
-                {p.description && <p className="text-[11px] text-[#8EA3BE] line-clamp-2 mt-0.5">{p.description}</p>}
+                {p.description && <p className="text-[11px] text-[#8B93A7] line-clamp-2 mt-0.5">{p.description}</p>}
                 {p.promoPrice !== null && p.promoPrice !== undefined && (
-                  <p className="text-xs font-bold text-[#E8C875] mt-1 tabular-nums">${p.promoPrice.toLocaleString()} MXN</p>
+                  <p className="text-xs font-bold text-[#A5B4FC] mt-1 tabular-nums">${p.promoPrice.toLocaleString()} MXN</p>
                 )}
                 <div className="flex items-center gap-2 mt-2">
                   <button
