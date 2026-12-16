@@ -237,44 +237,55 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
         </div>
       </div>
 
-      {/* Sub-tabs */}
-      <div className="grid grid-cols-3 gap-2">
-        <button
-          onClick={() => setSubTab('citas')}
-          className={`py-2.5 px-3 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1.5 transition cursor-pointer ${
-            subTab === 'citas'
-              ? 'bg-[#D8B25A] text-[#0B0C10] border-[#D8B25A]'
-              : 'glass-subcard text-[#C7CFDF] hover:text-white'
-          }`}
-        >
-          <Calendar className="w-3.5 h-3.5" />
-          <span>Citas ({appointments.filter(a => a.status !== 'cancelada' && a.status !== 'no_show').length})</span>
-        </button>
-
-        <button
-          onClick={() => setSubTab('bloqueos')}
-          className={`py-2.5 px-3 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1.5 transition cursor-pointer ${
-            subTab === 'bloqueos'
-              ? 'bg-[#D8B25A] text-[#0B0C10] border-[#D8B25A]'
-              : 'glass-subcard text-[#C7CFDF] hover:text-white'
-          }`}
-        >
-          <Ban className="w-3.5 h-3.5" />
-          <span>Bloqueos ({blockedSlots.length})</span>
-        </button>
-
-        <button
-          onClick={() => setSubTab('waitlist')}
-          className={`py-2.5 px-3 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1.5 transition cursor-pointer ${
-            subTab === 'waitlist'
-              ? 'bg-[#D8B25A] text-[#0B0C10] border-[#D8B25A]'
-              : 'glass-subcard text-[#C7CFDF] hover:text-white'
-          }`}
-        >
-          <BellRing className="w-3.5 h-3.5" />
-          <span>Lista de espera ({pendingWaitlistCount})</span>
-        </button>
-      </div>
+      {/* Sub-tabs (FX-08 Sliding Pill) */}
+      {(() => {
+        const subTabs = [
+          {
+            id: 'citas' as const,
+            label: `Citas (${appointments.filter(a => a.status !== 'cancelada' && a.status !== 'no_show').length})`,
+            icon: <Calendar className="w-3.5 h-3.5 shrink-0" />,
+          },
+          {
+            id: 'bloqueos' as const,
+            label: `Bloqueos (${blockedSlots.length})`,
+            icon: <Ban className="w-3.5 h-3.5 shrink-0" />,
+          },
+          {
+            id: 'waitlist' as const,
+            label: `Espera (${pendingWaitlistCount})`,
+            icon: <BellRing className="w-3.5 h-3.5 shrink-0" />,
+          },
+        ]
+        const activeIdx = Math.max(0, subTabs.findIndex(t => t.id === subTab))
+        return (
+          <div className="relative grid grid-cols-3 gap-2 p-1 rounded-2xl glass-subcard">
+            <div
+              aria-hidden="true"
+              className="absolute top-1 bottom-1 left-1 rounded-xl bg-[#D8B25A] shadow-sm transition-transform duration-300"
+              style={{
+                width: 'calc((100% - 16px) / 3)',
+                transform: `translateX(calc(${activeIdx * 100}% + ${activeIdx * 4}px))`,
+                transitionTimingFunction: 'cubic-bezier(0.34, 1.35, 0.64, 1)',
+              }}
+            />
+            {subTabs.map(t => {
+              const isAct = subTab === t.id
+              return (
+                <button
+                  key={t.id}
+                  onClick={() => setSubTab(t.id)}
+                  className={`relative z-10 py-2 px-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                    isAct ? 'text-[#0B0C10]' : 'text-[#C7CFDF] hover:text-white'
+                  }`}
+                >
+                  {t.icon}
+                  <span className="truncate">{t.label}</span>
+                </button>
+              )
+            })}
+          </div>
+        )
+      })()}
 
       {(error || demoNotice) && (
         <div className="p-3.5 rounded-xl bg-amber-500/12 border border-amber-400/30 text-xs text-amber-200 font-medium flex items-center gap-2">
@@ -367,9 +378,19 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
           </div>
 
           {loading ? (
-            <div className="glass-card rounded-2xl p-10 flex flex-col items-center justify-center text-[#8B93A7]">
-              <Loader2 className="w-6 h-6 animate-spin text-[#D8B25A] mb-2" />
-              <span className="text-xs">Cargando agenda...</span>
+            <div className="space-y-3" aria-label="Cargando agenda">
+              {[0, 1, 2].map(i => (
+                <div key={i} className="glass-card rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-3 flex-1">
+                    <div className="fx-skeleton w-10 h-10 rounded-full shrink-0" />
+                    <div className="space-y-2 flex-1 max-w-xs">
+                      <div className="fx-skeleton h-3.5 rounded-lg w-3/4" />
+                      <div className="fx-skeleton h-3 rounded-lg w-1/2" />
+                    </div>
+                  </div>
+                  <div className="fx-skeleton h-8 w-28 rounded-xl shrink-0" />
+                </div>
+              ))}
             </div>
           ) : filteredAppointments.length === 0 ? (
             <div className="glass-card rounded-2xl p-8 text-center space-y-2">

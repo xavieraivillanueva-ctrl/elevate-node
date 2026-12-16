@@ -287,42 +287,54 @@ export default function App() {
         </Suspense>
       )}
 
-      {/* Glass Floating Dock (oculto durante el checkout para no tapar CTA) */}
-      {!(inBookingFlow && view === 'business' && tab === 'inicio') && (
-        <div className="fixed bottom-3 inset-x-0 z-40 px-4 pointer-events-none">
-          <nav className="max-w-md mx-auto glass-dock-light rounded-2xl px-2 py-1.5 pointer-events-auto">
-            <div className="grid grid-cols-4 gap-1">
-              {navItems.map(item => {
-                const isActive = tab === item.id
-                return (
-                  <button
-                    key={item.id}
-                    onClick={() => {
-                      setTab(item.id)
-                      if (item.id === 'inicio' && !selectedBiz) setView('lobby')
-                    }}
-                    className={`relative flex flex-col items-center justify-center gap-1 py-2 rounded-xl transition cursor-pointer ${
-                      isActive
-                        ? 'bg-[#0A1628] text-[#F4D584] shadow-sm'
-                        : 'text-[#5C6D85] hover:text-[#0A1628] hover:bg-[#0A1628]/[0.04]'
-                    }`}
-                  >
-                    <span className="relative">
-                      {item.icon}
-                      {item.id === 'alertas' && unreadCount > 0 && (
-                        <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">
-                          {unreadCount}
-                        </span>
-                      )}
-                    </span>
-                    <span className="text-[10px] font-semibold leading-none">{item.label}</span>
-                  </button>
-                )
-              })}
-            </div>
-          </nav>
-        </div>
-      )}
+      {/* Glass Floating Dock con cápsula deslizante (FX-08, oculto durante el checkout) */}
+      {!(inBookingFlow && view === 'business' && tab === 'inicio') && (() => {
+        const activeIdx = Math.max(0, navItems.findIndex(n => n.id === tab))
+        return (
+          <div className="fixed bottom-3 inset-x-0 z-40 px-4 pointer-events-none">
+            <nav className="max-w-md mx-auto glass-dock-light rounded-2xl p-1.5 pointer-events-auto">
+              <div className="relative grid grid-cols-4 gap-1">
+                <div
+                  aria-hidden="true"
+                  className="absolute top-0 bottom-0 left-0 rounded-xl bg-[#0A1628] shadow-sm transition-transform duration-300"
+                  style={{
+                    width: 'calc((100% - 12px) / 4)',
+                    transform: `translateX(calc(${activeIdx * 100}% + ${activeIdx * 4}px))`,
+                    transitionTimingFunction: 'cubic-bezier(0.34, 1.35, 0.64, 1)',
+                  }}
+                />
+                {navItems.map(item => {
+                  const isActive = tab === item.id
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => {
+                        setTab(item.id)
+                        if (item.id === 'inicio' && !selectedBiz) setView('lobby')
+                      }}
+                      className={`relative z-10 flex flex-col items-center justify-center gap-1 py-2 rounded-xl transition-colors duration-200 cursor-pointer active:scale-95 ${
+                        isActive
+                          ? 'text-[#F4D584]'
+                          : 'text-[#5C6D85] hover:text-[#0A1628]'
+                      }`}
+                    >
+                      <span className="relative">
+                        {item.icon}
+                        {item.id === 'alertas' && unreadCount > 0 && (
+                          <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">
+                            {unreadCount}
+                          </span>
+                        )}
+                      </span>
+                      <span className="text-[10px] font-semibold leading-none">{item.label}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </nav>
+          </div>
+        )
+      })()}
     </div>
   )
 }

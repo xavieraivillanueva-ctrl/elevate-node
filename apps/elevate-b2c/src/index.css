@@ -65,15 +65,29 @@ body {
   box-shadow: 0 0 0 3px rgba(216, 178, 90, 0.16);
 }
 
-/* Primary Luxury CTA */
+/* Primary Luxury CTA (FX-03 Sheen + Touch Press Physics) */
 .btn-cta {
+  position: relative;
+  overflow: hidden;
   background: linear-gradient(135deg, #0A1628 0%, #162B4D 100%);
   color: #F4D584;
   border: 1px solid rgba(216, 178, 90, 0.55);
   font-weight: 700;
   letter-spacing: 0.02em;
-  transition: all 0.2s ease;
+  transition: transform 0.16s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.2s ease, border-color 0.2s ease, color 0.2s ease;
   box-shadow: 0 8px 24px rgba(10, 22, 40, 0.18);
+}
+.btn-cta::after {
+  content: '';
+  position: absolute;
+  top: -20%;
+  left: -65%;
+  width: 45%;
+  height: 140%;
+  background: linear-gradient(110deg, transparent 20%, rgba(255, 255, 255, 0.32) 50%, transparent 80%);
+  transform: skewX(-18deg);
+  animation: fxSheenSweep 3.4s ease-in-out infinite;
+  pointer-events: none;
 }
 .btn-cta:hover:not(:disabled) {
   box-shadow: 0 10px 28px rgba(10, 22, 40, 0.26);
@@ -81,11 +95,91 @@ body {
   color: #FCE6A6;
   transform: translateY(-1px);
 }
+.btn-cta:active:not(:disabled) {
+  transform: scale(0.975);
+}
 .btn-cta:disabled {
   background: linear-gradient(135deg, #1E293B 0%, #334155 100%);
   color: rgba(255, 255, 255, 0.72);
   border-color: transparent;
   box-shadow: none;
+}
+.btn-cta:disabled::after { display: none; }
+
+@property --gold-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+@keyframes fxSpinGold { to { --gold-angle: 360deg; } }
+@keyframes fxSheenSweep {
+  0%, 55% { left: -65%; }
+  100% { left: 145%; }
+}
+@keyframes fxPulseRing {
+  0% { transform: scale(0.95); opacity: 0.75; }
+  75%, 100% { transform: scale(2.4); opacity: 0; }
+}
+@keyframes fxCheckPop {
+  0% { transform: scale(0.5); opacity: 0; }
+  65% { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes fxDrawCheck {
+  from { stroke-dashoffset: 64; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes fxBurstOut {
+  0% { transform: translate(0, 0) scale(1); opacity: 1; }
+  100% { transform: translate(var(--tx), var(--ty)) rotate(var(--rot)) scale(0.35); opacity: 0; }
+}
+@keyframes fxSkeletonWaveLight {
+  0% { background-position: -220% 0; }
+  100% { background-position: 220% 0; }
+}
+
+/* FX-02 VIP Border */
+.fx-vip-border {
+  border-radius: 17px;
+  padding: 1.5px;
+  background: conic-gradient(from var(--gold-angle), rgba(10, 22, 40, 0.12) 0%, #D8B25A 16%, #FCE6A6 22%, #C89624 28%, rgba(10, 22, 40, 0.12) 48%, rgba(10, 22, 40, 0.12) 100%);
+  animation: fxSpinGold 4.5s linear infinite;
+}
+
+/* FX-05 Live Status Ring */
+.fx-live-ring {
+  animation: fxPulseRing 1.9s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+}
+
+/* FX-06 Confirm Check + Micro-Confetti */
+.fx-check-circle {
+  animation: fxCheckPop 0.45s cubic-bezier(0.22, 1.25, 0.36, 1) forwards;
+}
+.fx-check-path {
+  stroke-dasharray: 64;
+  stroke-dashoffset: 64;
+  animation: fxDrawCheck 0.48s 0.14s ease-out forwards;
+}
+.fx-confetti-dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  border-radius: 999px;
+  pointer-events: none;
+  animation: fxBurstOut 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* FX-09 Skeleton Shimmer Light */
+.fx-skeleton-light {
+  background: linear-gradient(90deg, rgba(10, 22, 40, 0.06) 25%, rgba(216, 178, 90, 0.24) 50%, rgba(10, 22, 40, 0.06) 75%);
+  background-size: 200% 100%;
+  animation: fxSkeletonWaveLight 1.5s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-cta::after, .fx-vip-border, .fx-live-ring, .fx-check-circle, .fx-check-path, .fx-confetti-dot, .fx-skeleton-light {
+    animation: none !important;
+  }
 }
 
 .card-hover {

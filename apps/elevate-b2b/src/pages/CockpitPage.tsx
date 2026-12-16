@@ -31,6 +31,33 @@ const B2BNotificationCenter = lazy(() => import('../components/B2BNotificationCe
 
 type Section = 'cockpit' | 'agenda' | 'clientas' | 'escaparate' | 'servicios' | 'staff' | 'contabilidad' | 'inventario' | 'perfil' | 'ajustes'
 
+const AnimatedNumber: React.FC<{ value: number; prefix?: string; suffix?: string }> = ({
+  value,
+  prefix = '',
+  suffix = '',
+}) => {
+  const [display, setDisplay] = useState(value)
+  const prevRef = useRef(value)
+
+  useEffect(() => {
+    const startVal = prevRef.current === value ? 0 : prevRef.current
+    prevRef.current = value
+    const duration = 650
+    const startTime = performance.now()
+    let raf = 0
+    const step = (now: number) => {
+      const t = Math.min(1, (now - startTime) / duration)
+      const eased = 1 - Math.pow(1 - t, 3)
+      setDisplay(Math.round(startVal + (value - startVal) * eased))
+      if (t < 1) raf = requestAnimationFrame(step)
+    }
+    raf = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(raf)
+  }, [value])
+
+  return <>{`${prefix}${display.toLocaleString()}${suffix}`}</>
+}
+
 const DAY_LABELS: { key: DayKey; label: string }[] = [
   { key: 'mon', label: 'Lunes' },
   { key: 'tue', label: 'Martes' },
@@ -696,7 +723,10 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
             {/* Estado Desktop */}
             <div className="hidden md:flex items-center gap-2.5 min-w-0">
-              <span className={`w-2 h-2 rounded-full shrink-0 ${isBusinessOpen ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
+              <span className="relative flex h-2.5 w-2.5 shrink-0">
+                {isBusinessOpen && <span className="fx-live-ring absolute inline-flex h-full w-full rounded-full bg-emerald-400" />}
+                <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${isBusinessOpen ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+              </span>
               <div className="flex items-center gap-1.5 text-xs truncate">
                 <span className={`font-semibold ${isBusinessOpen ? 'text-[#F1F5F9]' : 'text-amber-300'}`}>
                   {isBusinessOpen ? 'Reservas activas en línea' : 'Borrador (no visible)'}
@@ -840,15 +870,24 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   Indicadores reales de ocupación, ingresos y atención para tu {personality.venueNoun}.
                 </p>
               </div>
-              <div className="flex items-center gap-1.5 glass-subcard p-1 rounded-xl w-fit">
+              <div className="relative grid grid-cols-3 glass-subcard p-1 rounded-xl w-fit">
+                <div
+                  aria-hidden="true"
+                  className="absolute top-1 bottom-1 left-1 rounded-lg bg-[#D8B25A] shadow-sm transition-transform duration-300"
+                  style={{
+                    width: 'calc((100% - 8px) / 3)',
+                    transform: `translateX(${([7, 30, 90] as const).indexOf(periodDays) * 100}%)`,
+                    transitionTimingFunction: 'cubic-bezier(0.34, 1.35, 0.64, 1)',
+                  }}
+                />
                 {([7, 30, 90] as const).map(d => (
                   <button
                     key={d}
                     type="button"
                     onClick={() => setPeriodDays(d)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                    className={`relative z-10 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                       periodDays === d
-                        ? 'bg-[#D8B25A] text-[#0B0C10]'
+                        ? 'text-[#0B0C10]'
                         : 'text-[#8B93A7] hover:text-white'
                     }`}
                   >
@@ -865,7 +904,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 <p className="text-xl sm:text-2xl font-bold text-emerald-400 mt-1.5 tabular-nums whitespace-nowrap">
                   {loadingAnalytics ? '...' : (
                     <>
-                      ${analytics.total_revenue.toLocaleString()}{' '}
+                      <AnimatedNumber value={analytics.total_revenue} prefix="$" />{' '}
                       <span className="text-xs sm:text-sm font-semibold opacity-80">MXN</span>
                     </>
                   )}
@@ -878,7 +917,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               <div className="glass-card rounded-2xl p-4">
                 <p className="text-xs font-medium text-[#8B93A7]">Citas ({periodDays} días)</p>
                 <p className="text-2xl font-bold text-[#E8C875] mt-1.5 tabular-nums">
-                  {loadingAnalytics ? '...' : analytics.total_appointments}
+                  {loadingAnalytics ? '...' : <AnimatedNumber value={analytics.total_appointments} />}
                 </p>
                 <p className="text-[11px] text-[#9AA3B8] mt-1 tabular-nums">
                   Hoy: {analytics.today_appointments} · Promedio: ${analytics.avg_ticket.toLocaleString()}
@@ -888,7 +927,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               <div className="glass-card rounded-2xl p-4">
                 <p className="text-xs font-medium text-[#8B93A7]">Ocupación hoy</p>
                 <p className="text-2xl font-bold text-white mt-1.5 tabular-nums">
-                  {loadingAnalytics ? '...' : `${analytics.occupancy_rate}%`}
+                  {loadingAnalytics ? '...' : <AnimatedNumber value={analytics.occupancy_rate} suffix="%" />}
                 </p>
                 <p className="text-[11px] text-[#9AA3B8] mt-1">
                   {dbStaff.length}{' '}
@@ -901,7 +940,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               <div className="glass-card rounded-2xl p-4">
                 <p className="text-xs font-medium text-[#8B93A7]">{personality.clientPlural} recurrentes</p>
                 <p className="text-2xl font-bold text-sky-300 mt-1.5 tabular-nums">
-                  {loadingAnalytics ? '...' : `${analytics.retention_rate}%`}
+                  {loadingAnalytics ? '...' : <AnimatedNumber value={analytics.retention_rate} suffix="%" />}
                 </p>
                 <p className="text-[11px] text-[#9AA3B8] mt-1 tabular-nums">
                   {clients.length} registrados en directorio
@@ -1689,8 +1728,9 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               </div>
             ) : (
               <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                {dbServices.map(svc => (
-                  <div key={svc.id} className="glass-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4">
+                {dbServices.map(svc => {
+                  const innerCard = (
+                    <div className={`${svc.isVip ? 'rounded-[15.5px] bg-[#12141A]' : 'glass-card rounded-2xl'} p-4 sm:p-5 flex flex-col justify-between gap-4 h-full`}>
                     {/* Nivel superior: media + nombre completo + metadatos */}
                     <div className="flex items-start gap-3.5 min-w-0">
                       {svc.mediaUrl ? (
@@ -1819,7 +1859,13 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                       </div>
                     </div>
                   </div>
-                ))}
+                  )
+                  return svc.isVip ? (
+                    <div key={svc.id} className="fx-vip-border">{innerCard}</div>
+                  ) : (
+                    <React.Fragment key={svc.id}>{innerCard}</React.Fragment>
+                  )
+                })}
               </div>
             )}
           </main>

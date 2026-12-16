@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react'
 import { ElevateLogo } from '../components/ElevateLogo'
 import { CategoryIcon } from '../components/CategoryIcon'
-import { Search, MapPin, Star, Clock, ChevronRight, Store, Loader2 } from 'lucide-react'
+import { Search, MapPin, Star, Clock, ChevronRight, Store } from 'lucide-react'
 import { CATEGORIES } from '../data/businesses'
 import { useLiveBusinesses } from '../hooks/useLiveBusinesses'
 import type { VerticalKey } from '../types'
@@ -115,9 +115,17 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({ onSelectBusiness }) => {
           </div>
 
           {loading ? (
-            <div className="glass-card-light rounded-3xl p-12 flex flex-col items-center justify-center text-[#5C6D85]">
-              <Loader2 className="w-6 h-6 animate-spin text-[#0A1628] mb-2" />
-              <span className="text-xs font-medium">Cargando negocios...</span>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              {[0, 1].map(i => (
+                <div key={i} className="glass-card-light rounded-2xl p-4 flex items-center gap-4">
+                  <div className="fx-skeleton-light w-16 h-16 rounded-2xl shrink-0" />
+                  <div className="flex-1 space-y-2.5">
+                    <div className="fx-skeleton-light h-4 rounded-lg w-2/3" />
+                    <div className="fx-skeleton-light h-3 rounded-lg w-4/5" />
+                    <div className="fx-skeleton-light h-3 rounded-lg w-1/2" />
+                  </div>
+                </div>
+              ))}
             </div>
           ) : filtered.length === 0 ? (
             <div className="glass-card-light rounded-3xl text-center py-12 px-6 text-[#5C6D85]">

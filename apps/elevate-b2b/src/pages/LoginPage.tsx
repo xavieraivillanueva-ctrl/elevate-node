@@ -155,14 +155,23 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
 
         {/* Main Glass Card */}
         <div className={`w-full ${mode === 'register' ? 'max-w-2xl' : 'max-w-md'} glass-card rounded-3xl p-6 sm:p-8 transition-all duration-300`}>
-          {/* Mode Tabs */}
-          <div className="flex bg-white/[0.04] p-1 rounded-2xl border border-white/[0.08] mb-6">
+          {/* Mode Tabs (FX-08 Sliding Pill) */}
+          <div className="relative grid grid-cols-2 bg-white/[0.04] p-1 rounded-2xl border border-white/[0.08] mb-6">
+            <div
+              aria-hidden="true"
+              className="absolute top-1 bottom-1 left-1 rounded-xl bg-[#D8B25A] shadow-[0_6px_20px_rgba(216,178,90,0.28)] transition-transform duration-300"
+              style={{
+                width: 'calc(50% - 4px)',
+                transform: `translateX(${mode === 'register' ? '100%' : '0%'})`,
+                transitionTimingFunction: 'cubic-bezier(0.34, 1.35, 0.64, 1)',
+              }}
+            />
             <button
               type="button"
               onClick={() => { setMode('login'); setErrorMsg(''); setSuccessMsg('') }}
-              className={`flex-1 py-2.5 rounded-xl text-xs font-bold tracking-wide transition cursor-pointer ${
+              className={`relative z-10 py-2.5 rounded-xl text-xs font-bold tracking-wide transition-colors cursor-pointer ${
                 mode === 'login'
-                  ? 'bg-[#D8B25A] text-[#0B0C10] shadow-[0_6px_20px_rgba(216,178,90,0.28)]'
+                  ? 'text-[#0B0C10]'
                   : 'text-[#9AA3B8] hover:text-white'
               }`}
             >
@@ -171,9 +180,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
             <button
               type="button"
               onClick={() => { setMode('register'); setErrorMsg(''); setSuccessMsg('') }}
-              className={`flex-1 py-2.5 rounded-xl text-xs font-bold tracking-wide transition cursor-pointer ${
+              className={`relative z-10 py-2.5 rounded-xl text-xs font-bold tracking-wide transition-colors cursor-pointer ${
                 mode === 'register'
-                  ? 'bg-[#D8B25A] text-[#0B0C10] shadow-[0_6px_20px_rgba(216,178,90,0.28)]'
+                  ? 'text-[#0B0C10]'
                   : 'text-[#9AA3B8] hover:text-white'
               }`}
             >

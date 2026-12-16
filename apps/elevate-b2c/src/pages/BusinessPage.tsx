@@ -698,66 +698,70 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                   const retouch2w = children.find(c => c.serviceKind === 'retouch_2w')
                   const retouch3w = children.find(c => c.serviceKind === 'retouch_3w')
 
+                  const btnEl = (
+                    <button
+                      type="button"
+                      onClick={() => handleSelectBaseService(svc)}
+                      className={`card-hover ${svc.isVip ? 'bg-white/95 rounded-[15.5px]' : 'glass-card-light rounded-2xl'} w-full p-4 text-left flex items-center gap-3.5 transition cursor-pointer active:scale-[0.99] ${
+                        !svc.isVip && (isExpanded || selectedService?.id === svc.id) ? 'border-[#0A1628]/40' : ''
+                      }`}
+                    >
+                      {svc.mediaUrl ? (
+                        svc.mediaType === 'video' ? (
+                          <video
+                            src={svc.mediaUrl}
+                            autoPlay muted loop playsInline controls={false}
+                            className="w-14 h-14 rounded-xl object-cover shrink-0 border border-[#0A1628]/10"
+                          />
+                        ) : (
+                          <img
+                            src={svc.mediaUrl}
+                            alt={svc.name}
+                            className="w-14 h-14 rounded-xl object-cover shrink-0 border border-[#0A1628]/10"
+                          />
+                        )
+                      ) : (
+                        <div
+                          className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0"
+                          style={{ backgroundColor: `${primaryCol}12`, color: primaryCol }}
+                        >
+                          {svc.isVip ? <Crown className="w-5 h-5" /> : <CategoryIcon iconKey={catInfo?.iconKey || 'store'} className="w-5 h-5" />}
+                        </div>
+                      )}
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <p className="text-sm font-bold text-[#0A1628]">{svc.name}</p>
+                          {svc.isVip && (
+                            <span
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold"
+                              style={{ backgroundColor: accentCol, color: accentTextCol }}
+                            >
+                              <Crown className="w-3 h-3" /> VIP
+                            </span>
+                          )}
+                          {children.length > 0 && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#0A1628]/[0.06] text-[#132238]">
+                              Incluye retoques
+                            </span>
+                          )}
+                        </div>
+                        {svc.description && <p className="text-xs text-[#5C6D85] mt-0.5">{svc.description}</p>}
+                        <p className="text-xs text-[#7D8DA3] mt-1 tabular-nums">
+                          {svc.durationMinutes} min
+                        </p>
+                      </div>
+                      <div className="text-right shrink-0 tabular-nums">
+                        <p className="text-base font-bold text-[#0A1628]">${svc.price.toLocaleString()} MXN</p>
+                        <p className="text-[11px] font-semibold mt-0.5" style={{ color: '#9E7312' }}>
+                          {children.length > 0 ? (isExpanded ? 'Ocultar' : 'Ver opciones') : 'Elegir →'}
+                        </p>
+                      </div>
+                    </button>
+                  )
+
                   return (
                     <div key={svc.id} className="space-y-2">
-                      <button
-                        type="button"
-                        onClick={() => handleSelectBaseService(svc)}
-                        className={`card-hover glass-card-light w-full rounded-2xl p-4 text-left flex items-center gap-3.5 transition cursor-pointer ${
-                          svc.isVip ? 'border-[#D8B25A]/70' : isExpanded || selectedService?.id === svc.id ? 'border-[#0A1628]/40' : ''
-                        }`}
-                      >
-                        {svc.mediaUrl ? (
-                          svc.mediaType === 'video' ? (
-                            <video
-                              src={svc.mediaUrl}
-                              autoPlay muted loop playsInline controls={false}
-                              className="w-14 h-14 rounded-xl object-cover shrink-0 border border-[#0A1628]/10"
-                            />
-                          ) : (
-                            <img
-                              src={svc.mediaUrl}
-                              alt={svc.name}
-                              className="w-14 h-14 rounded-xl object-cover shrink-0 border border-[#0A1628]/10"
-                            />
-                          )
-                        ) : (
-                          <div
-                            className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0"
-                            style={{ backgroundColor: `${primaryCol}12`, color: primaryCol }}
-                          >
-                            {svc.isVip ? <Crown className="w-5 h-5" /> : <CategoryIcon iconKey={catInfo?.iconKey || 'store'} className="w-5 h-5" />}
-                          </div>
-                        )}
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <p className="text-sm font-bold text-[#0A1628]">{svc.name}</p>
-                            {svc.isVip && (
-                              <span
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold"
-                                style={{ backgroundColor: accentCol, color: accentTextCol }}
-                              >
-                                <Crown className="w-3 h-3" /> VIP
-                              </span>
-                            )}
-                            {children.length > 0 && (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#0A1628]/[0.06] text-[#132238]">
-                                Incluye retoques
-                              </span>
-                            )}
-                          </div>
-                          {svc.description && <p className="text-xs text-[#5C6D85] mt-0.5">{svc.description}</p>}
-                          <p className="text-xs text-[#7D8DA3] mt-1 tabular-nums">
-                            {svc.durationMinutes} min
-                          </p>
-                        </div>
-                        <div className="text-right shrink-0 tabular-nums">
-                          <p className="text-base font-bold text-[#0A1628]">${svc.price.toLocaleString()} MXN</p>
-                          <p className="text-[11px] font-semibold mt-0.5" style={{ color: '#9E7312' }}>
-                            {children.length > 0 ? (isExpanded ? 'Ocultar' : 'Ver opciones') : 'Elegir →'}
-                          </p>
-                        </div>
-                      </button>
+                      {svc.isVip ? <div className="fx-vip-border shadow-sm">{btnEl}</div> : btnEl}
 
                       {isExpanded && children.length > 0 && (
                         <div className="glass-card-light rounded-2xl p-4 space-y-3 border-[#0A1628]/15">
@@ -967,9 +971,12 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                 </div>
 
                 {availLoading ? (
-                  <div className="py-8 flex flex-col items-center justify-center text-[#5C6D85]">
-                    <Loader2 className="w-6 h-6 animate-spin text-[#0A1628] mb-2" />
-                    <p className="text-xs font-medium">Buscando horarios disponibles...</p>
+                  <div className="space-y-3 py-1" aria-label="Buscando horarios disponibles">
+                    <div className="grid grid-cols-4 gap-2">
+                      {Array.from({ length: 8 }).map((_, idx) => (
+                        <div key={idx} className="fx-skeleton-light h-10 rounded-xl" />
+                      ))}
+                    </div>
                   </div>
                 ) : isClosedDay || availableCount === 0 ? (
                   <div className="py-5 text-center space-y-4">
@@ -1406,12 +1413,44 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
 
           {/* STEP 5 */}
           {step === 'step5' && (
-            <div className="flex flex-col items-center text-center py-6 space-y-5">
-              <div
-                className="w-20 h-20 rounded-full flex items-center justify-center shadow-lg"
-                style={{ backgroundColor: primaryCol, color: accentCol }}
-              >
-                <Check className="w-10 h-10" />
+            <div className="flex flex-col items-center text-center py-6 space-y-5 overflow-hidden">
+              <div className="relative w-24 h-24 flex items-center justify-center">
+                {Array.from({ length: 16 }).map((_, idx) => {
+                  const angle = (Math.PI * 2 * idx) / 16
+                  const dist = 48 + (idx % 3) * 14
+                  const size = 5 + (idx % 3) * 1.5
+                  const palette = ['#D8B25A', '#FCE6A6', '#0A1628', '#22C55E']
+                  return (
+                    <span
+                      key={idx}
+                      aria-hidden="true"
+                      className="fx-confetti-dot"
+                      style={{
+                        width: size,
+                        height: idx % 2 === 0 ? size : size * 1.6,
+                        backgroundColor: palette[idx % palette.length],
+                        '--tx': `${Math.round(Math.cos(angle) * dist)}px`,
+                        '--ty': `${Math.round(Math.sin(angle) * dist)}px`,
+                        '--rot': `${idx * 42}deg`,
+                      } as React.CSSProperties}
+                    />
+                  )
+                })}
+                <div
+                  className="fx-check-circle relative z-10 w-20 h-20 rounded-full flex items-center justify-center shadow-lg"
+                  style={{ backgroundColor: primaryCol, color: accentCol }}
+                >
+                  <svg width="38" height="38" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+                    <path
+                      className="fx-check-path"
+                      d="M8 19L15 26L28 11"
+                      stroke="currentColor"
+                      strokeWidth="3.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </div>
               </div>
               <div>
                 <h2 className="text-2xl font-bold text-[#0A1628]">Cita confirmada</h2>
@@ -1513,8 +1552,11 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
             </span>
             <div className="text-sm sm:text-base font-bold text-[#0A1628] truncate">{biz.name}</div>
             {biz.isOpen && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                <span className="relative flex h-2 w-2">
+                  <span className="fx-live-ring absolute inline-flex h-full w-full rounded-full bg-emerald-400" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                </span>
                 Abierto
               </span>
             )}
@@ -1661,7 +1703,10 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
             </div>
             <div className="sm:text-right">
               <span className={`inline-flex items-center gap-1.5 text-xs font-semibold ${biz.isOpen ? 'text-emerald-700' : 'text-amber-700'}`}>
-                <span className={`w-1.5 h-1.5 rounded-full ${biz.isOpen ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                <span className="relative flex h-2 w-2">
+                  {biz.isOpen && <span className="fx-live-ring absolute inline-flex h-full w-full rounded-full bg-emerald-400" />}
+                  <span className={`relative inline-flex rounded-full h-2 w-2 ${biz.isOpen ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                </span>
                 {biz.isOpen ? 'Disponible para reservas' : 'Temporalmente en pausa'}
               </span>
             </div>
@@ -1731,14 +1776,17 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
           <div className="space-y-2.5">
             {baseServices.map(svc => {
               const hasRetouches = getRetouchChildren(svc.id).length > 0
-              return (
+              const cardEl = (
                 <div
-                  key={svc.id}
                   onClick={() => {
                     setStep('step1')
                     if (hasRetouches) setExpandedBaseService(svc)
                   }}
-                  className="flex items-center gap-3 text-sm cursor-pointer bg-white/70 hover:bg-white border border-[#0A1628]/8 hover:border-[#0A1628]/25 rounded-2xl p-3 transition"
+                  className={`flex items-center gap-3 text-sm cursor-pointer p-3 transition active:scale-[0.99] ${
+                    svc.isVip
+                      ? 'bg-white/95 rounded-[15.5px]'
+                      : 'bg-white/75 hover:bg-white border border-[#0A1628]/8 hover:border-[#0A1628]/25 rounded-2xl'
+                  }`}
                 >
                   {svc.mediaUrl ? (
                     svc.mediaType === 'video' ? (
@@ -1777,6 +1825,11 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                     <span className="font-bold text-[#0A1628]">${svc.price.toLocaleString()} MXN</span>
                   </div>
                 </div>
+              )
+              return svc.isVip ? (
+                <div key={svc.id} className="fx-vip-border shadow-sm">{cardEl}</div>
+              ) : (
+                <React.Fragment key={svc.id}>{cardEl}</React.Fragment>
               )
             })}
           </div>
