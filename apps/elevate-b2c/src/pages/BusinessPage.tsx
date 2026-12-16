@@ -2,11 +2,11 @@ import React, { useState, useMemo, useEffect } from 'react'
 import {
   ArrowLeft, MapPin, Clock, Star, ChevronRight, Check, Calendar,
   Loader2, Crown, BellRing, MessageCircle, CreditCard, Store, AlertTriangle, Copy,
-  Sparkles, Lock, ShieldCheck, Tag
+  Sparkles, Lock, ShieldCheck, Tag, Landmark, Upload, Wallet, Zap
 } from 'lucide-react'
 import { BUSINESSES } from '../data/businesses'
 import { ElevateLogo } from '../components/ElevateLogo'
-import type { Service, ServiceEligibility, StaffMember } from '../types'
+import type { PaymentCaptureMode, SavedCard, Service, ServiceEligibility, StaffMember } from '../types'
 import { useBooking } from '../hooks/useBooking'
 import { useLiveBusiness } from '../hooks/useLiveBusiness'
 import { useAvailability, getDaySchedule, registerWaitlist } from '../hooks/useAvailability'
@@ -20,7 +20,7 @@ const stripePromise = stripeKey && stripeKey.startsWith('pk_') ? loadStripe(stri
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 type Step = 'home' | 'step1' | 'step2' | 'step3' | 'step4' | 'step5'
-type PayMode = 'venue' | 'stripe'
+type PayMode = 'venue' | 'stripe' | 'spei_direct' | 'credit'
 
 const statusConfig = {
   disponible: { label: 'Disponible', dot: 'bg-emerald-500', text: 'text-emerald-600' },
@@ -42,13 +42,14 @@ interface DateSlot {
   isAvailable: boolean
 }
 
-function generateDateSlots(workingHours?: any): DateSlot[] {
+function generateDateSlots(workingHours?: any, maxDays = 45): DateSlot[] {
   const daysShort = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
   const months = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
   const slots: DateSlot[] = []
   const today = new Date()
+  const count = Math.max(1, Math.min(90, maxDays || 45))
 
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < count; i++) {
     const d = new Date(today)
     d.setDate(today.getDate() + i)
     const yyyy = d.getFullYear()
@@ -82,7 +83,10 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
   const fallbackBiz = BUSINESSES.find(b => b.id === businessId || b.slug === businessId) || BUSINESSES[0]
   const biz = liveBiz || fallbackBiz
 
-  const dateSlots = useMemo(() => generateDateSlots(biz.workingHours), [biz.workingHours])
+  const dateSlots = useMemo(
+    () => generateDateSlots(biz.workingHours, biz.maxAdvanceBookingDays || 45),
+    [biz.workingHours, biz.maxAdvanceBookingDays]
+  )
   const [step, setStep] = useState<Step>('home')
   const [selectedService, setSelectedService] = useState<Service | null>(null)
   const [expandedBaseService, setExpandedBaseService] = useState<Service | null>(null)
@@ -96,12 +100,23 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
 
   // Menú Inteligente: teléfono + elegibilidad RPC + transición para clienta que ya trae set puesto
   const [clientName, setClientName] = useState(userName || '')
-  const [clientPhone, setClientPhone] = useState('')
+  const [clientPhone, setClientPhone] = useState(() => {
+    try { return localStorage.getItem('elevate_b2c_phone') || '' } catch { return '' }
+  })
   const [clientEmail, setClientEmail] = useState('')
   const [eligibility, setEligibility] = useState<ServiceEligibility | null>(null)
   const [checkingElig, setCheckingElig] = useState(false)
   const [claimExistingSet, setClaimExistingSet] = useState(false)
   const [slotConflictMsg, setSlotConflictMsg] = useState<string | null>(null)
+  const [availableCredit, setAvailableCredit] = useState(0)
+  const [savedCards, setSavedCards] = useState<SavedCard[]>([])
+  const [copiedClabe, setCopiedClabe] = useState(false)
+  const [speiFile, setSpeiFile] = useState<File | null>(null)
+  const [speiReceiptUrl, setSpeiReceiptUrl] = useState<string | null>(null)
+  const [speiBusy, setSpeiBusy] = useState(false)
+  const [creditBusy, setCreditBusy] = useState(false)
+  const [confirmedMethodLabel, setConfirmedMethodLabel] = useState<string>('Confirmado')
+  const [confirmedCreditToken, setConfirmedCreditToken] = useState<string | null>(null)
 
   // Lista de Espera
   const [showWaitlistForm, setShowWaitlistForm] = useState(false)
@@ -113,6 +128,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
 
   // Modalidad de pago y Motor Financiero ($200 anticipo + $15 tarifa = $215 MXN)
   const allowVenue = biz.allowPayAtVenue !== false
+  const speiEnabled = biz.speiEnabled !== false
   const hasRequiredDeposit = Boolean(
     biz.depositType && biz.depositType !== 'none' && Number(biz.depositValue || 0) > 0
   )
@@ -121,11 +137,63 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
 
   useEffect(() => {
     if (hasRequiredDeposit || !allowVenue) {
-      setPayMode('stripe')
+      setPayMode(prev => (prev === 'spei_direct' ? 'spei_direct' : 'stripe'))
     } else {
       setPayMode('venue')
     }
   }, [hasRequiredDeposit, allowVenue])
+
+  // Cargar tarjetas guardadas del usuario autenticado para Pago en 1 Toque
+  useEffect(() => {
+    if (!userId) {
+      setSavedCards([])
+      return
+    }
+    let active = true
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
+      if (!active || !session?.access_token) return
+      try {
+        const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/manage-payment-methods`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY,
+            'Authorization': `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify({ action: 'list' }),
+        })
+        const json = await res.json()
+        if (active && json?.ok && Array.isArray(json.paymentMethods)) {
+          setSavedCards(json.paymentMethods)
+        }
+      } catch {
+        // Silent if Stripe key pending or offline
+      }
+    })
+    return () => { active = false }
+  }, [userId])
+
+  // Consultar Saldo a Favor disponible en public.client_credits cuando hay WhatsApp >= 7 dígitos
+  useEffect(() => {
+    const clean = clientPhone.replace(/\D/g, '')
+    if (clean.length >= 7) {
+      try { localStorage.setItem('elevate_b2c_phone', clean) } catch {}
+    }
+    if (clean.length < 7 || !UUID_REGEX.test(biz.id)) {
+      setAvailableCredit(0)
+      return
+    }
+    let cancelled = false
+    supabase
+      .rpc('get_client_available_credit', { p_business_id: biz.id, p_client_phone: clean })
+      .then(({ data, error }) => {
+        if (cancelled) return
+        if (!error && data) {
+          setAvailableCredit(Number((data as any).available_amount ?? 0))
+        }
+      })
+    return () => { cancelled = true }
+  }, [clientPhone, biz.id])
 
   // Separación de Servicios Base y Retoques vinculados
   const baseServices = useMemo(
@@ -185,6 +253,13 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
 
   const selectedSlot = dateSlots.find(s => s.fullDateStr === selectedDateStr) || dateSlots[0]
 
+  const captureModePreview: 'manual' | 'automatic' = useMemo(() => {
+    if (!selectedSlot?.fullDateStr || !selectedTime) return 'automatic'
+    const apptMs = new Date(`${selectedSlot.fullDateStr}T${selectedTime}:00-06:00`).getTime()
+    const diffHours = (apptMs - Date.now()) / (1000 * 60 * 60)
+    return diffHours <= 120 ? 'manual' : 'automatic'
+  }, [selectedSlot?.fullDateStr, selectedTime])
+
   const {
     slots: timeSlots,
     loading: availLoading,
@@ -198,6 +273,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
     workingHours: biz.workingHours,
     durationMinutes: selectedService?.durationMinutes || 45,
     bufferMinutes: selectedService?.bufferMinutes ?? 15,
+    minAdvanceHours: biz.minAdvanceBookingHours ?? 2,
   })
 
   const { state: bookingState, error: bookingError, manageToken, insertAppointment, reset: resetBooking2 } = useBooking()
@@ -290,7 +366,143 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
     if (token) setStep('step5')
   }
 
-  const manageUrl = manageToken ? `https://elevate-b2c.vercel.app/?manage=${manageToken}` : ''
+  const manageUrl = (confirmedCreditToken || manageToken)
+    ? `https://elevate-b2c.vercel.app/?manage=${confirmedCreditToken || manageToken}`
+    : ''
+
+  const handleConfirmSpeiDirect = async () => {
+    if (!selectedService || !selectedStaff || !selectedTime) return
+    if (!clientName.trim() || !clientPhone.trim()) {
+      setSlotConflictMsg('Por favor ingresa tu nombre y número de WhatsApp.')
+      return
+    }
+    setSpeiBusy(true)
+    setSlotConflictMsg(null)
+    try {
+      const stillFree = await verifySlotStillAvailable(selectedTime)
+      if (!stillFree) {
+        setSlotConflictMsg('Este horario acaba de ser apartado. Por favor elige otro horario disponible.')
+        setSelectedTime(null)
+        setStep('step3')
+        return
+      }
+
+      let uploadedReceiptUrl = speiReceiptUrl
+      if (speiFile && UUID_REGEX.test(biz.id)) {
+        const ext = speiFile.name.split('.').pop()?.toLowerCase() || 'jpg'
+        const path = `spei-receipts/${biz.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`
+        const { error: upErr } = await supabase.storage
+          .from('elevate-media')
+          .upload(path, speiFile, { contentType: speiFile.type || 'image/jpeg', upsert: false })
+        if (upErr) throw new Error(`No se pudo subir el comprobante: ${upErr.message}`)
+        const { data: pub } = supabase.storage.from('elevate-media').getPublicUrl(path)
+        uploadedReceiptUrl = pub.publicUrl
+        setSpeiReceiptUrl(uploadedReceiptUrl)
+      }
+
+      const holdExpires = new Date(Date.now() + (uploadedReceiptUrl ? 12 * 60 : 30) * 60 * 1000).toISOString()
+      const token = await insertAppointment({
+        businessId: biz.id,
+        businessSlug: biz.slug,
+        serviceId: selectedService.id,
+        specialistId: selectedStaff.id,
+        clientId: userId,
+        clientName,
+        clientPhone,
+        clientEmail,
+        appointmentDate: selectedSlot.fullDateStr,
+        timeSlot: selectedTime,
+        totalPrice: selectedService.price,
+        depositPaidAmount: selectedService.price,
+        serviceFeeAmount: 0,
+        remainingBalance: 0,
+        paymentMethod: 'spei_direct',
+        paymentCaptureMode: 'none',
+        paymentStatus: 'pending_spei',
+        speiReceiptUrl: uploadedReceiptUrl,
+        speiHoldExpiresAt: holdExpires,
+      })
+
+      if (token) {
+        setConfirmedMethodLabel(
+          uploadedReceiptUrl
+            ? 'SPEI directo · Comprobante enviado para validación'
+            : 'Apartado SPEI (30 min para subir comprobante)'
+        )
+        setStep('step5')
+      }
+    } catch (err: any) {
+      setSlotConflictMsg(err?.message || 'Error al apartar con SPEI directo')
+    } finally {
+      setSpeiBusy(false)
+    }
+  }
+
+  const handleUseAvailableCredit = async () => {
+    if (!selectedService || !selectedStaff || !selectedTime) return
+    if (!clientName.trim() || !clientPhone.trim()) {
+      setSlotConflictMsg('Ingresa tu nombre y WhatsApp antes de aplicar tu saldo a favor.')
+      return
+    }
+    setCreditBusy(true)
+    setSlotConflictMsg(null)
+    try {
+      const stillFree = await verifySlotStillAvailable(selectedTime)
+      if (!stillFree) {
+        setSlotConflictMsg('Este horario acaba de ser apartado. Elige otro horario disponible.')
+        setSelectedTime(null)
+        setStep('step3')
+        return
+      }
+      const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/create-payment-intent`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY,
+          'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
+        },
+        body: JSON.stringify({
+          useCredit: true,
+          appointmentDetails: {
+            businessId: biz.id,
+            serviceId: selectedService.id,
+            specialistId: selectedStaff.id,
+            clientId: userId,
+            clientName: clientName.trim(),
+            clientPhone: clientPhone.trim(),
+            clientEmail: clientEmail.trim(),
+            appointmentDate: selectedSlot.fullDateStr,
+            timeSlot: selectedTime,
+          },
+        }),
+      })
+      const json = await res.json()
+      if (!res.ok || !json?.paidWithCredit) {
+        throw new Error(json?.error || 'No se pudo aplicar tu saldo a favor')
+      }
+      setConfirmedCreditToken(json.manageToken || null)
+      setPayMode('credit')
+      setConfirmedMethodLabel(`Pagado con Saldo a Favor ($${Number(json.creditApplied || depositAmount).toLocaleString()} MXN)`)
+      setAvailableCredit(prev => Math.max(0, prev - Number(json.creditApplied || depositAmount)))
+      setStep('step5')
+    } catch (err: any) {
+      setSlotConflictMsg(err?.message || 'Error al usar Saldo a Favor')
+    } finally {
+      setCreditBusy(false)
+    }
+  }
+
+  const handleCopyClabe = async () => {
+    const clabe = biz.speiClabe || ''
+    if (!clabe) return
+    try {
+      await navigator.clipboard.writeText(clabe)
+      setCopiedClabe(true)
+      setTimeout(() => setCopiedClabe(false), 2500)
+    } catch {
+      window.prompt('Copia la CLABE interbancaria:', clabe)
+    }
+  }
 
   const handleCopyManageUrl = async () => {
     if (!manageUrl) return
@@ -865,36 +1077,91 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
                 />
               </div>
 
-              {allowVenue && !hasRequiredDeposit && stripePromise && (
-                <div className="grid grid-cols-2 gap-2.5">
+              {/* Banner Prioritario de Saldo a Favor ($200 MXN disponibles) */}
+              {availableCredit >= depositAmount && (
+                <div className="bg-gradient-to-r from-emerald-50 to-amber-50 border-2 border-emerald-400 rounded-2xl p-4 space-y-2.5 shadow-sm">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Wallet className="w-5 h-5 text-emerald-700 shrink-0" />
+                      <div>
+                        <p className="text-xs font-black text-emerald-900 uppercase tracking-wider">
+                          ¡Tienes Saldo a Favor disponible!
+                        </p>
+                        <p className="text-sm font-black text-[#0A1628]">
+                          ${availableCredit.toLocaleString()} MXN listos para usar
+                        </p>
+                      </div>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-600 text-white">
+                      $0 hoy
+                    </span>
+                  </div>
                   <button
                     type="button"
-                    onClick={() => setPayMode('venue')}
-                    className={`p-3.5 rounded-2xl border text-left transition flex flex-col gap-1 ${
-                      payMode === 'venue'
-                        ? 'bg-[#0A1628] text-white border-[#0A1628] shadow-md'
-                        : 'bg-white text-[#0A1628] border-[#E2E6EC]'
-                    }`}
+                    disabled={creditBusy || !clientName.trim() || !clientPhone.trim()}
+                    onClick={handleUseAvailableCredit}
+                    className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center justify-center gap-2 transition disabled:opacity-50 cursor-pointer"
                   >
-                    <Store className="w-4 h-4 text-[#D4A017]" />
-                    <span className="text-xs font-black">Pagar en local</span>
-                    <span className="text-[10px] opacity-75">Aparta sin tarjeta</span>
+                    {creditBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
+                    <span>Usar mi saldo a favor de ${depositAmount.toLocaleString()} MXN (Sin cargo hoy)</span>
                   </button>
+                </div>
+              )}
+
+              {/* Selector de 3 métodos claros de pago (1 Toque / Nueva Tarjeta | SPEI Directo | Local) */}
+              <div className={`grid gap-2.5 ${allowVenue && !hasRequiredDeposit ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                {stripePromise && (
                   <button
                     type="button"
                     onClick={() => setPayMode('stripe')}
-                    className={`p-3.5 rounded-2xl border text-left transition flex flex-col gap-1 ${
+                    className={`p-3.5 rounded-2xl border text-left transition flex flex-col gap-1 cursor-pointer ${
                       payMode === 'stripe'
                         ? 'bg-[#0A1628] text-white border-[#0A1628] shadow-md'
                         : 'bg-white text-[#0A1628] border-[#E2E6EC]'
                     }`}
                   >
                     <CreditCard className="w-4 h-4 text-[#D4A017]" />
-                    <span className="text-xs font-black">Pagar en línea</span>
-                    <span className="text-[10px] opacity-75">Tarjeta via Stripe</span>
+                    <span className="text-xs font-black leading-tight">
+                      {savedCards.length > 0 ? 'Tarjeta / 1 Toque' : 'Tarjeta en Línea'}
+                    </span>
+                    <span className="text-[10px] opacity-80">
+                      ${totalChargeToday.toLocaleString()} {captureModePreview === 'manual' ? '· Congelado' : '· Anticipo'}
+                    </span>
                   </button>
-                </div>
-              )}
+                )}
+
+                {speiEnabled && (
+                  <button
+                    type="button"
+                    onClick={() => setPayMode('spei_direct')}
+                    className={`p-3.5 rounded-2xl border text-left transition flex flex-col gap-1 cursor-pointer ${
+                      payMode === 'spei_direct'
+                        ? 'bg-[#0A1628] text-white border-[#0A1628] shadow-md'
+                        : 'bg-white text-[#0A1628] border-[#E2E6EC]'
+                    }`}
+                  >
+                    <Landmark className="w-4 h-4 text-[#D4A017]" />
+                    <span className="text-xs font-black leading-tight">Transferencia SPEI</span>
+                    <span className="text-[10px] opacity-80">Total · $0 comisión</span>
+                  </button>
+                )}
+
+                {allowVenue && !hasRequiredDeposit && (
+                  <button
+                    type="button"
+                    onClick={() => setPayMode('venue')}
+                    className={`p-3.5 rounded-2xl border text-left transition flex flex-col gap-1 cursor-pointer ${
+                      payMode === 'venue'
+                        ? 'bg-[#0A1628] text-white border-[#0A1628] shadow-md'
+                        : 'bg-white text-[#0A1628] border-[#E2E6EC]'
+                    }`}
+                  >
+                    <Store className="w-4 h-4 text-[#D4A017]" />
+                    <span className="text-xs font-black leading-tight">Pagar en local</span>
+                    <span className="text-[10px] opacity-80">Aparta sin tarjeta</span>
+                  </button>
+                )}
+              </div>
 
               {(bookingError || slotConflictMsg) && (
                 <div className="w-full p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-600 font-bold text-center">
@@ -902,7 +1169,82 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
                 </div>
               )}
 
-              {payMode === 'venue' && allowVenue && !hasRequiredDeposit ? (
+              {payMode === 'spei_direct' && speiEnabled ? (
+                <div className="bg-white rounded-2xl border border-[#E2E6EC] p-4 space-y-3.5 shadow-sm">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-black text-[#0A1628] uppercase tracking-wider">
+                      Transferencia SPEI Directa (Pago total · $0 comisión)
+                    </p>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      Apartado 30 min
+                    </span>
+                  </div>
+
+                  <div className="bg-[#F8F9FB] border border-[#E2E6EC] rounded-xl p-3 space-y-2 text-xs">
+                    <div className="flex justify-between">
+                      <span className="text-[#6B7B8F]">Banco</span>
+                      <span className="font-bold text-[#0A1628]">{biz.speiBankName || 'Por configurar en Cockpit'}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[#6B7B8F]">Beneficiario</span>
+                      <span className="font-bold text-[#0A1628]">{biz.speiBeneficiary || biz.name}</span>
+                    </div>
+                    <div className="flex justify-between items-center gap-2 pt-1 border-t border-[#E2E6EC]">
+                      <div>
+                        <span className="text-[10px] text-[#6B7B8F] block">CLABE Interbancaria</span>
+                        <span className="font-mono font-black text-[#0A1628] tracking-wider">
+                          {biz.speiClabe || 'Solicita CLABE al estudio'}
+                        </span>
+                      </div>
+                      {biz.speiClabe && (
+                        <button
+                          type="button"
+                          onClick={handleCopyClabe}
+                          className="px-3 py-2 rounded-xl bg-[#0A1628] text-white text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>{copiedClabe ? '¡Copiada!' : 'Copiar CLABE'}</span>
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex justify-between pt-1 border-t border-[#E2E6EC] text-sm">
+                      <span className="font-bold text-[#0A1628]">Monto total del servicio</span>
+                      <span className="font-black text-[#D4A017]">${fullPrice.toLocaleString()} MXN</span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-black text-[#0A1628] uppercase tracking-wider block">
+                      Sube tu comprobante (dentro de los próximos 30 minutos)
+                    </label>
+                    <label className="flex items-center justify-center gap-2 w-full py-3 px-4 rounded-xl border-2 border-dashed border-[#C0C9D6] bg-[#F8F9FB] hover:border-[#0A1628] cursor-pointer text-xs font-bold text-[#0A1628] transition">
+                      <Upload className="w-4 h-4 text-[#D4A017]" />
+                      <span className="truncate">{speiFile ? speiFile.name : 'Adjuntar captura o PDF de SPEI (opcional ahora)'}</span>
+                      <input
+                        type="file"
+                        accept="image/*,.pdf"
+                        onChange={e => setSpeiFile(e.target.files?.[0] || null)}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={speiBusy || bookingState === 'loading' || !clientName.trim() || !clientPhone.trim()}
+                    onClick={handleConfirmSpeiDirect}
+                    className="btn-cta w-full py-3.5 rounded-xl text-sm flex items-center justify-center gap-2 disabled:opacity-50"
+                  >
+                    {(speiBusy || bookingState === 'loading') ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" /> Apartando horario por 30 min...
+                      </>
+                    ) : (
+                      <>✦ Apartar horario SPEI (${fullPrice.toLocaleString()} MXN) →</>
+                    )}
+                  </button>
+                </div>
+              ) : payMode === 'venue' && allowVenue && !hasRequiredDeposit ? (
                 <button
                   type="button"
                   onClick={handleConfirmPayAtVenue}
@@ -923,6 +1265,8 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
                     amount={totalChargeToday}
                     clientName={clientName}
                     clientEmail={clientEmail}
+                    captureModePreview={captureModePreview}
+                    savedCards={savedCards}
                     appointmentDetails={{
                       businessId: biz.id,
                       serviceId: selectedService.id,
@@ -936,10 +1280,11 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
                     }}
                     isSubmitting={bookingState === 'loading'}
                     onError={(err) => setSlotConflictMsg(`Error en el pago: ${err}`)}
-                    onSuccess={async (paymentIntentId) => {
+                    onSuccess={async (paymentIntentId, actualCaptureMode: PaymentCaptureMode) => {
                       if (!selectedStaff || !selectedTime) return
                       const paidAmt = hasRequiredDeposit ? depositAmount : selectedService.price
                       const remAmt = hasRequiredDeposit ? remainingBalance : 0
+                      const nextPayStatus = actualCaptureMode === 'manual' ? 'authorized' : 'captured'
                       const token = await insertAppointment({
                         businessId: biz.id,
                         businessSlug: biz.slug,
@@ -955,10 +1300,20 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
                         depositPaidAmount: paidAmt,
                         serviceFeeAmount,
                         remainingBalance: remAmt,
-                        paymentStatus: 'pagado',
+                        paymentMethod: 'card',
+                        paymentCaptureMode: actualCaptureMode,
+                        paymentStatus: nextPayStatus,
+                        stripePaymentIntentId: paymentIntentId,
                         stripeSessionId: paymentIntentId,
                       })
-                      if (token) setStep('step5')
+                      if (token) {
+                        setConfirmedMethodLabel(
+                          actualCaptureMode === 'manual'
+                            ? 'Fondos congelados hasta confirmar llegada'
+                            : 'Anticipo pagado en línea'
+                        )
+                        setStep('step5')
+                      }
                     }}
                   />
                 </Elements>
@@ -986,7 +1341,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
                 <div className="flex justify-between text-sm"><span className="text-[#6B7B8F]">Especialista</span><span className="font-bold text-[#0A1628]">{selectedStaff?.name}</span></div>
                 <div className="flex justify-between text-sm"><span className="text-[#6B7B8F]">Servicio</span><span className="font-bold text-[#0A1628]">{selectedService?.name}</span></div>
                 <div className="flex justify-between text-sm"><span className="text-[#6B7B8F]">Fecha</span><span className="font-bold text-[#0A1628]">{selectedSlot.dayName} {selectedSlot.dayNumber} {selectedSlot.monthName} · {selectedTime} hrs</span></div>
-                <div className="flex justify-between text-sm"><span className="text-[#6B7B8F]">Modalidad</span><span className="font-bold text-emerald-600">{payMode === 'stripe' ? (hasRequiredDeposit && remainingBalance > 0 ? 'Anticipo pagado en línea' : 'Pagado en línea') : 'Pago en local'}</span></div>
+                <div className="flex justify-between text-sm"><span className="text-[#6B7B8F]">Modalidad</span><span className="font-bold text-emerald-600">{confirmedMethodLabel}</span></div>
                 <div className="h-px bg-[#E2E6EC]" />
                 <div className="flex justify-between text-base"><span className="font-black text-[#0A1628]">Precio total del servicio</span><span className="font-black" style={{ color: '#D4A017' }}>${selectedService?.price.toLocaleString()} MXN</span></div>
                 {payMode === 'stripe' && (hasRequiredDeposit || serviceFeeAmount > 0) && (

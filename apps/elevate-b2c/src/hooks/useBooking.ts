@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { supabase } from '../lib/supabase'
+import type { ExtendedPaymentStatus, PaymentCaptureMode, PaymentMethodType } from '../types'
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -18,7 +19,13 @@ export interface BookingPayload {
   depositPaidAmount?: number
   serviceFeeAmount?: number
   remainingBalance?: number
-  paymentStatus?: 'pagado' | 'pendiente' | 'en_local'
+  paymentMethod?: PaymentMethodType
+  paymentCaptureMode?: PaymentCaptureMode
+  paymentStatus?: ExtendedPaymentStatus
+  stripePaymentIntentId?: string | null
+  speiReceiptUrl?: string | null
+  speiHoldExpiresAt?: string | null
+  creditAppliedAmount?: number
   stripeSessionId?: string | null
   manageToken?: string
 }
@@ -80,23 +87,29 @@ export function useBooking() {
     const { error: sbError } = await supabase
       .from('appointments')
       .insert({
-        business_id:         payload.businessId,
-        service_id:          validServiceId,
-        specialist_id:       validSpecialistId,
-        user_id:             validUserId,
-        client_name:         payload.clientName.trim(),
-        client_phone:        payload.clientPhone.trim(),
-        client_email:        payload.clientEmail?.trim() || null,
-        appointment_date:    payload.appointmentDate,
-        time_slot:           payload.timeSlot,
-        total_price:         payload.totalPrice,
-        deposit_paid_amount: depositPaid,
-        service_fee_amount:  serviceFee,
-        remaining_balance:   remaining,
-        payment_status:      payload.paymentStatus || 'en_local',
-        status:              'confirmada',
-        stripe_session_id:   payload.stripeSessionId || null,
-        manage_token:        token,
+        business_id:              payload.businessId,
+        service_id:               validServiceId,
+        specialist_id:            validSpecialistId,
+        user_id:                  validUserId,
+        client_name:              payload.clientName.trim(),
+        client_phone:             payload.clientPhone.trim(),
+        client_email:             payload.clientEmail?.trim() || null,
+        appointment_date:         payload.appointmentDate,
+        time_slot:                payload.timeSlot,
+        total_price:              payload.totalPrice,
+        deposit_paid_amount:      depositPaid,
+        service_fee_amount:       serviceFee,
+        remaining_balance:        remaining,
+        payment_method:           payload.paymentMethod || 'card',
+        payment_capture_mode:     payload.paymentCaptureMode || 'automatic',
+        payment_status:           payload.paymentStatus || 'en_local',
+        stripe_payment_intent_id: payload.stripePaymentIntentId || payload.stripeSessionId || null,
+        spei_receipt_url:         payload.speiReceiptUrl || null,
+        spei_hold_expires_at:     payload.speiHoldExpiresAt || null,
+        credit_applied_amount:    Number(payload.creditAppliedAmount ?? 0),
+        status:                   'confirmada',
+        stripe_session_id:        payload.stripeSessionId || payload.stripePaymentIntentId || null,
+        manage_token:             token,
       })
 
     // Si el stripe-webhook ya insertó la cita (código 23505 en stripe_session_id), es éxito idempotente

@@ -12,8 +12,32 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 function round2(val: number): number {
   return Math.round(val * 100) / 100
+}
+
+function computeHybridCaptureMode(appointmentDate?: string, timeSlot?: string): {
+  captureMethod: 'manual' | 'automatic'
+  plannedPaymentStatus: 'authorized' | 'captured'
+  daysUntilAppointment: number | null
+} {
+  if (!appointmentDate) {
+    return { captureMethod: 'automatic', plannedPaymentStatus: 'captured', daysUntilAppointment: null }
+  }
+  const slot = timeSlot && /^\d{2}:\d{2}$/.test(timeSlot) ? timeSlot : '12:00'
+  const apptMs = new Date(`${appointmentDate}T${slot}:00-06:00`).getTime()
+  if (!Number.isFinite(apptMs)) {
+    return { captureMethod: 'automatic', plannedPaymentStatus: 'captured', daysUntilAppointment: null }
+  }
+  const diffHours = (apptMs - Date.now()) / (1000 * 60 * 60)
+  const diffDays = round2(diffHours / 24)
+  // Regla C1.4: <= 5 días (120h) fondos congelados manual; > 5 días cobro automático inmediato
+  if (diffHours <= 120) {
+    return { captureMethod: 'manual', plannedPaymentStatus: 'authorized', daysUntilAppointment: diffDays }
+  }
+  return { captureMethod: 'automatic', plannedPaymentStatus: 'captured', daysUntilAppointment: diffDays }
 }
 
 serve(async (req) => {
@@ -28,6 +52,8 @@ serve(async (req) => {
 
     const businessId = appointmentDetails.businessId || body?.businessId
     const serviceId = appointmentDetails.serviceId || body?.serviceId
+    const appointmentDate = appointmentDetails.appointmentDate || body?.appointmentDate
+    const timeSlot = appointmentDetails.timeSlot || body?.timeSlot
 
     if (!businessId || !serviceId) {
       return new Response(
@@ -54,7 +80,7 @@ serve(async (req) => {
         .select(
           'id, deposit_type, deposit_value, booking_fee_amount, booking_fee_payer, ' +
           'maintenance_plan, maintenance_fee_per_booking, ' +
-          'setup_total_amount, setup_paid_amount, setup_installment_per_booking'
+          'setup_total_amount, setup_paid_amount, setup_installment_per_booking, platform_balance_due'
         )
         .eq('id', businessId)
         .single(),
@@ -107,8 +133,16 @@ serve(async (req) => {
     const setupInstallment = setupRemaining > 0 ? Math.min(setupInstallmentCfg, setupRemaining) : 0
 
     const businessNetDeposit = Math.max(0, round2(depositAmount - maintenanceFee - setupInstallment))
+    const platformBalanceDue = Math.max(0, round2(Number(business.platform_balance_due ?? 0)))
+    const speiCompensation = platformBalanceDue > 0 ? round2(Math.min(businessNetDeposit, platformBalanceDue)) : 0
     const amountInCents = Math.round(totalCharge * 100)
 
+    const { captureMethod, plannedPaymentStatus, daysUntilAppointment } = computeHybridCaptureMode(
+      appointmentDate,
+      timeSlot
+    )
+
+    // Modo cotización read-only para pruebas E2E y preview
     if (body?.quoteOnly === true) {
       return new Response(
         JSON.stringify({
@@ -122,15 +156,186 @@ serve(async (req) => {
           maintenanceFee,
           setupInstallment,
           businessNetDeposit,
+          captureMethod,
+          paymentCaptureMode: captureMethod,
+          plannedPaymentStatus,
+          daysUntilAppointment,
+          platformBalanceDue,
+          speiCompensation,
         }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
       )
     }
 
-    const paymentIntent = await stripe.paymentIntents.create({
+    // Flujo de redención de Saldo a Favor (client_credits) sin cobro en Stripe
+    if (body?.useCredit === true) {
+      const clientPhone = String(appointmentDetails?.clientPhone || body?.clientPhone || '').trim()
+      const clientName = String(appointmentDetails?.clientName || body?.clientName || '').trim()
+      if (!clientPhone || !clientName || !appointmentDate || !timeSlot) {
+        return new Response(
+          JSON.stringify({ error: 'Nombre, WhatsApp, fecha y hora son obligatorios para redimir saldo a favor' }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
+        )
+      }
+
+      const { data: creditInfo, error: creditErr } = await supabaseAdmin.rpc('get_client_available_credit', {
+        p_business_id: businessId,
+        p_client_phone: clientPhone,
+      })
+
+      const available = Number(creditInfo?.available_amount ?? 0)
+      if (creditErr || available < depositAmount) {
+        return new Response(
+          JSON.stringify({ error: `Saldo a favor insuficiente ($${available} MXN disponibles)` }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
+        )
+      }
+
+      const manageToken = appointmentDetails?.manageToken && UUID_REGEX.test(appointmentDetails.manageToken)
+        ? appointmentDetails.manageToken
+        : crypto.randomUUID()
+      const validSpecialistId = appointmentDetails?.specialistId && UUID_REGEX.test(appointmentDetails.specialistId)
+        ? appointmentDetails.specialistId
+        : null
+      const validClientId = appointmentDetails?.clientId && UUID_REGEX.test(appointmentDetails.clientId)
+        ? appointmentDetails.clientId
+        : null
+
+      const { data: insertedAppt, error: insertErr } = await supabaseAdmin
+        .from('appointments')
+        .insert({
+          business_id: businessId,
+          service_id: serviceId,
+          specialist_id: validSpecialistId,
+          user_id: validClientId,
+          client_name: clientName,
+          client_phone: clientPhone,
+          client_email: appointmentDetails?.clientEmail || null,
+          appointment_date: appointmentDate,
+          time_slot: timeSlot,
+          total_price: fullPrice,
+          deposit_paid_amount: depositAmount,
+          service_fee_amount: 0,
+          remaining_balance: remainingBalance,
+          payment_method: 'credit',
+          payment_capture_mode: 'none',
+          payment_status: 'captured',
+          status: 'confirmada',
+          manage_token: manageToken,
+        })
+        .select('id, manage_token')
+        .single()
+
+      if (insertErr || !insertedAppt) {
+        return new Response(
+          JSON.stringify({ error: insertErr?.message || 'Error al registrar cita con saldo a favor' }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
+        )
+      }
+
+      const { data: redeemData, error: redeemErr } = await supabaseAdmin.rpc('redeem_client_credit_for_booking', {
+        p_business_id: businessId,
+        p_client_phone: clientPhone,
+        p_appointment_id: insertedAppt.id,
+        p_amount: depositAmount,
+      })
+
+      if (redeemErr || !redeemData?.ok) {
+        await supabaseAdmin.from('appointments').delete().eq('id', insertedAppt.id)
+        return new Response(
+          JSON.stringify({ error: redeemData?.error || redeemErr?.message || 'No se pudo descontar el saldo a favor' }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
+        )
+      }
+
+      return new Response(
+        JSON.stringify({
+          paidWithCredit: true,
+          appointmentId: insertedAppt.id,
+          manageToken: insertedAppt.manage_token,
+          creditApplied: depositAmount,
+          remainingBalance,
+          totalPrice: fullPrice,
+        }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
+      )
+    }
+
+    // Flujo Tarjeta Stripe (1 Toque / Nueva Tarjeta + Captura Híbrida <= 5 días manual / > 5 días automática)
+    const saveCard = body?.saveCard === true
+    const savedPaymentMethodId = typeof body?.savedPaymentMethodId === 'string' && body.savedPaymentMethodId.startsWith('pm_')
+      ? body.savedPaymentMethodId
+      : null
+    const validClientId = appointmentDetails?.clientId && UUID_REGEX.test(appointmentDetails.clientId)
+      ? appointmentDetails.clientId
+      : null
+
+    let stripeCustomerId: string | undefined
+    if (saveCard || savedPaymentMethodId) {
+      if (validClientId) {
+        const { data: userRes } = await supabaseAdmin.auth.admin.getUserById(validClientId)
+        const existingCid = userRes?.user?.user_metadata?.stripe_customer_id
+        if (typeof existingCid === 'string' && existingCid.startsWith('cus_')) {
+          stripeCustomerId = existingCid
+        } else {
+          const customer = await stripe.customers.create({
+            email: appointmentDetails?.clientEmail || userRes?.user?.email || undefined,
+            name: appointmentDetails?.clientName || undefined,
+            phone: appointmentDetails?.clientPhone || undefined,
+            metadata: { userId: validClientId },
+          })
+          stripeCustomerId = customer.id
+          await supabaseAdmin.auth.admin.updateUserById(validClientId, {
+            user_metadata: { ...(userRes?.user?.user_metadata || {}), stripe_customer_id: stripeCustomerId },
+          })
+        }
+      }
+
+      if (!stripeCustomerId && appointmentDetails?.clientPhone) {
+        const cleanDigits = String(appointmentDetails.clientPhone).replace(/\D/g, '').slice(-10)
+        if (cleanDigits.length >= 7) {
+          const { data: profiles } = await supabaseAdmin
+            .from('client_profiles')
+            .select('id, stripe_customer_id, client_phone')
+            .eq('business_id', businessId)
+          const match = (profiles || []).find((p: any) =>
+            String(p.client_phone || '').replace(/\D/g, '').slice(-10) === cleanDigits
+          )
+          if (match?.stripe_customer_id) {
+            stripeCustomerId = match.stripe_customer_id
+          } else {
+            const customer = await stripe.customers.create({
+              email: appointmentDetails?.clientEmail || undefined,
+              name: appointmentDetails?.clientName || undefined,
+              phone: appointmentDetails?.clientPhone || undefined,
+            })
+            stripeCustomerId = customer.id
+            if (match?.id) {
+              await supabaseAdmin
+                .from('client_profiles')
+                .update({ stripe_customer_id: stripeCustomerId })
+                .eq('id', match.id)
+            }
+          }
+        }
+      }
+    }
+
+    const piParams: Stripe.PaymentIntentCreateParams = {
       amount: amountInCents,
       currency,
-      automatic_payment_methods: { enabled: true },
+      capture_method: captureMethod,
+      ...(stripeCustomerId ? { customer: stripeCustomerId } : {}),
+      ...(saveCard && stripeCustomerId ? { setup_future_usage: 'off_session' } : {}),
+      ...(savedPaymentMethodId && stripeCustomerId
+        ? {
+            payment_method: savedPaymentMethodId,
+            confirm: true,
+            automatic_payment_methods: { enabled: true, allow_redirects: 'never' },
+          }
+        : {
+            automatic_payment_methods: { enabled: true },
+          }),
       metadata: {
         businessId: String(businessId),
         serviceId: String(serviceId),
@@ -139,9 +344,10 @@ serve(async (req) => {
         clientName: String(appointmentDetails?.clientName || ''),
         clientPhone: String(appointmentDetails?.clientPhone || ''),
         clientEmail: String(appointmentDetails?.clientEmail || ''),
-        appointmentDate: String(appointmentDetails?.appointmentDate || ''),
-        timeSlot: String(appointmentDetails?.timeSlot || ''),
+        appointmentDate: String(appointmentDate || ''),
+        timeSlot: String(timeSlot || ''),
         manageToken: String(appointmentDetails?.manageToken || ''),
+        capture_method: captureMethod,
         full_price: String(fullPrice),
         deposit_amount: String(depositAmount),
         service_fee: String(serviceFee),
@@ -150,13 +356,17 @@ serve(async (req) => {
         maintenance_fee: String(maintenanceFee),
         setup_installment: String(setupInstallment),
         business_net_deposit: String(businessNetDeposit),
+        spei_compensation: String(speiCompensation),
       },
-    })
+    }
+
+    const paymentIntent = await stripe.paymentIntents.create(piParams)
 
     return new Response(
       JSON.stringify({
         clientSecret: paymentIntent.client_secret,
         paymentIntentId: paymentIntent.id,
+        status: paymentIntent.status,
         verifiedAmount: totalCharge,
         totalCharge,
         fullPrice,
@@ -166,6 +376,11 @@ serve(async (req) => {
         maintenanceFee,
         setupInstallment,
         businessNetDeposit,
+        captureMethod,
+        paymentCaptureMode: captureMethod,
+        plannedPaymentStatus,
+        daysUntilAppointment,
+        speiCompensation,
       }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
     )

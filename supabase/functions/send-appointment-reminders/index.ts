@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.0'
+import { notifyAndPush } from '../_shared/webpush.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -43,9 +44,7 @@ serve(async (req) => {
   try {
     const url = new URL(req.url)
     const dryRunParam = url.searchParams.get('dry_run') === 'true'
-    const webhookUrl = Deno.env.get('REMINDER_WEBHOOK_URL') ?? ''
     const resendApiKey = Deno.env.get('RESEND_API_KEY') ?? ''
-    const hasExternalChannel = Boolean(webhookUrl || resendApiKey)
 
     const supabaseAdmin = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
@@ -58,7 +57,7 @@ serve(async (req) => {
     const { data: appts, error } = await supabaseAdmin
       .from('appointments')
       .select(`
-        id, business_id, client_name, client_phone, client_email,
+        id, business_id, user_id, client_name, client_phone, client_email,
         appointment_date, time_slot, manage_token,
         reminder_24h_sent, reminder_2h_sent,
         businesses ( name, slug ),
@@ -76,7 +75,7 @@ serve(async (req) => {
       })
     }
 
-    const processed: Array<{ id: string; window: '24h' | '2h'; mode: string; sent: boolean }> = []
+    const processed: Array<{ id: string; window: '24h' | '2h'; pushSent: number; sent: boolean }> = []
 
     for (const appt of appts || []) {
       const hoursLeft = getHoursUntilAppointment(appt.appointment_date, appt.time_slot)
@@ -93,64 +92,56 @@ serve(async (req) => {
 
       const bizName = (appt as any).businesses?.name || 'Tu estudio'
       const svcName = (appt as any).services?.name || 'tu servicio'
-      const manageUrl = `https://elevate-b2c.vercel.app/?manage=${appt.manage_token}`
-      const message = `Hola ${appt.client_name}, recordatorio de tu cita en ${bizName} (${svcName}) el ${appt.appointment_date} a las ${appt.time_slot} hrs. Gestiona o reprograma aquí: ${manageUrl}`
+      const actionUrl = appt.manage_token ? `/?manage=${appt.manage_token}` : '/?tab=citas'
+      const title = windowType === '2h'
+        ? `Tu cita en ${bizName} es en 2 horas`
+        : `Recordatorio de tu cita mañana en ${bizName}`
+      const body = `Hola ${appt.client_name}, te esperamos para ${svcName} el ${appt.appointment_date} a las ${appt.time_slot} hrs.`
 
-      let dispatched = false
-      let mode = 'dry_run_log'
-
-      if (!dryRunParam && webhookUrl) {
-        const res = await fetch(webhookUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            appointmentId: appt.id,
-            window: windowType,
-            clientName: appt.client_name,
-            clientPhone: appt.client_phone,
-            clientEmail: appt.client_email,
-            message,
-            manageUrl,
-          }),
+      let pushSent = 0
+      if (!dryRunParam) {
+        const res = await notifyAndPush(supabaseAdmin, {
+          recipientRole: 'client',
+          recipientUserId: appt.user_id,
+          recipientPhone: appt.client_phone,
+          businessId: appt.business_id,
+          appointmentId: appt.id,
+          type: windowType === '2h' ? 'reminder_2h' : 'reminder_24h',
+          title,
+          body,
+          actionUrl,
         })
-        dispatched = res.ok
-        mode = 'webhook'
-      } else if (!dryRunParam && resendApiKey && appt.client_email) {
-        const res = await fetch('https://api.resend.com/emails', {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${resendApiKey}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            from: 'Elevate Node <noreply@elevatenode.com>',
-            to: [appt.client_email],
-            subject: `Recordatorio de cita (${windowType}) — ${bizName}`,
-            text: message,
-          }),
-        })
-        dispatched = res.ok
-        mode = 'resend'
-      } else {
-        console.log(`[REMINDER-${windowType} DRY-RUN/LOG] ${appt.client_name} (${appt.client_phone}): ${message}`)
-        dispatched = !dryRunParam
-        mode = dryRunParam ? 'explicit_dry_run' : 'dry_run_log'
-      }
+        pushSent = res.pushSent
 
-      if (dispatched && !dryRunParam) {
+        if (resendApiKey && appt.client_email) {
+          await fetch('https://api.resend.com/emails', {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${resendApiKey}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              from: 'Elevate Node <noreply@elevatenode.com>',
+              to: [appt.client_email],
+              subject: title,
+              text: `${body} Gestiona tu cita: https://elevate-b2c.vercel.app${actionUrl}`,
+            }),
+          }).catch(() => {})
+        }
+
         const updateField = windowType === '2h'
           ? { reminder_2h_sent: true }
           : { reminder_24h_sent: true }
         await supabaseAdmin.from('appointments').update(updateField).eq('id', appt.id)
       }
 
-      processed.push({ id: appt.id, window: windowType, mode, sent: dispatched })
+      processed.push({ id: appt.id, window: windowType, pushSent, sent: !dryRunParam })
     }
 
     return new Response(
       JSON.stringify({
         ok: true,
-        hasExternalChannel,
+        channel: 'in_app_realtime_and_web_push',
         dryRun: dryRunParam,
         scanned: (appts || []).length,
         processedCount: processed.length,

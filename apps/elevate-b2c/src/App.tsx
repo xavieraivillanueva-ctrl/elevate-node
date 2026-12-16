@@ -8,9 +8,10 @@ const BusinessPage = lazy(() => import('./pages/BusinessPage').then(m => ({ defa
 const AppointmentsPage = lazy(() => import('./pages/AppointmentsPage').then(m => ({ default: m.AppointmentsPage })))
 const ProfilePage = lazy(() => import('./pages/ProfilePage').then(m => ({ default: m.ProfilePage })))
 const ManageAppointmentPage = lazy(() => import('./pages/ManageAppointmentPage').then(m => ({ default: m.ManageAppointmentPage })))
+const NotificationCenter = lazy(() => import('./components/NotificationCenter').then(m => ({ default: m.NotificationCenter })))
 
 type View = 'login' | 'lobby' | 'business'
-type BottomTab = 'inicio' | 'citas' | 'perfil' | 'ajustes'
+type BottomTab = 'inicio' | 'citas' | 'alertas' | 'perfil'
 
 interface AuthUser { id?: string; email: string; isGuest?: boolean }
 
@@ -27,6 +28,18 @@ function getManageTokenFromUrl(): string | null {
   return null
 }
 
+function getInitialTabFromUrl(): BottomTab {
+  try {
+    const params = new URLSearchParams(window.location.search)
+    const t = params.get('tab')
+    if (t === 'citas' || t === 'alertas' || t === 'perfil' || t === 'inicio') return t
+    if (t === 'ajustes') return 'perfil'
+  } catch {
+    // ignore
+  }
+  return 'inicio'
+}
+
 function getDirectBusinessFromUrl(): string | null {
   try {
     const params = new URLSearchParams(window.location.search)
@@ -34,7 +47,7 @@ function getDirectBusinessFromUrl(): string | null {
     if (paramBiz && paramBiz.trim()) return paramBiz.trim()
 
     const pathSlug = window.location.pathname.replace(/^\/+|\/+$/g, '')
-    if (pathSlug && !['login', 'lobby', 'citas', 'perfil', 'ajustes'].includes(pathSlug.toLowerCase())) {
+    if (pathSlug && !['login', 'lobby', 'citas', 'perfil', 'ajustes', 'alertas'].includes(pathSlug.toLowerCase())) {
       return pathSlug
     }
   } catch {
@@ -50,7 +63,11 @@ export default function App() {
   const [user, setUser]               = useState<AuthUser | null>(() => (directBiz ? { email: 'invitado@elevatenode.com', isGuest: true } : null))
   const [loading, setLoading]         = useState(!directBiz && !getManageTokenFromUrl())
   const [selectedBiz, setSelectedBiz] = useState<string | null>(directBiz)
-  const [tab, setTab]                 = useState<BottomTab>('inicio')
+  const [tab, setTab]                 = useState<BottomTab>(() => getInitialTabFromUrl())
+  const [unreadCount, setUnreadCount] = useState(0)
+  const [clientPhone, setClientPhone] = useState(() => {
+    try { return localStorage.getItem('elevate_b2c_phone') || '' } catch { return '' }
+  })
   const [recoveryMode, setRecoveryMode] = useState(false)
   const [newPassword, setNewPassword] = useState('')
   const [recoveryMsg, setRecoveryMsg] = useState('')
@@ -112,6 +129,23 @@ export default function App() {
     }
   }
 
+  const handleNotificationNavigate = (actionUrl: string) => {
+    try {
+      const parsed = new URL(actionUrl, window.location.origin)
+      const manage = parsed.searchParams.get('manage')
+      if (manage) {
+        setManageToken(manage)
+        return
+      }
+      const nextTab = parsed.searchParams.get('tab')
+      if (nextTab === 'citas' || nextTab === 'perfil' || nextTab === 'inicio' || nextTab === 'alertas') {
+        setTab(nextTab)
+      }
+    } catch {
+      setTab('citas')
+    }
+  }
+
   if (recoveryMode) {
     return (
       <div className="min-h-screen bg-[#F0F2F5] flex items-center justify-center px-4">
@@ -140,7 +174,6 @@ export default function App() {
     )
   }
 
-  // Vista directa de autogestión por ?manage=<uuid> (sin obligar login)
   if (manageToken) {
     return (
       <Suspense fallback={<div className="min-h-screen bg-[#F0F2F5] flex items-center justify-center text-[#0A1628]">Cargando...</div>}>
@@ -168,38 +201,53 @@ export default function App() {
 
   return (
     <div className="relative min-h-screen">
-      <Suspense fallback={<div className="min-h-screen bg-[#F0F2F5] flex items-center justify-center text-[#0A1628]">Cargando...</div>}>
-        {tab === 'citas' ? (
-          <AppointmentsPage
-            onExplore={() => { setTab('inicio'); setView('lobby'); setSelectedBiz(null) }}
-            onManageAppointment={(token) => setManageToken(token)}
-          />
-        ) : tab === 'perfil' || tab === 'ajustes' ? (
-          <ProfilePage
-            userEmail={user?.email || 'invitado@elevatenode.com'}
-            userName={user?.isGuest ? 'Invitado' : (user?.email?.split('@')[0] || 'Cliente')}
-            onGoToAppointments={() => setTab('citas')}
-          />
-        ) : view === 'business' && selectedBiz ? (
-          <BusinessPage
-            businessId={selectedBiz}
-            onBack={handleBack}
-            tab={tab}
-            onTabChange={setTab}
-            userId={user?.isGuest ? undefined : user?.id}
-            userName={user?.isGuest ? '' : (user?.email?.split('@')[0] || '')}
-          />
-        ) : (
-          <LobbyPage onSelectBusiness={handleSelectBiz} />
-        )}
+      {/* Pop-up Realtime global + Pestaña Alertas */}
+      <Suspense fallback={null}>
+        <NotificationCenter
+          userId={user?.isGuest ? undefined : user?.id}
+          clientPhone={clientPhone}
+          isTabView={tab === 'alertas'}
+          onUnreadChange={setUnreadCount}
+          onNavigate={handleNotificationNavigate}
+        />
       </Suspense>
+
+      {tab !== 'alertas' && (
+        <Suspense fallback={<div className="min-h-screen bg-[#F0F2F5] flex items-center justify-center text-[#0A1628]">Cargando...</div>}>
+          {tab === 'citas' ? (
+            <AppointmentsPage
+              onExplore={() => { setTab('inicio'); setView('lobby'); setSelectedBiz(null) }}
+              onManageAppointment={(token) => setManageToken(token)}
+            />
+          ) : tab === 'perfil' ? (
+            <ProfilePage
+              userId={user?.isGuest ? undefined : user?.id}
+              userEmail={user?.email || 'invitado@elevatenode.com'}
+              userName={user?.isGuest ? 'Invitada' : (user?.email?.split('@')[0] || 'Clienta')}
+              onGoToAppointments={() => setTab('citas')}
+              onPhoneSaved={setClientPhone}
+            />
+          ) : view === 'business' && selectedBiz ? (
+            <BusinessPage
+              businessId={selectedBiz}
+              onBack={handleBack}
+              tab={tab === 'inicio' ? 'inicio' : 'perfil'}
+              onTabChange={(next) => setTab(next === 'ajustes' ? 'perfil' : next)}
+              userId={user?.isGuest ? undefined : user?.id}
+              userName={user?.isGuest ? '' : (user?.email?.split('@')[0] || '')}
+            />
+          ) : (
+            <LobbyPage onSelectBusiness={handleSelectBiz} />
+          )}
+        </Suspense>
+      )}
 
       {/* Barra de navegación inferior global persistente */}
       <nav className="fixed bottom-0 inset-x-0 bg-white border-t border-[#E2E6EC] z-40 max-w-2xl mx-auto">
         <div className="flex">
-          {(['inicio', 'citas', 'perfil', 'ajustes'] as const).map(t => {
-            const icons: Record<typeof t, string> = { inicio: '🏠', citas: '📅', perfil: '👤', ajustes: '⚙️' }
-            const labels: Record<typeof t, string> = { inicio: 'Inicio', citas: 'Citas', perfil: 'Perfil', ajustes: 'Ajustes' }
+          {(['inicio', 'citas', 'alertas', 'perfil'] as const).map(t => {
+            const icons: Record<typeof t, string> = { inicio: '🏠', citas: '📅', alertas: '🔔', perfil: '👤' }
+            const labels: Record<typeof t, string> = { inicio: 'Inicio', citas: 'Citas', alertas: 'Alertas', perfil: 'Perfil' }
             const isActive = tab === t
             return (
               <button
@@ -208,9 +256,16 @@ export default function App() {
                   setTab(t)
                   if (t === 'inicio' && !selectedBiz) setView('lobby')
                 }}
-                className={`flex-1 flex flex-col items-center gap-1 py-3 transition ${isActive ? 'text-[#0A1628]' : 'text-[#A0ADB8]'}`}
+                className={`relative flex-1 flex flex-col items-center gap-1 py-3 transition ${isActive ? 'text-[#0A1628]' : 'text-[#A0ADB8]'}`}
               >
-                <span className="text-lg">{icons[t]}</span>
+                <span className="text-lg relative">
+                  {icons[t]}
+                  {t === 'alertas' && unreadCount > 0 && (
+                    <span className="absolute -top-1 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-black flex items-center justify-center">
+                      {unreadCount}
+                    </span>
+                  )}
+                </span>
                 <span className={`text-[10px] font-bold ${isActive ? 'text-[#0A1628]' : 'text-[#A0ADB8]'}`}>{labels[t]}</span>
                 {isActive && <div className="w-1 h-1 rounded-full bg-[#D4A017]" />}
               </button>

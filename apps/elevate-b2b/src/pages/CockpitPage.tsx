@@ -4,7 +4,7 @@ import {
   TrendingUp, AlertTriangle, Zap, Power, BarChart2, Users, ShoppingCart, Settings,
   LogOut, Bell, DollarSign, Clock, ChevronRight, Check, Save, Loader2, Smartphone,
   Pencil, Upload, Scissors, Plus, Globe, PauseCircle, Rocket, Camera, Sparkles, X,
-  Store, Palette, Image, MousePointerClick, Calendar, Copy, Crown, UserCheck, Menu
+  Store, Palette, Image, MousePointerClick, Calendar, Copy, Crown, UserCheck, Menu, User, Landmark
 } from 'lucide-react'
 import { CATEGORY_PRESETS } from '../data/categoryPresets'
 import { useRealtimeStaff } from '../hooks/useRealtimeStaff'
@@ -22,8 +22,10 @@ const AgendaSection = lazy(() => import('../components/AgendaSection').then(m =>
 const InventorySection = lazy(() => import('../components/InventorySection').then(m => ({ default: m.InventorySection })))
 const ClientsSection = lazy(() => import('../components/ClientsSection').then(m => ({ default: m.ClientsSection })))
 const PromotionsSection = lazy(() => import('../components/PromotionsSection').then(m => ({ default: m.PromotionsSection })))
+const PartnerProfileSection = lazy(() => import('../components/PartnerProfileSection').then(m => ({ default: m.PartnerProfileSection })))
+const B2BNotificationCenter = lazy(() => import('../components/B2BNotificationCenter').then(m => ({ default: m.B2BNotificationCenter })))
 
-type Section = 'cockpit' | 'agenda' | 'clientas' | 'escaparate' | 'servicios' | 'staff' | 'contabilidad' | 'inventario' | 'ajustes'
+type Section = 'cockpit' | 'agenda' | 'clientas' | 'escaparate' | 'servicios' | 'staff' | 'contabilidad' | 'inventario' | 'perfil' | 'ajustes'
 
 const DAY_LABELS: { key: DayKey; label: string }[] = [
   { key: 'mon', label: 'Lunes' },
@@ -74,17 +76,22 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false)
   const [selectedClientPhone, setSelectedClientPhone] = useState<string | null>(null)
   const [showPreviewModal, setShowPreviewModal] = useState(false)
+  const [notifOpen, setNotifOpen] = useState(false)
+  const [notifUnread, setNotifUnread] = useState(0)
 
   // 1. Motor Multi-tenant y Configuración del Negocio con Fallback Inmediato de Onboarding
   const {
     business,
     saving: savingConfig,
+    error: configError,
     toggleBusinessOpen,
     updateBusinessProfile,
     updateWorkingHours,
     toggleAllowPayAtVenue,
     updateBookingPolicies,
     updateClabePayout,
+    updateBankAndSpeiDetails,
+    updateBookingRules,
     updateBannerUrl,
     updateStorefrontConfig,
   } = useBusinessConfig(undefined, partnerBusiness ? {
@@ -455,6 +462,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     { id: 'staff',         icon: <Users className="w-4 h-4" />,        label: 'Staff' },
     { id: 'contabilidad',  icon: <DollarSign className="w-4 h-4" />,   label: 'Finanzas' },
     { id: 'inventario',    icon: <ShoppingCart className="w-4 h-4" />, label: 'Inventario' },
+    { id: 'perfil',        icon: <User className="w-4 h-4 text-[#00F0FF]" />, label: 'Mi Perfil' },
     { id: 'ajustes',       icon: <Settings className="w-4 h-4" />,     label: 'Ajustes' },
   ] as const
 
@@ -543,15 +551,30 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               <span className="sm:hidden">Preview</span>
             </button>
 
-            <button className="hidden sm:inline-flex text-[#8CA4C0] hover:text-white p-2 rounded-xl hover:bg-[#111D35] transition cursor-pointer">
+            <button
+              type="button"
+              onClick={() => setNotifOpen(true)}
+              className="relative text-[#8CA4C0] hover:text-white p-2 rounded-xl hover:bg-[#111D35] transition cursor-pointer shrink-0"
+              title="Notificaciones en vivo"
+            >
               <Bell className="w-4 h-4" />
+              {notifUnread > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#00F0FF] text-[#070E1A] text-[9px] font-black flex items-center justify-center">
+                  {notifUnread}
+                </span>
+              )}
             </button>
-            <div className="flex items-center gap-2 pl-1 border-l border-[#1C2F4A] shrink-0">
+            <button
+              type="button"
+              onClick={() => setSection('perfil')}
+              className="flex items-center gap-2 pl-1 border-l border-[#1C2F4A] shrink-0 cursor-pointer hover:opacity-90"
+              title="Mi Perfil, CLABE SPEI y Reglas"
+            >
               <div className="w-8 h-8 rounded-full bg-[#1C2F4A] border border-[#00F0FF]/40 flex items-center justify-center text-xs font-bold text-[#00F0FF] uppercase">
                 {partnerName[0]}
               </div>
               <span className="text-sm font-bold text-white hidden lg:block">{partnerName}</span>
-            </div>
+            </button>
           </div>
         </header>
 
@@ -1677,6 +1700,30 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               </div>
             </div>
 
+            {/* Indicador de Saldo a cuenta por citas SPEI (platform_balance_due) */}
+            <div className="bg-[#0D1B2E] border border-amber-500/35 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0">
+                  <Landmark className="w-5 h-5 text-amber-400" />
+                </div>
+                <div>
+                  <p className="text-[10px] font-black text-amber-300 uppercase tracking-wider">
+                    Compensación de Citas SPEI Directas
+                  </p>
+                  <h3 className="text-sm font-black text-white">
+                    Saldo a cuenta por citas SPEI: ${Number(analytics.platform_balance_due ?? business?.platformBalanceDue ?? 0).toLocaleString()} MXN
+                  </h3>
+                  <p className="text-xs text-[#8CA4C0] mt-0.5 leading-snug">
+                    Cuando tus clientas pagan por SPEI directo a tu CLABE (sin comisión Stripe), la cuota de mantenimiento ($15) + abono a tu app ($25) se compensa automáticamente en tus siguientes anticipos con tarjeta.
+                  </p>
+                </div>
+              </div>
+              <div className="text-left sm:text-right shrink-0">
+                <span className="text-[10px] font-bold text-[#8CA4C0] uppercase block">SPEI por validar</span>
+                <span className="text-base font-black text-[#00F0FF]">{analytics.pending_spei_count ?? 0} citas</span>
+              </div>
+            </div>
+
             <div className="bg-[#0D1B2E] border border-[#1C2F4A] rounded-2xl p-5 mb-4">
               <div className="flex items-center justify-between mb-4">
                 <p className="text-sm font-black text-white">Balance Financiero Real (Últimos {analytics.period_days} días)</p>
@@ -1718,6 +1765,22 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 onUpdateItem={updateInventoryItem}
                 onAdjustStock={adjustStock}
                 onDeleteItem={deleteInventoryItem}
+              />
+            </Suspense>
+          </main>
+        )}
+
+        {/* ─────────────────── MI PERFIL, DATOS BANCARIOS SPEI Y REGLAS (C1.4) ────────────────── */}
+        {section === 'perfil' && (
+          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-6 overflow-auto">
+            <Suspense fallback={<div className="py-12 text-center text-xs text-[#8CA4C0]">Cargando Perfil...</div>}>
+              <PartnerProfileSection
+                partnerName={partnerName}
+                business={business}
+                saving={savingConfig}
+                configError={configError}
+                onSaveBankAndSpei={updateBankAndSpeiDetails}
+                onSaveBookingRules={updateBookingRules}
               />
             </Suspense>
           </main>
@@ -2053,7 +2116,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 </button>
               </div>
               <div className="grid grid-cols-2 gap-2">
-                {nav.filter(n => ['servicios', 'staff', 'contabilidad', 'inventario', 'ajustes'].includes(n.id)).map(n => (
+                {nav.filter(n => ['servicios', 'staff', 'contabilidad', 'inventario', 'perfil', 'ajustes'].includes(n.id)).map(n => (
                   <button
                     key={n.id}
                     type="button"
@@ -2103,7 +2166,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             type="button"
             onClick={() => setMobileMoreOpen(v => !v)}
             className={`flex-1 min-w-0 flex flex-col items-center gap-1 py-2.5 px-1 transition cursor-pointer ${
-              mobileMoreOpen || ['servicios', 'staff', 'contabilidad', 'inventario', 'ajustes'].includes(section)
+              mobileMoreOpen || ['servicios', 'staff', 'contabilidad', 'inventario', 'perfil', 'ajustes'].includes(section)
                 ? 'text-[#00F0FF]'
                 : 'text-[#8CA4C0]'
             }`}
@@ -2113,6 +2176,17 @@ export const CockpitPage: React.FC<CockpitProps> = ({
           </button>
         </nav>
       </div>
+
+      {/* Notificaciones Realtime + Pop-up en vivo + Panel B2B */}
+      <Suspense fallback={null}>
+        <B2BNotificationCenter
+          businessId={business?.id}
+          isOpen={notifOpen}
+          onClose={() => setNotifOpen(false)}
+          onUnreadChange={setNotifUnread}
+          onNavigateToAgenda={() => setSection('agenda')}
+        />
+      </Suspense>
 
       {/* ── FASE 3: SIMULADOR DE VISTA PREVIA (MODAL WOW DE IPHONE) ── */}
       {showPreviewModal && (

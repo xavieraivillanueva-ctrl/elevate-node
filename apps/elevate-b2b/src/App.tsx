@@ -33,7 +33,7 @@ export default function App() {
     return () => subscription.unsubscribe()
   }, [])
 
-  const [initialSection, setInitialSection] = useState<'cockpit' | 'agenda' | 'clientas' | 'escaparate' | 'servicios' | 'staff' | 'contabilidad' | 'inventario' | 'ajustes'>('cockpit')
+  const [initialSection, setInitialSection] = useState<'cockpit' | 'agenda' | 'clientas' | 'escaparate' | 'servicios' | 'staff' | 'contabilidad' | 'inventario' | 'perfil' | 'ajustes'>('cockpit')
 
   const handleUpdateRecoveredPassword = async (e: React.FormEvent) => {
     e.preventDefault()

@@ -15,6 +15,131 @@ function parseMoney(raw: unknown, fallback = 0): number {
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : fallback
 }
 
+async function upsertAppointmentFromPaymentIntent(
+  paymentIntent: Stripe.PaymentIntent,
+  targetPaymentStatus: 'authorized' | 'captured',
+  applyFinances: boolean
+) {
+  const meta = paymentIntent.metadata || {}
+  if (!meta.businessId || !UUID_REGEX.test(meta.businessId)) return
+
+  const supabaseAdmin = createClient(
+    Deno.env.get('SUPABASE_URL') ?? '',
+    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+  )
+
+  const validUserId = meta.clientId && UUID_REGEX.test(meta.clientId) ? meta.clientId : null
+  const validSpecialistId = meta.specialistId && UUID_REGEX.test(meta.specialistId) ? meta.specialistId : null
+  const validServiceId = meta.serviceId && UUID_REGEX.test(meta.serviceId) ? meta.serviceId : null
+  const validManageToken = meta.manageToken && UUID_REGEX.test(meta.manageToken) ? meta.manageToken : undefined
+
+  const depositPaidAmount = parseMoney(meta.deposit_amount, paymentIntent.amount / 100)
+  const serviceFeeAmount = parseMoney(meta.service_fee, 0)
+  const fullPrice = parseMoney(meta.full_price, depositPaidAmount)
+  const remainingBalance = parseMoney(meta.remaining_balance, Math.max(0, fullPrice - depositPaidAmount))
+  const maintenanceFee = parseMoney(meta.maintenance_fee, 0)
+  const setupInstallment = parseMoney(meta.setup_installment, 0)
+  const speiCompensation = parseMoney(meta.spei_compensation, 0)
+  const businessNetDeposit = parseMoney(
+    meta.business_net_deposit,
+    Math.max(0, depositPaidAmount - maintenanceFee - setupInstallment)
+  )
+  const captureMode = meta.capture_method === 'manual' ? 'manual' : 'automatic'
+
+  const financialPatch: Record<string, unknown> = {
+    payment_method: 'card',
+    payment_capture_mode: captureMode,
+    payment_status: targetPaymentStatus,
+    stripe_payment_intent_id: paymentIntent.id,
+    status: 'confirmada',
+    total_price: fullPrice,
+    deposit_paid_amount: depositPaidAmount,
+    service_fee_amount: serviceFeeAmount,
+    business_maintenance_fee: maintenanceFee,
+    business_setup_installment: setupInstallment,
+    business_net_deposit: businessNetDeposit,
+    spei_compensation_applied: speiCompensation,
+    remaining_balance: remainingBalance,
+  }
+
+  const { data: existing } = await supabaseAdmin
+    .from('appointments')
+    .select('id')
+    .or(`stripe_payment_intent_id.eq.${paymentIntent.id},stripe_session_id.eq.${paymentIntent.id}`)
+    .maybeSingle()
+
+  let targetAppointmentId: string | null = existing?.id || null
+
+  if (targetAppointmentId) {
+    const { error: updateError } = await supabaseAdmin
+      .from('appointments')
+      .update(financialPatch)
+      .eq('id', targetAppointmentId)
+
+    if (updateError) {
+      throw new Error(updateError.message)
+    }
+  } else {
+    const appointmentData: Record<string, unknown> = {
+      business_id: meta.businessId,
+      service_id: validServiceId,
+      specialist_id: validSpecialistId,
+      user_id: validUserId,
+      client_name: meta.clientName || 'Cliente Stripe',
+      client_phone: meta.clientPhone || 'N/A',
+      client_email: meta.clientEmail || null,
+      appointment_date: meta.appointmentDate || new Date().toISOString().split('T')[0],
+      time_slot: meta.timeSlot || '12:00',
+      stripe_session_id: paymentIntent.id,
+      ...financialPatch,
+    }
+    if (validManageToken) {
+      appointmentData.manage_token = validManageToken
+    }
+
+    const { data: inserted, error: insertError } = await supabaseAdmin
+      .from('appointments')
+      .insert(appointmentData)
+      .select('id')
+      .single()
+
+    if (insertError) {
+      if (insertError.code === '23505') {
+        const { data: raced } = await supabaseAdmin
+          .from('appointments')
+          .select('id')
+          .eq('stripe_session_id', paymentIntent.id)
+          .maybeSingle()
+        if (raced?.id) {
+          targetAppointmentId = raced.id
+          await supabaseAdmin.from('appointments').update(financialPatch).eq('id', raced.id)
+        }
+      } else {
+        throw new Error(insertError.message)
+      }
+    } else if (inserted?.id) {
+      targetAppointmentId = inserted.id
+    }
+  }
+
+  if (targetAppointmentId && applyFinances) {
+    const { error: rpcError } = await supabaseAdmin.rpc('apply_setup_installment', {
+      p_appointment_id: targetAppointmentId,
+    })
+    if (rpcError) {
+      console.error('⚠️ Error aplicando abono de construcción:', rpcError)
+    }
+    if (speiCompensation > 0) {
+      const { error: compErr } = await supabaseAdmin.rpc('apply_spei_compensation', {
+        p_appointment_id: targetAppointmentId,
+      })
+      if (compErr) {
+        console.error('⚠️ Error aplicando compensación SPEI:', compErr)
+      }
+    }
+  }
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: { 'Access-Control-Allow-Origin': '*' } })
@@ -22,7 +147,6 @@ serve(async (req) => {
 
   const signature = req.headers.get('stripe-signature')
   if (!endpointSecret) {
-    console.error('❌ STRIPE_WEBHOOK_SIGNING_SECRET no configurado en el servidor')
     return new Response(JSON.stringify({ error: 'Webhook signing secret not configured' }), {
       headers: { 'Content-Type': 'application/json' },
       status: 500,
@@ -30,7 +154,6 @@ serve(async (req) => {
   }
 
   if (!signature) {
-    console.error('❌ Petición rechazada: falta header stripe-signature')
     return new Response(JSON.stringify({ error: 'Missing stripe-signature header' }), {
       headers: { 'Content-Type': 'application/json' },
       status: 400,
@@ -43,128 +166,26 @@ serve(async (req) => {
   try {
     event = await stripe.webhooks.constructEventAsync(body, signature, endpointSecret)
   } catch (err: any) {
-    console.error(`⚠️ Webhook signature verification failed: ${err.message}`)
     return new Response(JSON.stringify({ error: `Invalid signature: ${err.message}` }), {
       headers: { 'Content-Type': 'application/json' },
       status: 400,
     })
   }
 
-  if (event.type === 'payment_intent.succeeded') {
-    const paymentIntent = event.data.object as Stripe.PaymentIntent
-    const meta = paymentIntent.metadata || {}
-
-    const supabaseAdmin = createClient(
-      Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
-    )
-
-    if (meta.businessId && UUID_REGEX.test(meta.businessId)) {
-      const validUserId = meta.clientId && UUID_REGEX.test(meta.clientId) ? meta.clientId : null
-      const validSpecialistId = meta.specialistId && UUID_REGEX.test(meta.specialistId) ? meta.specialistId : null
-      const validServiceId = meta.serviceId && UUID_REGEX.test(meta.serviceId) ? meta.serviceId : null
-      const validManageToken = meta.manageToken && UUID_REGEX.test(meta.manageToken) ? meta.manageToken : undefined
-
-      const depositPaidAmount = parseMoney(meta.deposit_amount, paymentIntent.amount / 100)
-      const serviceFeeAmount = parseMoney(meta.service_fee, 0)
-      const fullPrice = parseMoney(meta.full_price, depositPaidAmount)
-      const remainingBalance = parseMoney(meta.remaining_balance, Math.max(0, fullPrice - depositPaidAmount))
-      const maintenanceFee = parseMoney(meta.maintenance_fee, 0)
-      const setupInstallment = parseMoney(meta.setup_installment, 0)
-      const businessNetDeposit = parseMoney(
-        meta.business_net_deposit,
-        Math.max(0, depositPaidAmount - maintenanceFee - setupInstallment)
-      )
-
-      const financialPatch = {
-        payment_status: 'pagado',
-        status: 'confirmada',
-        total_price: fullPrice,
-        deposit_paid_amount: depositPaidAmount,
-        service_fee_amount: serviceFeeAmount,
-        business_maintenance_fee: maintenanceFee,
-        business_setup_installment: setupInstallment,
-        business_net_deposit: businessNetDeposit,
-        remaining_balance: remainingBalance,
-      }
-
-      const { data: existing } = await supabaseAdmin
-        .from('appointments')
-        .select('id')
-        .eq('stripe_session_id', paymentIntent.id)
-        .maybeSingle()
-
-      let targetAppointmentId: string | null = existing?.id || null
-
-      if (targetAppointmentId) {
-        const { error: updateError } = await supabaseAdmin
-          .from('appointments')
-          .update(financialPatch)
-          .eq('id', targetAppointmentId)
-
-        if (updateError) {
-          console.error('❌ Error actualizando cita idempotente:', updateError)
-          return new Response(JSON.stringify({ error: updateError.message }), {
-            headers: { 'Content-Type': 'application/json' },
-            status: 500,
-          })
-        }
-      } else {
-        const appointmentData: Record<string, unknown> = {
-          business_id: meta.businessId,
-          service_id: validServiceId,
-          specialist_id: validSpecialistId,
-          user_id: validUserId,
-          client_name: meta.clientName || 'Cliente Stripe',
-          client_phone: meta.clientPhone || 'N/A',
-          client_email: meta.clientEmail || null,
-          appointment_date: meta.appointmentDate || new Date().toISOString().split('T')[0],
-          time_slot: meta.timeSlot || '12:00',
-          stripe_session_id: paymentIntent.id,
-          ...financialPatch,
-        }
-        if (validManageToken) {
-          appointmentData.manage_token = validManageToken
-        }
-
-        const { data: inserted, error: insertError } = await supabaseAdmin
-          .from('appointments')
-          .insert(appointmentData)
-          .select('id')
-          .single()
-
-        if (insertError) {
-          if (insertError.code === '23505') {
-            const { data: raced } = await supabaseAdmin
-              .from('appointments')
-              .select('id')
-              .eq('stripe_session_id', paymentIntent.id)
-              .maybeSingle()
-            if (raced?.id) {
-              targetAppointmentId = raced.id
-              await supabaseAdmin.from('appointments').update(financialPatch).eq('id', raced.id)
-            }
-          } else {
-            console.error('❌ Error al registrar cita en Postgres:', insertError)
-            return new Response(JSON.stringify({ error: insertError.message }), {
-              headers: { 'Content-Type': 'application/json' },
-              status: 500,
-            })
-          }
-        } else if (inserted?.id) {
-          targetAppointmentId = inserted.id
-        }
-      }
-
-      if (targetAppointmentId) {
-        const { error: rpcError } = await supabaseAdmin.rpc('apply_setup_installment', {
-          p_appointment_id: targetAppointmentId,
-        })
-        if (rpcError) {
-          console.error('⚠️ Error aplicando abono de construcción:', rpcError)
-        }
-      }
+  try {
+    if (event.type === 'payment_intent.amount_capturable_updated') {
+      const pi = event.data.object as Stripe.PaymentIntent
+      await upsertAppointmentFromPaymentIntent(pi, 'authorized', false)
+    } else if (event.type === 'payment_intent.succeeded') {
+      const pi = event.data.object as Stripe.PaymentIntent
+      await upsertAppointmentFromPaymentIntent(pi, 'captured', true)
     }
+  } catch (err: any) {
+    console.error('❌ Error procesando evento Stripe:', err.message)
+    return new Response(JSON.stringify({ error: err.message }), {
+      headers: { 'Content-Type': 'application/json' },
+      status: 500,
+    })
   }
 
   return new Response(JSON.stringify({ received: true }), {

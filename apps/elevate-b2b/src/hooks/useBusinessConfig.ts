@@ -43,6 +43,14 @@ export interface BusinessConfig {
   setupTotalAmount: number
   setupPaidAmount: number
   setupInstallmentPerBooking: number
+  minAdvanceBookingHours: number
+  maxAdvanceBookingDays: number
+  noshowGraceMinutes: number
+  speiEnabled: boolean
+  speiBankName?: string | null
+  speiClabe?: string | null
+  speiBeneficiary?: string | null
+  platformBalanceDue: number
   whatsappPhone?: string
 }
 
@@ -76,6 +84,14 @@ export function useBusinessConfig(businessId?: string, initialFallback?: Partial
         setupTotalAmount: initialFallback.setupTotalAmount ?? 2500,
         setupPaidAmount: initialFallback.setupPaidAmount ?? 0,
         setupInstallmentPerBooking: initialFallback.setupInstallmentPerBooking ?? 25,
+        minAdvanceBookingHours: initialFallback.minAdvanceBookingHours ?? 2,
+        maxAdvanceBookingDays: initialFallback.maxAdvanceBookingDays ?? 45,
+        noshowGraceMinutes: initialFallback.noshowGraceMinutes ?? 20,
+        speiEnabled: initialFallback.speiEnabled !== false,
+        speiBankName: initialFallback.speiBankName || null,
+        speiClabe: initialFallback.speiClabe || initialFallback.clabePayout || null,
+        speiBeneficiary: initialFallback.speiBeneficiary || null,
+        platformBalanceDue: initialFallback.platformBalanceDue ?? 0,
         whatsappPhone: initialFallback.whatsappPhone,
       }
     }
@@ -145,6 +161,14 @@ export function useBusinessConfig(businessId?: string, initialFallback?: Partial
           setupTotalAmount: Number(data.setup_total_amount ?? 2500),
           setupPaidAmount: Number(data.setup_paid_amount ?? 0),
           setupInstallmentPerBooking: Number(data.setup_installment_per_booking ?? 25),
+          minAdvanceBookingHours: Number(data.min_advance_booking_hours ?? 2),
+          maxAdvanceBookingDays: Number(data.max_advance_booking_days ?? 45),
+          noshowGraceMinutes: Number(data.noshow_grace_minutes ?? 20),
+          speiEnabled: data.spei_enabled !== false,
+          speiBankName: data.spei_bank_name || null,
+          speiClabe: data.spei_clabe || data.clabe_payout || null,
+          speiBeneficiary: data.spei_beneficiary || null,
+          platformBalanceDue: Number(data.platform_balance_due ?? 0),
           whatsappPhone: data.theme_config?.whatsapp_phone || undefined,
         })
       }
@@ -410,6 +434,95 @@ export function useBusinessConfig(businessId?: string, initialFallback?: Partial
     }
   }
 
+  const updateBankAndSpeiDetails = async (payload: {
+    speiEnabled: boolean
+    speiBankName: string
+    speiBeneficiary: string
+    speiClabe: string
+  }) => {
+    if (!business?.id) return false
+    const cleanClabe = payload.speiClabe.replace(/\D/g, '')
+    if (cleanClabe.length !== 18) {
+      setError('La CLABE interbancaria debe tener exactamente 18 dígitos numéricos.')
+      return false
+    }
+    setSaving(true)
+    setError(null)
+    try {
+      const { error: updateError } = await supabase
+        .from('businesses')
+        .update({
+          spei_enabled: payload.speiEnabled,
+          spei_bank_name: payload.speiBankName.trim() || null,
+          spei_beneficiary: payload.speiBeneficiary.trim() || null,
+          spei_clabe: cleanClabe,
+          clabe_payout: cleanClabe,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', business.id)
+      if (updateError) throw updateError
+      setBusiness(prev =>
+        prev
+          ? {
+              ...prev,
+              speiEnabled: payload.speiEnabled,
+              speiBankName: payload.speiBankName.trim() || null,
+              speiBeneficiary: payload.speiBeneficiary.trim() || null,
+              speiClabe: cleanClabe,
+              clabePayout: cleanClabe,
+            }
+          : null
+      )
+      return true
+    } catch (err: any) {
+      setError(err.message)
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const updateBookingRules = async (rules: {
+    minAdvanceBookingHours: number
+    maxAdvanceBookingDays: number
+    noshowGraceMinutes: number
+  }) => {
+    if (!business?.id) return false
+    setSaving(true)
+    setError(null)
+    try {
+      const minH = Math.max(0, Math.min(24, Math.round(Number(rules.minAdvanceBookingHours || 2))))
+      const maxD = Math.max(1, Math.min(90, Math.round(Number(rules.maxAdvanceBookingDays || 45))))
+      const graceM = Math.max(5, Math.min(60, Math.round(Number(rules.noshowGraceMinutes || 20))))
+      const { error: updateError } = await supabase
+        .from('businesses')
+        .update({
+          min_advance_booking_hours: minH,
+          max_advance_booking_days: maxD,
+          noshow_grace_minutes: graceM,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', business.id)
+      if (updateError) throw updateError
+      setBusiness(prev =>
+        prev
+          ? {
+              ...prev,
+              minAdvanceBookingHours: minH,
+              maxAdvanceBookingDays: maxD,
+              noshowGraceMinutes: graceM,
+            }
+          : null
+      )
+      return true
+    } catch (err: any) {
+      setError(err.message)
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return {
     business,
     loading,
@@ -422,6 +535,8 @@ export function useBusinessConfig(businessId?: string, initialFallback?: Partial
     toggleBusinessOpen,
     updateBusinessProfile,
     updateClabePayout,
+    updateBankAndSpeiDetails,
+    updateBookingRules,
     updateBannerUrl,
     updateStorefrontConfig,
     refetch: fetchConfig,

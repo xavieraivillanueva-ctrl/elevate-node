@@ -8,6 +8,68 @@ export type ServiceKind = 'base' | 'retouch_2w' | 'retouch_3w' | 'renewal';
 
 export type MediaType = 'image' | 'video';
 
+export type PaymentMethodType = 'card' | 'spei_direct' | 'credit';
+
+export type PaymentCaptureMode = 'manual' | 'automatic' | 'none';
+
+export type ExtendedPaymentStatus =
+  | 'pagado'
+  | 'pendiente'
+  | 'en_local'
+  | 'reembolsado'
+  | 'authorized'
+  | 'captured'
+  | 'pending_spei'
+  | 'spei_confirmed'
+  | 'refunded'
+  | 'credit_issued'
+  | 'cancelled_hold';
+
+export interface SavedCard {
+  id: string;
+  brand: string;
+  last4: string;
+  expMonth: number;
+  expYear: number;
+}
+
+export interface ClientCredit {
+  id: string;
+  business_id: string;
+  amount: number;
+  remaining_amount: number;
+  expires_at: string;
+  status: 'active' | 'used' | 'expired';
+  created_at: string;
+}
+
+export type NotificationType =
+  | 'new_booking'
+  | 'reminder_24h'
+  | 'reminder_2h'
+  | 'checkin_alert_20m'
+  | 'noshow_auto'
+  | 'cancellation'
+  | 'reschedule'
+  | 'spei_receipt_uploaded'
+  | 'spei_confirmed'
+  | 'credit_issued';
+
+export interface AppNotification {
+  id: string;
+  recipient_user_id?: string | null;
+  recipient_phone?: string | null;
+  recipient_role: 'client' | 'business';
+  business_id?: string | null;
+  appointment_id?: string | null;
+  type: NotificationType;
+  title: string;
+  body: string;
+  action_url?: string | null;
+  is_read: boolean;
+  created_at: string;
+}
+
 export interface DaySchedule {
   active: boolean;
   start: string; // 'HH:mm'
@@ -79,6 +141,14 @@ export interface Business {
   setupTotalAmount?: number;
   setupPaidAmount?: number;
   setupInstallmentPerBooking?: number;
+  minAdvanceBookingHours?: number;
+  maxAdvanceBookingDays?: number;
+  noshowGraceMinutes?: number;
+  speiEnabled?: boolean;
+  speiBankName?: string | null;
+  speiClabe?: string | null;
+  speiBeneficiary?: string | null;
+  platformBalanceDue?: number;
   whatsappPhone?: string;
   banners: Banner[];
   services: Service[];
@@ -196,6 +266,9 @@ export interface BusinessAnalytics {
   total_maintenance_fees?: number;
   total_setup_installments?: number;
   net_business_deposits?: number;
+  authorized_deposits_pending?: number;
+  platform_balance_due?: number;
+  pending_spei_count?: number;
   total_appointments: number;
   today_appointments: number;
   confirmed_count: number;
@@ -239,7 +312,14 @@ export interface Appointment {
   completedAt?: string | null;
   date: string;
   timeSlot: string;
-  paymentStatus: 'pagado' | 'pendiente' | 'en_local' | 'reembolsado';
+  paymentStatus: ExtendedPaymentStatus;
+  paymentMethod?: PaymentMethodType;
+  paymentCaptureMode?: PaymentCaptureMode;
+  stripePaymentIntentId?: string | null;
+  speiReceiptUrl?: string | null;
+  speiHoldExpiresAt?: string | null;
+  creditAppliedAmount?: number;
+  noshowAutoCapturedAt?: string | null;
   status: 'confirmada' | 'en_curso' | 'completada' | 'cancelada' | 'no_show';
   stripeSessionId?: string | null;
   createdAt: string;

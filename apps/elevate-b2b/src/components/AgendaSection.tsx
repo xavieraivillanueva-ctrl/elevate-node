@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react'
 import {
   Calendar, Clock, Ban, BellRing, MessageCircle, Check, Play, XCircle,
   Trash2, Plus, RefreshCw, Loader2, User, Copy, CheckCircle2, FileText,
-  UserX, CalendarClock, X
+  UserX, CalendarClock, X, Landmark, ExternalLink, Lock
 } from 'lucide-react'
 import { useManageAgenda, type B2BAppointment } from '../hooks/useManageAgenda'
 import type { StaffSpecialist } from '../hooks/useManageStaff'
@@ -24,6 +24,25 @@ const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   completada: { label: 'Completada',         cls: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' },
   cancelada:  { label: 'Cancelada',          cls: 'bg-red-500/15 text-red-400 border-red-500/30' },
   no_show:    { label: 'No Llegó (No-Show)', cls: 'bg-rose-500/20 text-rose-300 border-rose-500/40' },
+}
+
+const PAYMENT_BADGE: Record<string, { label: string; cls: string }> = {
+  authorized:     { label: 'Fondos congelados',  cls: 'bg-cyan-500/15 text-[#00F0FF] border-cyan-500/30' },
+  captured:       { label: 'Anticipo cobrado',   cls: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' },
+  pagado:         { label: 'Anticipo cobrado',   cls: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' },
+  pending_spei:   { label: 'SPEI por validar',   cls: 'bg-amber-500/15 text-amber-300 border-amber-500/40' },
+  spei_confirmed: { label: 'SPEI confirmado',    cls: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' },
+  refunded:       { label: 'Reembolsado',        cls: 'bg-slate-500/15 text-slate-300 border-slate-500/30' },
+  credit_issued:  { label: 'Saldo a Favor',      cls: 'bg-purple-500/15 text-purple-300 border-purple-500/30' },
+  cancelled_hold: { label: 'Retención liberada', cls: 'bg-slate-500/15 text-slate-300 border-slate-500/30' },
+  en_local:       { label: 'Pago en local',      cls: 'bg-white/10 text-[#9FB0C4] border-white/15' },
+}
+
+function getMinutesSinceStart(dateStr: string, timeSlot: string): number {
+  const iso = `${dateStr}T${timeSlot || '00:00'}:00`
+  const ms = new Date(iso).getTime()
+  if (!Number.isFinite(ms)) return -1
+  return Math.floor((Date.now() - ms) / 60000)
 }
 
 function getTodayStr(): string {
@@ -53,6 +72,8 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
     error,
     refetch,
     updateAppointmentStatus,
+    confirmCheckInWithCapture,
+    reviewSpeiPayment,
     rescheduleAppointmentB2B,
     createBlockedSlot,
     deleteBlockedSlot,
@@ -348,6 +369,8 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
             <div className="space-y-3">
               {filteredAppointments.map(appt => {
                 const badge = STATUS_BADGE[appt.status] || STATUS_BADGE.confirmada
+                const payBadge = PAYMENT_BADGE[appt.paymentStatus] || PAYMENT_BADGE.en_local
+                const minsPastStart = appt.status === 'confirmada' ? getMinutesSinceStart(appt.appointmentDate, appt.timeSlot) : -1
                 return (
                   <div key={appt.id} className="glass-card rounded-2xl p-4 space-y-3 border border-white/10">
                     <div className="flex items-start justify-between gap-2">
@@ -357,15 +380,28 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                           <span className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${badge.cls}`}>
                             {badge.label}
                           </span>
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-black border flex items-center gap-1 ${payBadge.cls}`}>
+                            {appt.paymentStatus === 'authorized' && <Lock className="w-2.5 h-2.5" />}
+                            <span>{payBadge.label}</span>
+                          </span>
+                          {minsPastStart >= 0 && minsPastStart <= 30 && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500/20 text-rose-300 border border-rose-500/40">
+                              ⏱ Tolerancia 20 min ({minsPastStart}m)
+                            </span>
+                          )}
                         </div>
                         <p className="text-xs text-[#00F0FF] font-semibold mt-0.5">
                           {appt.serviceName} · ${appt.totalPrice.toLocaleString()} MXN
                           <span className="text-[#7D90A8] font-normal">
-                            {' '}({appt.paymentStatus === 'pagado'
+                            {' '}({appt.paymentStatus === 'pagado' || appt.paymentStatus === 'captured' || appt.paymentStatus === 'authorized'
                               ? (appt.remainingBalance > 0
                                   ? `Anticipo $${appt.depositPaidAmount.toLocaleString()} (Neto $${(appt.businessNetDeposit || appt.depositPaidAmount).toLocaleString()}) · Resta $${appt.remainingBalance.toLocaleString()}`
                                   : 'Pagado Stripe')
-                              : 'Pago en local'})
+                              : appt.paymentStatus === 'spei_confirmed'
+                                ? 'SPEI directo liquidado'
+                                : appt.paymentStatus === 'pending_spei'
+                                  ? 'Pendiente validar comprobante SPEI'
+                                  : 'Pago en local'})
                           </span>
                         </p>
                       </div>
@@ -427,16 +463,66 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                       <span className="text-[#7D90A8]">📱 {appt.clientPhone}</span>
                     </div>
 
+                    {/* Validación SPEI Directa */}
+                    {appt.paymentStatus === 'pending_spei' && appt.status === 'confirmada' && (
+                      <div className="rounded-xl bg-amber-500/10 border border-amber-500/40 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <Landmark className="w-5 h-5 text-amber-300 shrink-0" />
+                          <div className="min-w-0">
+                            <p className="text-xs font-black text-amber-200">
+                              Transferencia SPEI Directa · ${appt.totalPrice.toLocaleString()} MXN
+                            </p>
+                            {appt.speiReceiptUrl ? (
+                              <a
+                                href={appt.speiReceiptUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-[11px] font-bold text-[#00F0FF] underline flex items-center gap-1 mt-0.5"
+                              >
+                                <ExternalLink className="w-3 h-3" /> Ver comprobante subido
+                              </a>
+                            ) : (
+                              <p className="text-[11px] text-amber-200/80">
+                                Apartado temporal activo {appt.speiHoldExpiresAt ? `hasta ${new Date(appt.speiHoldExpiresAt).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}` : '(30 min)'}.
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            disabled={saving}
+                            onClick={() => reviewSpeiPayment(appt.id, true)}
+                            className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-black cursor-pointer"
+                          >
+                            Confirmar depósito SPEI
+                          </button>
+                          <button
+                            type="button"
+                            disabled={saving}
+                            onClick={() => reviewSpeiPayment(appt.id, false)}
+                            className="px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 border border-red-500/40 text-red-300 text-[11px] font-bold cursor-pointer"
+                          >
+                            Rechazar comprobante
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
                     {/* Controles de Check-In y Ciclo de Cita */}
                     <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/10">
                       {appt.status === 'confirmada' && (
                         <button
                           disabled={saving}
-                          onClick={() => updateAppointmentStatus(appt.id, 'en_curso')}
+                          onClick={() => confirmCheckInWithCapture(appt)}
                           className="px-3.5 py-2 rounded-xl bg-[#00F0FF] hover:brightness-110 text-[#070E1A] text-xs font-black flex items-center gap-1.5 cursor-pointer shadow-sm"
                         >
                           <Play className="w-3.5 h-3.5" />
-                          <span>Confirmar llegada / Iniciar sesión</span>
+                          <span>
+                            {appt.paymentStatus === 'authorized'
+                              ? 'Confirmar llegada / Cobrar anticipo'
+                              : 'Confirmar llegada / Iniciar sesión'}
+                          </span>
                         </button>
                       )}
 

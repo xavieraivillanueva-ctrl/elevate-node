@@ -1,0 +1,203 @@
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
+import Stripe from 'https://esm.sh/stripe@12.18.0?target=deno'
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.0'
+import { notifyAndPush } from '../_shared/webpush.ts'
+
+const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY') ?? '', {
+  httpClient: Stripe.createFetchHttpClient(),
+  apiVersion: '2022-11-15',
+})
+
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-cron-secret',
+}
+
+function getMexicoTodayStr(): string {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' })
+}
+
+serve(async (req) => {
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: corsHeaders })
+  }
+
+  const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+  const cronSecret = Deno.env.get('CRON_SECRET') ?? ''
+  const authHeader = req.headers.get('authorization') ?? ''
+  const reqCronSecret = req.headers.get('x-cron-secret') ?? ''
+
+  const authorizedByServiceRole = Boolean(serviceRoleKey && authHeader === `Bearer ${serviceRoleKey}`)
+  const authorizedByCron = Boolean(cronSecret && reqCronSecret === cronSecret)
+
+  if (!authorizedByServiceRole && !authorizedByCron) {
+    return new Response(
+      JSON.stringify({ error: 'Unauthorized: valid service_role bearer or x-cron-secret required' }),
+      { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 }
+    )
+  }
+
+  try {
+    const url = new URL(req.url)
+    const dryRun = url.searchParams.get('dry_run') === 'true'
+
+    const supabaseAdmin = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      serviceRoleKey
+    )
+
+    const todayStr = getMexicoTodayStr()
+    const nowMs = Date.now()
+
+    // 1. Regla automática de 20 minutos (No-Show)
+    const { data: candidates, error: candErr } = await supabaseAdmin
+      .from('appointments')
+      .select(`
+        id, business_id, user_id, client_name, client_phone, appointment_date, time_slot,
+        payment_status, stripe_payment_intent_id, stripe_session_id, status, checked_in_at,
+        businesses ( id, name, noshow_grace_minutes ),
+        services ( name )
+      `)
+      .eq('status', 'confirmada')
+      .is('checked_in_at', null)
+      .neq('payment_status', 'pending_spei')
+      .lte('appointment_date', todayStr)
+
+    if (candErr) {
+      throw new Error(candErr.message)
+    }
+
+    const noShowProcessed: Array<{ id: string; captured: boolean; captureError?: string }> = []
+
+    for (const appt of candidates || []) {
+      const graceMins = Number((appt as any).businesses?.noshow_grace_minutes ?? 20)
+      const slot = appt.time_slot && /^\d{2}:\d{2}$/.test(appt.time_slot) ? appt.time_slot : '00:00'
+      const startMs = new Date(`${appt.appointment_date}T${slot}:00-06:00`).getTime()
+      if (!Number.isFinite(startMs)) continue
+      const deadlineMs = startMs + graceMins * 60 * 1000
+      if (nowMs < deadlineMs) continue
+
+      let captured = false
+      let captureError: string | undefined
+
+      if (!dryRun) {
+        const piId = (appt.stripe_payment_intent_id || appt.stripe_session_id || '') as string
+        let finalPaymentStatus = appt.payment_status
+
+        if (appt.payment_status === 'authorized' && piId.startsWith('pi_')) {
+          try {
+            await stripe.paymentIntents.capture(piId)
+            finalPaymentStatus = 'captured'
+            captured = true
+          } catch (stripeErr: any) {
+            captureError = stripeErr?.message || 'capture_failed'
+            console.error(`⚠️ Error capturando No-Show PI ${piId}:`, captureError)
+          }
+        }
+
+        const nowIso = new Date().toISOString()
+        await supabaseAdmin
+          .from('appointments')
+          .update({
+            status: 'no_show',
+            payment_status: finalPaymentStatus,
+            noshow_auto_captured_at: nowIso,
+            cancellation_reason: `No-Show automático (${graceMins} min sin check-in)`,
+          })
+          .eq('id', appt.id)
+
+        if (captured) {
+          await supabaseAdmin.rpc('apply_setup_installment', { p_appointment_id: appt.id })
+          await supabaseAdmin.rpc('apply_spei_compensation', { p_appointment_id: appt.id })
+        }
+
+        const svcName = (appt as any).services?.name || 'tu servicio'
+        const bizName = (appt as any).businesses?.name || 'el estudio'
+
+        await Promise.all([
+          notifyAndPush(supabaseAdmin, {
+            recipientRole: 'business',
+            businessId: appt.business_id,
+            appointmentId: appt.id,
+            type: 'noshow_auto',
+            title: `No-Show automático (${graceMins} min)`,
+            body: `${appt.client_name} superó los ${graceMins} min de tolerancia para ${svcName} (${appt.time_slot} hrs).${captured ? ' Anticipo capturado.' : ''}`,
+            actionUrl: '/?section=agenda',
+          }),
+          notifyAndPush(supabaseAdmin, {
+            recipientRole: 'client',
+            recipientUserId: appt.user_id,
+            recipientPhone: appt.client_phone,
+            businessId: appt.business_id,
+            appointmentId: appt.id,
+            type: 'noshow_auto',
+            title: 'Cita cerrada por inasistencia',
+            body: `Tu cita en ${bizName} (${appt.appointment_date} ${appt.time_slot} hrs) cerró tras ${graceMins} min de tolerancia sin registro de llegada.`,
+            actionUrl: '/?tab=citas',
+          }),
+        ])
+      }
+
+      noShowProcessed.push({ id: appt.id, captured, ...(captureError ? { captureError } : {}) })
+    }
+
+    // 2. Limpieza de apartados SPEI expirados (30 min sin comprobante)
+    const nowIso = new Date().toISOString()
+    const { data: expiredSpeis, error: speiErr } = await supabaseAdmin
+      .from('appointments')
+      .select('id, business_id, user_id, client_name, client_phone, appointment_date, time_slot, businesses ( name )')
+      .eq('status', 'confirmada')
+      .eq('payment_status', 'pending_spei')
+      .is('spei_receipt_url', null)
+      .lt('spei_hold_expires_at', nowIso)
+
+    if (speiErr) {
+      throw new Error(speiErr.message)
+    }
+
+    const speiExpiredIds: string[] = []
+    for (const sAppt of expiredSpeis || []) {
+      if (!dryRun) {
+        await supabaseAdmin
+          .from('appointments')
+          .update({
+            status: 'cancelada',
+            payment_status: 'cancelled_hold',
+            cancellation_reason: 'Apartado SPEI expirado (30 min sin comprobante)',
+          })
+          .eq('id', sAppt.id)
+
+        const bizName = (sAppt as any).businesses?.name || 'el estudio'
+        await notifyAndPush(supabaseAdmin, {
+          recipientRole: 'client',
+          recipientUserId: sAppt.user_id,
+          recipientPhone: sAppt.client_phone,
+          businessId: sAppt.business_id,
+          appointmentId: sAppt.id,
+          type: 'cancellation',
+          title: 'Apartado SPEI expirado',
+          body: `Pasaron 30 minutos sin recibir tu comprobante para ${bizName} (${sAppt.appointment_date} ${sAppt.time_slot} hrs). El espacio volvió a estar disponible.`,
+          actionUrl: '/?tab=inicio',
+        })
+      }
+      speiExpiredIds.push(sAppt.id)
+    }
+
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        dryRun,
+        noShowCount: noShowProcessed.length,
+        noShowProcessed,
+        speiExpiredCount: speiExpiredIds.length,
+        speiExpiredIds,
+      }),
+      { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
+    )
+  } catch (err: any) {
+    return new Response(
+      JSON.stringify({ error: err?.message || 'Error en auto-noshow-and-holds-cron' }),
+      { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
+    )
+  }
+})

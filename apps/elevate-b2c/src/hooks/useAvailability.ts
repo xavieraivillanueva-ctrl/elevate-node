@@ -41,6 +41,7 @@ interface UseAvailabilityParams {
   workingHours?: WorkingHours
   durationMinutes?: number
   bufferMinutes?: number
+  minAdvanceHours?: number
 }
 
 export function useAvailability({
@@ -50,6 +51,7 @@ export function useAvailability({
   workingHours,
   durationMinutes = 45,
   bufferMinutes = 15,
+  minAdvanceHours = 2,
 }: UseAvailabilityParams) {
   const [slots, setSlots] = useState<TimeSlotOption[]>([])
   const [loading, setLoading] = useState(false)
@@ -120,19 +122,20 @@ export function useAvailability({
       }
     }
 
-    // 2. Verificar si es hoy para deshabilitar horas pasadas
-    const now = new Date()
-    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-    const isToday = activeDate === todayStr
-    const currentMinutes = now.getHours() * 60 + now.getMinutes()
+    // 2. Anticipación mínima real (minAdvanceHours, default 2h) respecto a fecha/hora exacta
+    const minValidTimestamp = Date.now() + Math.max(0, minAdvanceHours) * 3600 * 1000
+    const [ay, am, ad] = activeDate.split('-').map(Number)
 
     // 3. Generar slots cada 30 minutos dentro del horario laboral
     const generated: TimeSlotOption[] = []
     for (let t = startMin; t + durationMinutes <= endMin; t += 30) {
       const slotEnd = t + totalBlock
       const timeLabel = formatMinutesToTime(t)
+      const slotHour = Math.floor(t / 60)
+      const slotMinute = t % 60
+      const slotTimestamp = new Date(ay, (am || 1) - 1, ad || 1, slotHour, slotMinute, 0, 0).getTime()
 
-      if (isToday && t <= currentMinutes + 15) {
+      if (slotTimestamp <= minValidTimestamp) {
         generated.push({ time: timeLabel, available: false, reason: 'pasado' })
         continue
       }
@@ -154,7 +157,7 @@ export function useAvailability({
 
     setSlots(generated)
     return generated
-  }, [businessId, dateStr, specialistId, workingHours, durationMinutes, bufferMinutes])
+  }, [businessId, dateStr, specialistId, workingHours, durationMinutes, bufferMinutes, minAdvanceHours])
 
   useEffect(() => {
     let active = true

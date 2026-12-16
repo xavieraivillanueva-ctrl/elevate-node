@@ -1,6 +1,12 @@
 import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '../lib/supabase'
-import type { BlockedSlot, WaitlistEntry } from '../types'
+import type {
+  BlockedSlot,
+  ExtendedPaymentStatus,
+  PaymentCaptureMode,
+  PaymentMethodType,
+  WaitlistEntry,
+} from '../types'
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -28,7 +34,14 @@ export interface B2BAppointment {
   reminder2hSent: boolean
   checkedInAt?: string | null
   completedAt?: string | null
-  paymentStatus: 'pendiente' | 'pagado' | 'en_local' | 'reembolsado'
+  paymentMethod: PaymentMethodType
+  paymentCaptureMode: PaymentCaptureMode
+  stripePaymentIntentId?: string | null
+  speiReceiptUrl?: string | null
+  speiHoldExpiresAt?: string | null
+  creditAppliedAmount: number
+  noshowAutoCapturedAt?: string | null
+  paymentStatus: ExtendedPaymentStatus
   status: B2BAppointmentStatus
   createdAt: string
 }
@@ -60,6 +73,9 @@ export function useManageAgenda(businessId?: string) {
             remaining_balance, manage_token,
             reminder_24h_sent, reminder_2h_sent,
             checked_in_at, completed_at,
+            payment_method, payment_capture_mode, stripe_payment_intent_id,
+            spei_receipt_url, spei_hold_expires_at, credit_applied_amount,
+            noshow_auto_captured_at,
             payment_status, status, created_at,
             services ( name ),
             staff_specialists ( name )
@@ -111,7 +127,14 @@ export function useManageAgenda(businessId?: string) {
           reminder2hSent: Boolean(a.reminder_2h_sent),
           checkedInAt: a.checked_in_at || null,
           completedAt: a.completed_at || null,
-          paymentStatus: a.payment_status || 'pendiente',
+          paymentMethod: (a.payment_method || 'card') as PaymentMethodType,
+          paymentCaptureMode: (a.payment_capture_mode || 'automatic') as PaymentCaptureMode,
+          stripePaymentIntentId: a.stripe_payment_intent_id || null,
+          speiReceiptUrl: a.spei_receipt_url || null,
+          speiHoldExpiresAt: a.spei_hold_expires_at || null,
+          creditAppliedAmount: Number(a.credit_applied_amount || 0),
+          noshowAutoCapturedAt: a.noshow_auto_captured_at || null,
+          paymentStatus: (a.payment_status || 'pendiente') as ExtendedPaymentStatus,
           status: (a.status || 'confirmada') as B2BAppointmentStatus,
           createdAt: a.created_at,
         }))
@@ -201,6 +224,65 @@ export function useManageAgenda(businessId?: string) {
       return true
     } catch (err: any) {
       setError(err.message)
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const confirmCheckInWithCapture = async (appt: B2BAppointment) => {
+    setSaving(true)
+    setError(null)
+    try {
+      if (appt.paymentStatus === 'authorized') {
+        const { data: { session } } = await supabase.auth.getSession()
+        const token = session?.access_token
+        if (token) {
+          const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/capture-or-refund-payment`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY,
+              'Authorization': `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              action: 'capture',
+              appointmentId: appt.id,
+            }),
+          })
+          const json = await res.json()
+          if (!res.ok || !json?.ok) {
+            throw new Error(json?.error || 'No se pudo capturar el pago congelado en Stripe')
+          }
+          await fetchAll()
+          return true
+        }
+      }
+      return await updateAppointmentStatus(appt.id, 'en_curso')
+    } catch (err: any) {
+      setError(err?.message || 'Error al confirmar llegada y capturar pago')
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const reviewSpeiPayment = async (appointmentId: string, approve: boolean) => {
+    setSaving(true)
+    setError(null)
+    try {
+      const { data, error: rpcErr } = await supabase.rpc('confirm_spei_appointment', {
+        p_appointment_id: appointmentId,
+        p_approve: approve,
+      })
+      if (rpcErr) throw rpcErr
+      if (!data?.ok) {
+        throw new Error(data?.error || 'No se pudo procesar la validación SPEI')
+      }
+      await fetchAll()
+      return true
+    } catch (err: any) {
+      setError(err?.message || 'Error al validar pago SPEI')
       return false
     } finally {
       setSaving(false)
@@ -348,6 +430,8 @@ export function useManageAgenda(businessId?: string) {
     error,
     refetch: fetchAll,
     updateAppointmentStatus,
+    confirmCheckInWithCapture,
+    reviewSpeiPayment,
     rescheduleAppointmentB2B,
     createBlockedSlot,
     deleteBlockedSlot,
