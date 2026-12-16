@@ -23,6 +23,10 @@ body {
   color: var(--b2b-text);
   -webkit-font-smoothing: antialiased;
 }
+button, a, [role="button"] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
 
 /* Linear Precision Dark Atmosphere */
 .obsidian-bg {

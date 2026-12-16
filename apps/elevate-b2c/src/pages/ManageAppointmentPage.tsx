@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import {
   Calendar, Clock, MapPin, User, CheckCircle2, XCircle,
-  Loader2, MessageCircle, ArrowLeft, RefreshCw, AlertTriangle, Wallet, CreditCard, Upload
+  Loader2, ArrowLeft, RefreshCw, AlertTriangle, Wallet, CreditCard, Upload
 } from 'lucide-react'
 import { supabase, supabaseUrl, supabaseAnonKey } from '../lib/supabase'
 import { ElevateLogo } from '../components/ElevateLogo'
@@ -146,13 +146,6 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
     durationMinutes: appt?.duration_minutes || 45,
     bufferMinutes: appt?.buffer_minutes ?? 15,
   })
-
-  const buildBusinessWhatsAppUrl = () => {
-    const clean = (appt?.business_whatsapp || '').replace(/\D/g, '')
-    const base = clean ? `https://wa.me/${clean}` : 'https://wa.me/'
-    const text = `Hola ${appt?.business_name || ''}, necesito ayuda con mi cita de ${appt?.service_name || ''} el ${appt?.appointment_date || ''} a las ${appt?.time_slot || ''} hrs (Folio: ${token.slice(0, 8)}).`
-    return `${base}?text=${encodeURIComponent(text)}`
-  }
 
   const handleUploadSpeiReceipt = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -319,7 +312,12 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
         <div className="max-w-2xl mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             {onBack && (
-              <button onClick={onBack} className="p-2 rounded-xl hover:bg-[#0A1628]/[0.05] transition cursor-pointer">
+              <button
+                type="button"
+                onClick={onBack}
+                aria-label="Volver"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-[#0A1628]/[0.06] active:scale-95 transition shrink-0 cursor-pointer touch-manipulation"
+              >
                 <ArrowLeft className="w-5 h-5 text-[#0A1628]" />
               </button>
             )}
@@ -502,19 +500,10 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                   </div>
                 </div>
               ) : (
-                <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-3 text-center">
+                <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-2 text-center">
                   <p className="text-xs font-semibold text-amber-900">
-                    La hora programada de esta cita ya pasó. Escríbenos si necesitas apoyo.
+                    La hora programada de esta cita ya pasó. Si necesitas otro espacio, agenda una nueva cita dentro de la app.
                   </p>
-                  <a
-                    href={buildBusinessWhatsAppUrl()}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-2 transition"
-                  >
-                    <MessageCircle className="w-4 h-4" />
-                    <span>Contactar a {appt.business_name}</span>
-                  </a>
                 </div>
               )
             )}
@@ -694,16 +683,6 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                 </div>
               </div>
             )}
-
-            <a
-              href={buildBusinessWhatsAppUrl()}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="glass-card-light w-full py-3.5 rounded-2xl text-[#0A1628] text-xs font-bold flex items-center justify-center gap-2 hover:border-[#0A1628]/25 transition"
-            >
-              <MessageCircle className="w-4 h-4 text-emerald-600" />
-              <span>Escribir a {appt.business_name}</span>
-            </a>
           </>
         )}
       </main>

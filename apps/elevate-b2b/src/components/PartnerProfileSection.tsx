@@ -68,7 +68,9 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
   const [graceMins, setGraceMins] = useState(String(business?.noshowGraceMinutes ?? 20))
   const [rulesSaved, setRulesSaved] = useState(false)
 
-  const [installPrompt, setInstallPrompt] = useState<any>(null)
+  const [installPrompt, setInstallPrompt] = useState<any>(() =>
+    typeof window !== 'undefined' ? (window as any).__elevateInstallPrompt || null : null
+  )
   const [pushMsg, setPushMsg] = useState<string | null>(null)
   const [pushStatus, setPushStatus] = useState<string>(() =>
     typeof Notification === 'undefined' ? 'unsupported' : Notification.permission
@@ -88,12 +90,18 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
       })
     }
 
+    const syncPrompt = () => setInstallPrompt((window as any).__elevateInstallPrompt || null)
     const onBeforeInstall = (e: Event) => {
       e.preventDefault()
+      ;(window as any).__elevateInstallPrompt = e
       setInstallPrompt(e)
     }
     window.addEventListener('beforeinstallprompt', onBeforeInstall)
-    return () => window.removeEventListener('beforeinstallprompt', onBeforeInstall)
+    window.addEventListener('elevate-install-available', syncPrompt)
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall)
+      window.removeEventListener('elevate-install-available', syncPrompt)
+    }
   }, [isDemoMode])
 
   useEffect(() => {
@@ -189,12 +197,14 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
   }
 
   const handleInstallApp = async () => {
-    if (installPrompt) {
-      installPrompt.prompt()
-      await installPrompt.userChoice
+    const deferred = installPrompt || (window as any).__elevateInstallPrompt
+    if (deferred) {
+      deferred.prompt()
+      await deferred.userChoice
+      ;(window as any).__elevateInstallPrompt = null
       setInstallPrompt(null)
     } else {
-      setPushMsg('En Chrome o Edge abre el menú del navegador y elige "Instalar aplicación". En iPhone Safari toca Compartir y luego "Agregar a inicio".')
+      setPushMsg('Para reinstalar: en Chrome/Edge abre el menú (⋮) y toca "Instalar aplicación" o "Agregar a pantalla principal". En iPhone Safari toca Compartir y "Agregar a inicio".')
     }
   }
 

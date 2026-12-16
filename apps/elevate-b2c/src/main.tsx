@@ -2,6 +2,17 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
 
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault()
+    ;(window as any).__elevateInstallPrompt = e
+    window.dispatchEvent(new Event('elevate-install-available'))
+  })
+  window.addEventListener('appinstalled', () => {
+    ;(window as any).__elevateInstallPrompt = null
+  })
+}
+
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => {})

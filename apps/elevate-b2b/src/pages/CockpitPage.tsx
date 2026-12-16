@@ -96,6 +96,45 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   const [periodDays, setPeriodDays] = useState<7 | 30 | 90>(30)
   const [demoNotice, setDemoNotice] = useState<string | null>(null)
 
+  const prevSectionRef = useRef<Section>(initialSection)
+  const b2bSnapRef = useRef({ section: initialSection, showPreviewModal: false, mobileMoreOpen: false, notifOpen: false })
+  b2bSnapRef.current = { section, showPreviewModal, mobileMoreOpen, notifOpen }
+
+  useEffect(() => {
+    window.scrollTo(0, 0)
+    if (section !== 'cockpit' && section !== prevSectionRef.current) {
+      try {
+        window.history.pushState({ elevateB2bSection: section }, '', window.location.href)
+      } catch {
+        // ignore
+      }
+    }
+    prevSectionRef.current = section
+  }, [section])
+
+  useEffect(() => {
+    const onPopState = () => {
+      const s = b2bSnapRef.current
+      if (s.showPreviewModal) {
+        setShowPreviewModal(false)
+        return
+      }
+      if (s.notifOpen) {
+        setNotifOpen(false)
+        return
+      }
+      if (s.mobileMoreOpen) {
+        setMobileMoreOpen(false)
+        return
+      }
+      if (s.section !== 'cockpit') {
+        setSection('cockpit')
+      }
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
+
   // Setup state for real accounts without a linked business yet
   const [setupBizName, setSetupBizName] = useState('')
   const [setupVerticalKey, setSetupVerticalKey] = useState<VerticalKey>('general')
@@ -772,14 +811,21 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
               <button
                 type="button"
-                onClick={() => setSection('perfil')}
-                className="flex items-center gap-2 pl-1.5 sm:pl-2 border-l border-[#222631] shrink-0 cursor-pointer hover:opacity-90"
+                onClick={() => { setMobileMoreOpen(false); setSection('perfil') }}
+                aria-label="Mi Perfil"
+                className={`flex items-center gap-2 pl-1.5 sm:pl-2 border-l border-[#222631] shrink-0 cursor-pointer hover:opacity-90 min-h-[40px] touch-manipulation ${
+                  section === 'perfil' ? 'opacity-100' : ''
+                }`}
                 title="Mi perfil y pagos"
               >
-                <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full glass-subcard border-[#D8B25A]/40 flex items-center justify-center text-xs font-bold text-[#E8C875] uppercase">
+                <div className={`w-8 h-8 rounded-full glass-subcard flex items-center justify-center text-xs font-bold uppercase transition ${
+                  section === 'perfil'
+                    ? 'border-[#D8B25A] bg-[#D8B25A]/20 text-[#F4D584]'
+                    : 'border-[#D8B25A]/40 text-[#E8C875]'
+                }`}>
                   {partnerName[0]}
                 </div>
-                <span className="text-xs font-medium text-[#F1F5F9] hidden xl:block">{partnerName}</span>
+                <span className={`text-xs font-medium hidden xl:block ${section === 'perfil' ? 'text-[#E8C875]' : 'text-[#F1F5F9]'}`}>{partnerName}</span>
               </button>
             </div>
           </div>
@@ -2519,8 +2565,8 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
         {/* Drawer móvil ordenado por categorías */}
         {mobileMoreOpen && (
-          <div className="md:hidden fixed inset-0 z-40 bg-black/65 backdrop-blur-sm flex flex-col justify-end" onClick={() => setMobileMoreOpen(false)}>
-            <div className="glass-sidebar border-t border-white/10 rounded-t-3xl p-5 pb-20 space-y-4 max-h-[82vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+          <div className="md:hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex flex-col justify-end" onClick={() => setMobileMoreOpen(false)}>
+            <div className="glass-sidebar border-t border-white/10 rounded-t-3xl p-4 pb-8 space-y-3.5 max-h-[88vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
               <div className="flex items-center justify-between pb-2 border-b border-white/[0.08]">
                 <span className="text-xs font-bold text-[#D8B25A] uppercase tracking-wider">Menú de navegación</span>
                 <button type="button" onClick={() => setMobileMoreOpen(false)} className="p-1 text-[#8B93A7] hover:text-white cursor-pointer">

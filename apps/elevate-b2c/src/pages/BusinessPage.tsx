@@ -1,8 +1,9 @@
-import React, { useState, useMemo, useEffect } from 'react'
+import React, { useState, useMemo, useEffect, useRef } from 'react'
 import {
   ArrowLeft, MapPin, Clock, Star, ChevronRight, Check, Calendar,
-  Loader2, Crown, BellRing, MessageCircle, CreditCard, Store, AlertTriangle, Copy,
-  Lock, ShieldCheck, Tag, Landmark, Upload, Wallet, Zap, CheckCircle2, Info
+  Loader2, Crown, BellRing, CreditCard, Store, AlertTriangle, Copy,
+  Lock, ShieldCheck, Tag, Landmark, Upload, Wallet, Zap, CheckCircle2, Info,
+  Download, Settings2
 } from 'lucide-react'
 import { BUSINESSES } from '../data/businesses'
 import { ElevateLogo } from '../components/ElevateLogo'
@@ -104,6 +105,8 @@ interface BusinessPageProps {
   tab: 'inicio' | 'citas' | 'perfil' | 'ajustes'
   onTabChange: (t: 'inicio' | 'citas' | 'perfil' | 'ajustes') => void
   onBookingFlowChange?: (inFlow: boolean) => void
+  onManageAppointment?: (manageToken: string) => void
+  onBackRef?: React.MutableRefObject<(() => boolean) | null>
   userId?: string
   userName: string
   userEmail?: string
@@ -113,6 +116,8 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   businessId,
   onBack,
   onBookingFlowChange,
+  onManageAppointment,
+  onBackRef,
   userId,
   userName,
   userEmail = '',
@@ -143,11 +148,30 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   const [expandedBaseService, setExpandedBaseService] = useState<Service | null>(null)
   const [selectedStaff, setSelectedStaff] = useState<StaffMember | null>(null)
   const [pendingManageToken, setPendingManageToken] = useState<string>(() => makeBookingToken())
+  const [installPrompt, setInstallPrompt] = useState<any>(() =>
+    typeof window !== 'undefined' ? (window as any).__elevateInstallPrompt || null : null
+  )
+  const [installHint, setInstallHint] = useState<string | null>(null)
 
   useEffect(() => {
     onBookingFlowChange?.(step !== 'home')
     return () => onBookingFlowChange?.(false)
   }, [step, onBookingFlowChange])
+
+  useEffect(() => {
+    const syncPrompt = () => setInstallPrompt((window as any).__elevateInstallPrompt || null)
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault()
+      ;(window as any).__elevateInstallPrompt = e
+      setInstallPrompt(e)
+    }
+    window.addEventListener('beforeinstallprompt', onBeforeInstall)
+    window.addEventListener('elevate-install-available', syncPrompt)
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall)
+      window.removeEventListener('elevate-install-available', syncPrompt)
+    }
+  }, [])
   const [selectedDateStr, setSelectedDateStr] = useState<string>(() => {
     const initial = generateDateSlots()
     return (initial.find(s => s.isAvailable) || initial[0]).fullDateStr
@@ -187,7 +211,6 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
     biz.depositType && biz.depositType !== 'none' && Number(biz.depositValue || 0) > 0
   )
   const [payMode, setPayMode] = useState<PayMode>(hasRequiredDeposit || !allowVenue ? 'stripe' : 'venue')
-  const [copiedManageUrl, setCopiedManageUrl] = useState(false)
 
   useEffect(() => {
     if (hasRequiredDeposit || !allowVenue) {
@@ -344,8 +367,44 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
     setWlSuccess(false)
     setWlError(null)
     setPendingManageToken(makeBookingToken())
+    setInstallHint(null)
     resetBooking2()
   }
+
+  const prevStepRef = useRef<Step>('home')
+  useEffect(() => {
+    const order: Record<Step, number> = { home: 0, step1: 1, step2: 2, step3: 3, step4: 4, step5: 5 }
+    if (order[step] > order[prevStepRef.current]) {
+      try {
+        window.history.pushState({ elevateStep: step }, '', window.location.href)
+      } catch {
+        // ignore
+      }
+    }
+    prevStepRef.current = step
+  }, [step])
+
+  useEffect(() => {
+    if (!onBackRef) return
+    onBackRef.current = () => {
+      if (step === 'home') return false
+      if (step === 'step1' || step === 'step5') {
+        resetBooking()
+        return true
+      }
+      const ss = ['step1', 'step2', 'step3', 'step4', 'step5'] as const
+      const idx = ss.indexOf(step as any)
+      if (idx > 0) {
+        setStep(ss[idx - 1] as Step)
+        return true
+      }
+      resetBooking()
+      return true
+    }
+    return () => {
+      onBackRef.current = null
+    }
+  })
 
   const handleSelectBaseService = (svc: Service) => {
     const children = getRetouchChildren(svc.id)
@@ -424,10 +483,6 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
       setStep('step5')
     }
   }
-
-  const manageUrl = (confirmedCreditToken || manageToken)
-    ? `${window.location.origin}/?manage=${confirmedCreditToken || manageToken}`
-    : ''
 
   const handleConfirmSpeiDirect = async () => {
     if (!selectedService || !selectedStaff || !selectedTime) return
@@ -566,35 +621,17 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
     }
   }
 
-  const handleCopyManageUrl = async () => {
-    if (!manageUrl) return
-    try {
-      await navigator.clipboard.writeText(manageUrl)
-      setCopiedManageUrl(true)
-      setTimeout(() => setCopiedManageUrl(false), 2500)
-    } catch {
-      window.prompt('Copia el enlace para gestionar tu cita:', manageUrl)
+  const handleInstallAppFromReceipt = async () => {
+    const deferred = installPrompt || (window as any).__elevateInstallPrompt
+    if (deferred) {
+      deferred.prompt()
+      await deferred.userChoice
+      ;(window as any).__elevateInstallPrompt = null
+      setInstallPrompt(null)
+      setInstallHint(null)
+    } else {
+      setInstallHint('En Chrome/Edge toca el menú (⋮) → "Instalar aplicación". En iPhone Safari toca Compartir → "Agregar a inicio".')
     }
-  }
-
-  const buildWhatsAppConfirmationUrl = () => {
-    const cleanBizPhone = (biz.whatsappPhone || '').replace(/\D/g, '')
-    const msg = [
-      `Hola ${biz.name}, acabo de agendar mi cita:`,
-      `• Nombre: ${clientName}`,
-      `• Servicio: ${selectedService?.name} ($${selectedService?.price.toLocaleString()} MXN)`,
-      `• ${staffTerm}: ${selectedStaff?.name}`,
-      `• Fecha y hora: ${selectedSlot.fullDateStr} a las ${selectedTime} hrs`,
-      `• Pago: ${payMode === 'stripe'
-        ? (hasRequiredDeposit && remainingBalance > 0
-            ? `Anticipo pagado $${totalChargeToday.toLocaleString()} MXN · Restan $${remainingBalance.toLocaleString()} MXN al asistir`
-            : `Pagado en línea $${totalChargeToday.toLocaleString()} MXN`)
-        : confirmedMethodLabel}`,
-      ...(manageUrl ? [`• Gestionar o cambiar horario: ${manageUrl}`] : []),
-      `¡Quedo al pendiente de mi confirmación!`,
-    ].join('\n')
-    const base = cleanBizPhone ? `https://wa.me/${cleanBizPhone}` : 'https://wa.me/'
-    return `${base}?text=${encodeURIComponent(msg)}`
   }
 
   /* ── BOOKING FLOW ───────────────────────────────── */
@@ -608,11 +645,13 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
         <header className="glass-header-light px-5 pt-5 pb-4 sticky top-0 z-30">
           <div className="flex items-center gap-3 max-w-3xl mx-auto">
             <button
-              onClick={() => step === 'step1' ? resetBooking() : setStep(s => {
+              type="button"
+              onClick={() => step === 'step1' || step === 'step5' ? resetBooking() : setStep(s => {
                 const ss = ['step1', 'step2', 'step3', 'step4', 'step5'] as const
                 return ss[ss.indexOf(s as any) - 1] as Step
               })}
-              className="p-2 rounded-xl hover:bg-[#0A1628]/[0.05] transition cursor-pointer"
+              aria-label="Volver"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-[#0A1628]/[0.06] active:scale-95 transition shrink-0 cursor-pointer touch-manipulation"
             >
               <ArrowLeft className="w-5 h-5 text-[#0A1628]" />
             </button>
@@ -1487,43 +1526,41 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                 )}
               </div>
 
-              {manageUrl && (
-                <div className="w-full glass-card-light rounded-2xl p-4 space-y-2 text-left">
-                  <p className="text-xs font-bold text-[#5C6D85]">
-                    Enlace para cambiar o cancelar tu cita (hasta {cancelWindowHours}h antes)
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      readOnly
-                      value={manageUrl}
-                      className="flex-1 glass-input-light rounded-xl px-3 py-2 text-[11px] text-[#0A1628] font-mono outline-none"
-                    />
+              <div className="w-full glass-card-light rounded-2xl p-4 space-y-3 text-left">
+                <p className="text-xs font-semibold text-[#132238] leading-relaxed">
+                  Tu cita ya quedó guardada dentro de la app. Puedes reprogramar o cancelar (hasta {cancelWindowHours}h antes) directo desde la pestaña <strong className="text-[#0A1628]">Citas</strong>.
+                </p>
+
+                <div className="flex flex-col sm:flex-row gap-2">
+                  {(confirmedCreditToken || manageToken) && onManageAppointment && (
                     <button
                       type="button"
-                      onClick={handleCopyManageUrl}
-                      className="px-3 py-2 rounded-xl bg-[#0A1628] text-white text-xs font-semibold flex items-center gap-1 shrink-0 cursor-pointer"
+                      onClick={() => onManageAppointment((confirmedCreditToken || manageToken)!)}
+                      className="flex-1 py-3 px-4 rounded-xl bg-[#0A1628] text-[#F4D584] text-xs font-bold flex items-center justify-center gap-2 hover:opacity-95 transition cursor-pointer"
                     >
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>{copiedManageUrl ? 'Copiado' : 'Copiar'}</span>
+                      <Settings2 className="w-4 h-4" />
+                      <span>Gestionar mi cita</span>
                     </button>
-                  </div>
-                </div>
-              )}
+                  )}
 
-              <a
-                href={buildWhatsAppConfirmationUrl()}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full py-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md transition"
-              >
-                <MessageCircle className="w-5 h-5" />
-                <span>Enviar confirmación por WhatsApp</span>
-              </a>
+                  <button
+                    type="button"
+                    onClick={handleInstallAppFromReceipt}
+                    className="flex-1 py-3 px-4 rounded-xl bg-[#0A1628]/[0.06] hover:bg-[#0A1628]/[0.11] text-[#0A1628] text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer"
+                  >
+                    <Download className="w-4 h-4 text-[#C89624]" />
+                    <span>Descargar aplicación</span>
+                  </button>
+                </div>
+
+                {installHint && (
+                  <p className="text-[11px] text-[#5C6D85] font-medium pt-0.5">{installHint}</p>
+                )}
+              </div>
 
               <button
                 onClick={resetBooking}
-                className="glass-card-light w-full py-3.5 rounded-xl text-[#0A1628] font-semibold text-sm hover:border-[#0A1628]/25 transition cursor-pointer"
+                className="btn-cta w-full py-3.5 rounded-xl text-sm transition cursor-pointer"
               >
                 Volver al negocio
               </button>
@@ -1543,7 +1580,12 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
       <header className="glass-header-light px-4 sm:px-6 py-3 sticky top-0 z-30">
         <div className="max-w-3xl mx-auto flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <button onClick={onBack} className="p-1.5 sm:p-2 rounded-xl hover:bg-[#0A1628]/[0.05] transition shrink-0 cursor-pointer">
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label="Volver"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-[#0A1628]/[0.06] active:scale-95 transition shrink-0 cursor-pointer touch-manipulation"
+            >
               <ArrowLeft className="w-5 h-5 text-[#0A1628]" />
             </button>
             <span className="hidden sm:inline-flex items-center gap-2 shrink-0">

@@ -121,7 +121,9 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [totalCredit, setTotalCredit] = useState(0)
   const [loadingCredits, setLoadingCredits] = useState(false)
 
-  const [installPrompt, setInstallPrompt] = useState<any>(null)
+  const [installPrompt, setInstallPrompt] = useState<any>(() =>
+    typeof window !== 'undefined' ? (window as any).__elevateInstallPrompt || null : null
+  )
   const [pushStatus, setPushStatus] = useState<'default' | 'granted' | 'denied' | 'unsupported'>(() => {
     if (typeof Notification === 'undefined') return 'unsupported'
     return Notification.permission as any
@@ -137,12 +139,18 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       if (meta.avatar_url) setAvatarUrl(meta.avatar_url)
     })
 
+    const syncPrompt = () => setInstallPrompt((window as any).__elevateInstallPrompt || null)
     const onBeforeInstall = (e: Event) => {
       e.preventDefault()
+      ;(window as any).__elevateInstallPrompt = e
       setInstallPrompt(e)
     }
     window.addEventListener('beforeinstallprompt', onBeforeInstall)
-    return () => window.removeEventListener('beforeinstallprompt', onBeforeInstall)
+    window.addEventListener('elevate-install-available', syncPrompt)
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall)
+      window.removeEventListener('elevate-install-available', syncPrompt)
+    }
   }, [])
 
   const loadCards = async (tokenOverride?: string) => {
@@ -308,12 +316,14 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   }
 
   const handleInstallApp = async () => {
-    if (installPrompt) {
-      installPrompt.prompt()
-      await installPrompt.userChoice
+    const deferred = installPrompt || (window as any).__elevateInstallPrompt
+    if (deferred) {
+      deferred.prompt()
+      await deferred.userChoice
+      ;(window as any).__elevateInstallPrompt = null
       setInstallPrompt(null)
     } else {
-      setPushMsg('En iPhone Safari: toca Compartir y luego "Agregar a inicio". En Android Chrome: abre el menú del navegador y elige "Instalar aplicación".')
+      setPushMsg('Para instalar o reinstalar: en Android Chrome abre el menú (⋮) → "Instalar aplicación" o "Agregar a pantalla principal". En iPhone Safari toca Compartir → "Agregar a inicio".')
     }
   }
 

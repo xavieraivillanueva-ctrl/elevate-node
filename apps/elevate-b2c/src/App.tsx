@@ -1,4 +1,4 @@
-import React, { useState, useEffect, Suspense, lazy } from 'react'
+import React, { useState, useEffect, useRef, Suspense, lazy } from 'react'
 import './index.css'
 import { Home, Calendar, Bell, User } from 'lucide-react'
 import { LoginPage } from './pages/LoginPage'
@@ -76,6 +76,49 @@ export default function App() {
   const [recoveryMsg, setRecoveryMsg] = useState('')
   const [recoverySaving, setRecoverySaving] = useState(false)
   const [authUrlError, setAuthUrlError] = useState<string>(() => consumeAuthUrlError() || '')
+  const businessStepBackRef = useRef<(() => boolean) | null>(null)
+  const navSnapshotRef = useRef({ manageToken: null as string | null, view: 'login' as View, tab: 'inicio' as BottomTab })
+  navSnapshotRef.current = { manageToken, view, tab }
+
+  useEffect(() => {
+    const onPopState = () => {
+      const snap = navSnapshotRef.current
+      if (snap.manageToken) {
+        setManageToken(null)
+        try {
+          const url = new URL(window.location.href)
+          if (url.searchParams.has('manage')) {
+            url.searchParams.delete('manage')
+            window.history.replaceState({}, '', url.toString())
+          }
+        } catch {
+          // ignore
+        }
+        return
+      }
+      if (snap.view === 'business' && businessStepBackRef.current && businessStepBackRef.current()) {
+        return
+      }
+      if (snap.view === 'business') {
+        setSelectedBiz(null)
+        setView('lobby')
+        return
+      }
+      if (snap.tab !== 'inicio') {
+        setTab('inicio')
+      }
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
+
+  const pushNavHistory = (tag: string) => {
+    try {
+      window.history.pushState({ elevateNav: tag }, '', window.location.href)
+    } catch {
+      // ignore
+    }
+  }
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -126,8 +169,36 @@ export default function App() {
     return () => subscription.unsubscribe()
   }, [directBiz])
 
-  const handleSelectBiz = (id: string) => { setSelectedBiz(id); setView('business') }
-  const handleBack = () => { setSelectedBiz(null); setView('lobby') }
+  const handleSelectBiz = (id: string) => {
+    pushNavHistory('business')
+    setSelectedBiz(id)
+    setView('business')
+  }
+  const handleBack = () => {
+    setDirectBiz(null)
+    setSelectedBiz(null)
+    setView('lobby')
+    try {
+      if (window.location.search.includes('b=')) {
+        window.history.replaceState({}, '', '/')
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  const handleOpenManageAppointment = (token: string) => {
+    pushNavHistory('manage')
+    setManageToken(token)
+  }
+
+  const handleChangeTab = (next: BottomTab) => {
+    if (next !== 'inicio' && tab === 'inicio') {
+      pushNavHistory(`tab-${next}`)
+    }
+    setTab(next)
+    if (next === 'inicio' && !selectedBiz) setView('lobby')
+  }
 
   const handleGuestLogin = () => {
     setUser({ email: '', isGuest: true })
@@ -269,14 +340,14 @@ export default function App() {
           {tab === 'citas' ? (
             <AppointmentsPage
               onExplore={() => { setTab('inicio'); setView('lobby'); setSelectedBiz(null) }}
-              onManageAppointment={(token) => setManageToken(token)}
+              onManageAppointment={handleOpenManageAppointment}
             />
           ) : tab === 'perfil' ? (
             <ProfilePage
               userId={user?.isGuest ? undefined : user?.id}
               userEmail={user?.isGuest ? '' : (user?.email || '')}
               userName={user?.isGuest ? 'Visitante' : (user?.fullName || user?.email?.split('@')[0] || 'Cliente')}
-              onGoToAppointments={() => setTab('citas')}
+              onGoToAppointments={() => handleChangeTab('citas')}
               onPhoneSaved={setClientPhone}
               onRequestLogin={handleRequestLogin}
             />
@@ -285,8 +356,10 @@ export default function App() {
               businessId={selectedBiz}
               onBack={handleBack}
               tab={tab === 'inicio' ? 'inicio' : 'perfil'}
-              onTabChange={(next) => setTab(next === 'ajustes' ? 'perfil' : next)}
+              onTabChange={(next) => handleChangeTab(next === 'ajustes' ? 'perfil' : next)}
               onBookingFlowChange={setInBookingFlow}
+              onManageAppointment={handleOpenManageAppointment}
+              onBackRef={businessStepBackRef}
               userId={user?.isGuest ? undefined : user?.id}
               userName={user?.isGuest ? '' : (user?.fullName || user?.email?.split('@')[0] || '')}
               userEmail={user?.isGuest ? '' : (user?.email || '')}
@@ -318,10 +391,7 @@ export default function App() {
                   return (
                     <button
                       key={item.id}
-                      onClick={() => {
-                        setTab(item.id)
-                        if (item.id === 'inicio' && !selectedBiz) setView('lobby')
-                      }}
+                      onClick={() => handleChangeTab(item.id)}
                       className={`relative z-10 flex flex-col items-center justify-center gap-1 py-2 rounded-xl transition-colors duration-200 cursor-pointer active:scale-95 ${
                         isActive
                           ? 'text-[#F4D584]'
