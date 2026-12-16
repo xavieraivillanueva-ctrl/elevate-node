@@ -11,10 +11,11 @@ export interface ClientAppointment {
   timeSlot: string
   totalPrice: number
   depositPaidAmount: number
+  serviceFeeAmount?: number
   remainingBalance: number
   manageToken?: string
   paymentStatus: 'pendiente' | 'pagado' | 'en_local' | 'reembolsado'
-  status: 'confirmada' | 'en_curso' | 'completada' | 'cancelada'
+  status: 'confirmada' | 'en_curso' | 'completada' | 'cancelada' | 'no_show'
   createdAt: string
 }
 

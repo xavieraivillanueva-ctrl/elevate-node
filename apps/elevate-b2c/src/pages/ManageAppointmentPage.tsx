@@ -19,9 +19,10 @@ interface ManagedAppointment {
   time_slot: string
   total_price: number
   deposit_paid_amount: number
+  service_fee_amount?: number
   remaining_balance: number
   payment_status: string
-  status: 'confirmada' | 'en_curso' | 'completada' | 'cancelada'
+  status: 'confirmada' | 'en_curso' | 'completada' | 'cancelada' | 'no_show'
   manage_token: string
   cancellation_reason?: string | null
   business_name: string
@@ -34,6 +35,9 @@ interface ManagedAppointment {
   duration_minutes: number
   buffer_minutes: number
   specialist_name: string
+  can_reschedule?: boolean
+  can_cancel?: boolean
+  deposit_forfeited_on_late_cancel?: boolean
   can_self_manage: boolean
 }
 
@@ -140,8 +144,8 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
     setSubmitting(false)
     if (error || !data?.ok) {
       const errCode = data?.error || error?.message
-      if (errCode === 'window_expired') {
-        setErrorMsg(`El tiempo límite para cambios (${appt?.cancellation_window_hours}h antes) ha expirado. Contacta al estudio por WhatsApp.`)
+      if (errCode === 'reschedule_window_expired' || errCode === 'window_expired') {
+        setErrorMsg(`Faltan menos de ${appt?.cancellation_window_hours || 24} horas; ya no es posible reagendar. Puedes cancelar para liberar el espacio o escribir al estudio por WhatsApp.`)
       } else if (errCode === 'slot_unavailable') {
         setErrorMsg('Ese horario acaba de ser ocupado. Elige otro horario disponible.')
       } else {
@@ -150,7 +154,7 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
       return
     }
 
-    setActionMsg(`✅ Tu cita fue reprogramada para el ${newDateStr} a las ${newTime} hrs.`)
+    setActionMsg(`✅ Tu cita fue reprogramada para el ${newDateStr} a las ${newTime} hrs (anticipo conservado).`)
     setShowReschedule(false)
     setNewTime(null)
     await loadAppointment()
@@ -166,24 +170,32 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
       p_action: 'cancel',
       p_new_date: null,
       p_new_time: null,
-      p_reason: cancelReason.trim() || 'Cancelada por clienta desde enlace',
+      p_reason: cancelReason.trim() || null,
     })
 
     setSubmitting(false)
     if (error || !data?.ok) {
       const errCode = data?.error || error?.message
-      if (errCode === 'window_expired') {
-        setErrorMsg(`El tiempo límite para cancelar (${appt?.cancellation_window_hours}h antes) ya pasó. Contáctanos por WhatsApp.`)
+      if (errCode === 'appointment_already_started') {
+        setErrorMsg('La hora de inicio de la cita ya pasó. Contacta al estudio por WhatsApp.')
       } else {
         setErrorMsg('No fue posible cancelar la cita.')
       }
       return
     }
 
-    setActionMsg('Tu cita ha sido cancelada correctamente.')
+    if (data.late_cancel) {
+      setActionMsg('Tu cita fue cancelada y el espacio se liberó. Por política de < 24h, el anticipo no es reembolsable.')
+    } else {
+      setActionMsg('Tu cita ha sido cancelada correctamente y el espacio quedó libre.')
+    }
     setShowCancelConfirm(false)
     await loadAppointment()
   }
+
+  const canReschedule = appt ? (appt.can_reschedule !== undefined ? appt.can_reschedule : appt.can_self_manage) : false
+  const canCancel = appt ? (appt.can_cancel !== undefined ? appt.can_cancel : appt.can_self_manage) : false
+  const isLateWindow = Boolean(appt?.deposit_forfeited_on_late_cancel || (canCancel && !canReschedule))
 
   return (
     <div className="min-h-screen bg-[#F0F2F5] flex flex-col pb-12">
@@ -247,11 +259,11 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                 <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${
                   appt.status === 'confirmada'
                     ? 'bg-emerald-50 text-emerald-600 border-emerald-200'
-                    : appt.status === 'cancelada'
+                    : appt.status === 'cancelada' || appt.status === 'no_show'
                       ? 'bg-red-50 text-red-600 border-red-200'
                       : 'bg-slate-100 text-slate-600 border-slate-200'
                 }`}>
-                  {appt.status}
+                  {appt.status === 'no_show' ? 'No Asistió' : appt.status}
                 </span>
               </div>
 
@@ -284,11 +296,17 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                 {Number(appt.deposit_paid_amount) > 0 && (
                   <>
                     <div className="flex justify-between text-emerald-700">
-                      <span>Anticipo pagado</span>
+                      <span>Anticipo pagado (abono a cita)</span>
                       <span className="font-black">${Number(appt.deposit_paid_amount).toLocaleString()} MXN</span>
                     </div>
-                    <div className="flex justify-between text-[#0A1628]">
-                      <span>Saldo restante en local</span>
+                    {Number(appt.service_fee_amount || 0) > 0 && (
+                      <div className="flex justify-between text-[#6B7B8F]">
+                        <span>Tarifa de reservación digital</span>
+                        <span className="font-bold">${Number(appt.service_fee_amount).toLocaleString()} MXN</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between text-[#0A1628] pt-1 border-t border-[#E2E6EC]">
+                      <span>Saldo restante en estudio</span>
                       <span className="font-black">${Number(appt.remaining_balance).toLocaleString()} MXN</span>
                     </div>
                   </>
@@ -296,9 +314,9 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
               </div>
             </div>
 
-            {/* Acciones según ventana de cancelación */}
+            {/* Acciones según regla inteligente de 24h */}
             {appt.status === 'confirmada' && (
-              appt.can_self_manage ? (
+              canReschedule ? (
                 <div className="space-y-3">
                   <div className="grid grid-cols-2 gap-3">
                     <button
@@ -307,7 +325,7 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                       className="btn-cta py-3.5 rounded-xl text-xs flex items-center justify-center gap-2"
                     >
                       <Calendar className="w-4 h-4" />
-                      <span>Reprogramar cita</span>
+                      <span>Reagendar cita</span>
                     </button>
                     <button
                       type="button"
@@ -319,14 +337,44 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                     </button>
                   </div>
                   <p className="text-[11px] text-center text-[#6B7B8F]">
-                    Cambios permitidos hasta {appt.cancellation_window_hours} horas antes de tu cita.
+                    Puedes reagendar sin costo hasta {appt.cancellation_window_hours} horas antes (conservando tu anticipo).
                   </p>
+                </div>
+              ) : canCancel ? (
+                <div className="space-y-3">
+                  <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-2 text-center">
+                    <p className="text-xs font-black text-amber-900 flex items-center justify-center gap-1.5">
+                      <AlertTriangle className="w-4 h-4 shrink-0" />
+                      <span>Faltan menos de {appt.cancellation_window_hours} horas; ya no es posible reagendar</span>
+                    </p>
+                    <p className="text-[11px] text-amber-800">
+                      Si no podrás asistir, puedes cancelar para liberar el espacio. Por política de última hora, el anticipo no es reembolsable.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      disabled
+                      className="py-3.5 rounded-xl border border-gray-200 bg-gray-100 text-gray-400 font-black text-xs flex items-center justify-center gap-2 cursor-not-allowed"
+                    >
+                      <Calendar className="w-4 h-4" />
+                      <span>Reagendar (Bloqueado &lt;{appt.cancellation_window_hours}h)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setShowCancelConfirm(v => !v); setShowReschedule(false) }}
+                      className="py-3.5 rounded-xl border border-red-200 bg-red-50 text-red-600 font-black text-xs hover:bg-red-100 transition flex items-center justify-center gap-2"
+                    >
+                      <XCircle className="w-4 h-4" />
+                      <span>Cancelar cita</span>
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-3 text-center">
                   <p className="text-xs font-bold text-amber-800">
-                    La ventana de cambios automáticos ({appt.cancellation_window_hours}h previas) ya venció.
-                    Escríbenos directo por WhatsApp para ayudarte.
+                    La hora programada de esta cita ya pasó. Escríbenos directo por WhatsApp para ayudarte.
                   </p>
                   <a
                     href={buildStudioWhatsAppUrl()}
@@ -342,7 +390,7 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
             )}
 
             {/* Panel Reprogramar */}
-            {showReschedule && appt.can_self_manage && (
+            {showReschedule && canReschedule && (
               <div className="bg-white rounded-3xl border border-[#E2E6EC] p-5 space-y-4 shadow-sm">
                 <h3 className="text-sm font-black text-[#0A1628]">Elige nueva fecha y hora</h3>
                 <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-none">
@@ -407,9 +455,14 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
             )}
 
             {/* Panel Cancelación */}
-            {showCancelConfirm && appt.can_self_manage && (
+            {showCancelConfirm && canCancel && (
               <div className="bg-white rounded-3xl border border-red-200 p-5 space-y-3 shadow-sm">
                 <h3 className="text-sm font-black text-red-600">¿Confirmas cancelar tu cita?</h3>
+                {isLateWindow && (
+                  <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl p-3 font-semibold">
+                    ⚠️ Faltan menos de {appt.cancellation_window_hours}h para tu cita. Al confirmar se liberará tu lugar en la agenda, pero el anticipo no es reembolsable.
+                  </p>
+                )}
                 <input
                   type="text"
                   placeholder="Motivo (opcional)"

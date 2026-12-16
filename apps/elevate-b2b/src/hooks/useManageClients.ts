@@ -61,6 +61,9 @@ export function useManageClients(businessId?: string) {
           technicalNotes: c.technical_notes || '',
           retouchCycleDays: Number(c.retouch_cycle_days || 21),
           lastVisitAt: c.last_visit_at,
+          lastFullSetAt: c.last_full_set_at || null,
+          lastBaseServiceId: c.last_base_service_id || null,
+          isExistingClient: Boolean(c.is_existing_client),
           totalVisits: Number(c.total_visits || 0),
           createdAt: c.created_at,
           updatedAt: c.updated_at,
@@ -93,6 +96,7 @@ export function useManageClients(businessId?: string) {
     clientEmail?: string
     technicalNotes?: string
     retouchCycleDays?: number
+    isExistingClient?: boolean
   }) => {
     if (!businessId || !UUID_REGEX.test(businessId)) return false
     setSaving(true)
@@ -108,6 +112,7 @@ export function useManageClients(businessId?: string) {
             client_email: payload.clientEmail?.trim() || null,
             technical_notes: payload.technicalNotes ?? '',
             retouch_cycle_days: Math.max(1, Number(payload.retouchCycleDays || 21)),
+            ...(payload.isExistingClient !== undefined ? { is_existing_client: payload.isExistingClient } : {}),
             updated_at: new Date().toISOString(),
           },
           { onConflict: 'business_id,client_phone' }
@@ -130,7 +135,7 @@ export function useManageClients(businessId?: string) {
 
   const updateClientNotes = async (
     clientId: string,
-    updates: { technicalNotes: string; retouchCycleDays: number; clientName?: string }
+    updates: { technicalNotes: string; retouchCycleDays: number; clientName?: string; isExistingClient?: boolean }
   ) => {
     setSaving(true)
     setError(null)
@@ -141,6 +146,7 @@ export function useManageClients(businessId?: string) {
         updated_at: new Date().toISOString(),
       }
       if (updates.clientName?.trim()) payload.client_name = updates.clientName.trim()
+      if (updates.isExistingClient !== undefined) payload.is_existing_client = updates.isExistingClient
 
       const { error: err } = await supabase
         .from('client_profiles')
@@ -156,6 +162,7 @@ export function useManageClients(businessId?: string) {
                 technicalNotes: updates.technicalNotes,
                 retouchCycleDays: Math.max(1, Number(updates.retouchCycleDays || 21)),
                 clientName: updates.clientName?.trim() || c.clientName,
+                isExistingClient: updates.isExistingClient !== undefined ? updates.isExistingClient : c.isExistingClient,
               }
             : c
         )

@@ -1,21 +1,23 @@
 import React, { useState, useMemo, useEffect } from 'react'
 import {
   ArrowLeft, MapPin, Clock, Star, ChevronRight, Check, Calendar,
-  Loader2, Crown, BellRing, MessageCircle, CreditCard, Store, AlertTriangle, Copy
+  Loader2, Crown, BellRing, MessageCircle, CreditCard, Store, AlertTriangle, Copy,
+  Sparkles, Lock, ShieldCheck, Tag
 } from 'lucide-react'
 import { BUSINESSES } from '../data/businesses'
 import { ElevateLogo } from '../components/ElevateLogo'
-import type { Service, StaffMember } from '../types'
+import type { Service, ServiceEligibility, StaffMember } from '../types'
 import { useBooking } from '../hooks/useBooking'
 import { useLiveBusiness } from '../hooks/useLiveBusiness'
 import { useAvailability, getDaySchedule, registerWaitlist } from '../hooks/useAvailability'
+import { supabase } from '../lib/supabase'
 import { loadStripe } from '@stripe/stripe-js'
 import { Elements } from '@stripe/react-stripe-js'
 import { StripePaymentForm } from '../components/StripePaymentForm'
 
-// Solo consumir la clave desde variable de entorno (sin pk_test hardcodeada)
 const stripeKey = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY as string | undefined
 const stripePromise = stripeKey && stripeKey.startsWith('pk_') ? loadStripe(stripeKey) : null
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 type Step = 'home' | 'step1' | 'step2' | 'step3' | 'step4' | 'step5'
 type PayMode = 'venue' | 'stripe'
@@ -36,7 +38,7 @@ interface DateSlot {
   dayNumber: number
   dayName: string
   monthName: string
-  fullDateStr: string // YYYY-MM-DD
+  fullDateStr: string
   isAvailable: boolean
 }
 
@@ -83,6 +85,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
   const dateSlots = useMemo(() => generateDateSlots(biz.workingHours), [biz.workingHours])
   const [step, setStep] = useState<Step>('home')
   const [selectedService, setSelectedService] = useState<Service | null>(null)
+  const [expandedBaseService, setExpandedBaseService] = useState<Service | null>(null)
   const [selectedStaff, setSelectedStaff] = useState<StaffMember | null>(null)
   const [selectedDateStr, setSelectedDateStr] = useState<string>(() => {
     const initial = generateDateSlots()
@@ -91,7 +94,24 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
   const [selectedTime, setSelectedTime] = useState<string | null>(null)
   const [bannerIdx] = useState(0)
 
-  // Modalidad de pago y política de anticipo
+  // Menú Inteligente: teléfono + elegibilidad RPC + transición para clienta que ya trae set puesto
+  const [clientName, setClientName] = useState(userName || '')
+  const [clientPhone, setClientPhone] = useState('')
+  const [clientEmail, setClientEmail] = useState('')
+  const [eligibility, setEligibility] = useState<ServiceEligibility | null>(null)
+  const [checkingElig, setCheckingElig] = useState(false)
+  const [claimExistingSet, setClaimExistingSet] = useState(false)
+  const [slotConflictMsg, setSlotConflictMsg] = useState<string | null>(null)
+
+  // Lista de Espera
+  const [showWaitlistForm, setShowWaitlistForm] = useState(false)
+  const [wlName, setWlName] = useState(userName || '')
+  const [wlPhone, setWlPhone] = useState('')
+  const [wlSaving, setWlSaving] = useState(false)
+  const [wlSuccess, setWlSuccess] = useState(false)
+  const [wlError, setWlError] = useState<string | null>(null)
+
+  // Modalidad de pago y Motor Financiero ($200 anticipo + $15 tarifa = $215 MXN)
   const allowVenue = biz.allowPayAtVenue !== false
   const hasRequiredDeposit = Boolean(
     biz.depositType && biz.depositType !== 'none' && Number(biz.depositValue || 0) > 0
@@ -107,6 +127,43 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
     }
   }, [hasRequiredDeposit, allowVenue])
 
+  // Separación de Servicios Base y Retoques vinculados
+  const baseServices = useMemo(
+    () => biz.services.filter(s => !s.serviceKind || s.serviceKind === 'base' || s.serviceKind === 'renewal'),
+    [biz.services]
+  )
+
+  const getRetouchChildren = (baseId: string) =>
+    biz.services.filter(s => s.parentServiceId === baseId && (s.serviceKind === 'retouch_2w' || s.serviceKind === 'retouch_3w'))
+
+  // Consultar elegibilidad real cuando hay teléfono >= 10 dígitos y servicio base expandido
+  useEffect(() => {
+    const clean = clientPhone.replace(/\D/g, '')
+    if (!expandedBaseService || clean.length < 10 || !UUID_REGEX.test(biz.id)) {
+      if (clean.length < 10) setEligibility(null)
+      return
+    }
+    let cancelled = false
+    setCheckingElig(true)
+    supabase
+      .rpc('get_client_service_eligibility', {
+        p_business_id: biz.id,
+        p_client_phone: clean,
+        p_base_service_id: expandedBaseService.id,
+      })
+      .then(({ data, error }) => {
+        if (cancelled) return
+        if (!error && data) {
+          setEligibility(data as ServiceEligibility)
+          if ((data as ServiceEligibility).status !== 'new_client') {
+            setClaimExistingSet(false)
+          }
+        }
+        setCheckingElig(false)
+      })
+    return () => { cancelled = true }
+  }, [clientPhone, expandedBaseService?.id, biz.id])
+
   const fullPrice = selectedService?.price || 0
   const depositAmount = useMemo(() => {
     if (!hasRequiredDeposit || fullPrice <= 0) return fullPrice
@@ -115,21 +172,16 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
     if (biz.depositType === 'percent') return Math.round(fullPrice * Math.min(100, Math.max(0, val))) / 100
     return fullPrice
   }, [hasRequiredDeposit, fullPrice, biz.depositType, biz.depositValue])
+
+  const serviceFeeAmount = useMemo(() => {
+    if (payMode !== 'stripe') return 0
+    if (biz.bookingFeePayer === 'business') return 0
+    return Math.max(0, Math.round(Number(biz.bookingFeeAmount || 0) * 100) / 100)
+  }, [payMode, biz.bookingFeeAmount, biz.bookingFeePayer])
+
+  const totalChargeToday = Math.round(((hasRequiredDeposit ? depositAmount : fullPrice) + serviceFeeAmount) * 100) / 100
   const remainingBalance = Math.max(0, Math.round((fullPrice - depositAmount) * 100) / 100)
-
-  // Datos de contacto del cliente (solo Nombre y WhatsApp obligatorios)
-  const [clientName, setClientName]   = useState(userName || '')
-  const [clientPhone, setClientPhone] = useState('')
-  const [clientEmail, setClientEmail] = useState('')
-  const [slotConflictMsg, setSlotConflictMsg] = useState<string | null>(null)
-
-  // Estado de Lista de Espera (Waitlist)
-  const [showWaitlistForm, setShowWaitlistForm] = useState(false)
-  const [wlName, setWlName] = useState(userName || '')
-  const [wlPhone, setWlPhone] = useState('')
-  const [wlSaving, setWlSaving] = useState(false)
-  const [wlSuccess, setWlSuccess] = useState(false)
-  const [wlError, setWlError] = useState<string | null>(null)
+  const cancelWindowHours = biz.cancellationWindowHours ?? 24
 
   const selectedSlot = dateSlots.find(s => s.fullDateStr === selectedDateStr) || dateSlots[0]
 
@@ -153,6 +205,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
   const resetBooking = () => {
     setStep('home')
     setSelectedService(null)
+    setExpandedBaseService(null)
     setSelectedStaff(null)
     setSelectedTime(null)
     setSlotConflictMsg(null)
@@ -160,6 +213,22 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
     setWlSuccess(false)
     setWlError(null)
     resetBooking2()
+  }
+
+  const handleSelectBaseService = (svc: Service) => {
+    const children = getRetouchChildren(svc.id)
+    if (children.length === 0) {
+      setExpandedBaseService(null)
+      setSelectedService(svc)
+      setStep('step2')
+      return
+    }
+    setExpandedBaseService(prev => (prev?.id === svc.id ? prev : svc))
+  }
+
+  const handlePickVariant = (svc: Service) => {
+    setSelectedService(svc)
+    setStep('step2')
   }
 
   const handleJoinWaitlist = async (e: React.FormEvent) => {
@@ -193,7 +262,6 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
     }
     setSlotConflictMsg(null)
 
-    // Re-validación anti double-booking contra Supabase justo antes de confirmar
     const stillFree = await verifySlotStillAvailable(selectedTime)
     if (!stillFree) {
       setSlotConflictMsg('Este horario acaba de ser apartado. Por favor elige otro horario disponible.')
@@ -215,6 +283,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
       timeSlot: selectedTime,
       totalPrice: selectedService.price,
       depositPaidAmount: 0,
+      serviceFeeAmount: 0,
       remainingBalance: selectedService.price,
       paymentStatus: 'en_local',
     })
@@ -242,19 +311,26 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
       `• Servicio: ${selectedService?.name} ($${selectedService?.price.toLocaleString()} MXN)`,
       `• Especialista: ${selectedStaff?.name}`,
       `• Fecha y hora: ${selectedSlot.fullDateStr} a las ${selectedTime} hrs`,
-      `• Pago: ${payMode === 'stripe' ? (hasRequiredDeposit && remainingBalance > 0 ? `Anticipo $${depositAmount.toLocaleString()} MXN pagado (Resta $${remainingBalance.toLocaleString()} en local)` : 'Pagado en línea') : 'Pago en local'}`,
-      ...(manageUrl ? [`• Gestionar / reprogramar cita: ${manageUrl}`] : []),
+      `• Pago: ${payMode === 'stripe'
+        ? (hasRequiredDeposit && remainingBalance > 0
+            ? `Pagado hoy $${totalChargeToday.toLocaleString()} MXN (Anticipo $${depositAmount.toLocaleString()} + Tarifa digital $${serviceFeeAmount.toLocaleString()}) · Resta en estudio $${remainingBalance.toLocaleString()} MXN`
+            : `Pagado en línea $${totalChargeToday.toLocaleString()} MXN`)
+        : 'Pago en local'}`,
+      ...(manageUrl ? [`• Gestionar / reagendar cita: ${manageUrl}`] : []),
       `¡Quedo atenta a mi confirmación!`,
     ].join('\n')
     const base = cleanBizPhone ? `https://wa.me/${cleanBizPhone}` : 'https://wa.me/'
     return `${base}?text=${encodeURIComponent(msg)}`
   }
 
-  /* ── BOOKING MODAL overlay ───────────────────────────────── */
+  /* ── BOOKING FLOW ───────────────────────────────── */
   if (step !== 'home') {
+    const eligStatus = eligibility?.status || 'new_client'
+    const isRenewalRequired = eligStatus === 'renewal_required'
+    const retouchUnlocked = eligStatus === 'eligible_retouch' || (eligStatus === 'new_client' && claimExistingSet)
+
     return (
       <div className="min-h-screen bg-[#F0F2F5] flex flex-col pb-24">
-        {/* Progress bar */}
         <header className="bg-white border-b border-[#E2E6EC] px-5 pt-5 pb-4 sticky top-0 z-30">
           <div className="flex items-center gap-3 mb-4 max-w-2xl mx-auto">
             <button
@@ -268,10 +344,10 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
             </button>
             <div className="flex-1">
               <p className="text-xs font-bold text-[#6B7B8F] uppercase tracking-wider">
-                {step === 'step1' ? '1. Selección de Servicio' :
+                {step === 'step1' ? '1. Menú Inteligente' :
                  step === 'step2' ? '2. Selección de Especialista' :
                  step === 'step3' ? '3. Fecha y Hora' :
-                 step === 'step4' ? '4. Datos y Confirmación' :
+                 step === 'step4' ? '4. Resumen y Pago' :
                  '5. ¡Cita Confirmada!'}
               </p>
               <div className="flex gap-1 mt-1.5">
@@ -291,43 +367,231 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
 
         <main className="flex-1 max-w-2xl mx-auto w-full px-5 py-5">
 
-          {/* STEP 1 — Servicio */}
+          {/* STEP 1 — Menú Inteligente (Servicios Base + Botones Cuadrados de Retoque + Regla 90 días) */}
           {step === 'step1' && (
-            <div className="space-y-3">
-              <h2 className="text-lg font-black text-[#0A1628]">Elige tu Servicio</h2>
-              {biz.services.map(svc => (
-                <button
-                  key={svc.id}
-                  onClick={() => { setSelectedService(svc); setStep('step2') }}
-                  className={`card-hover w-full rounded-2xl border p-4 text-left flex items-center gap-3 transition ${
-                    svc.isVip
-                      ? 'bg-gradient-to-r from-amber-50 to-white border-amber-400 shadow-sm'
-                      : selectedService?.id === svc.id
-                        ? 'bg-white border-[#0A1628] shadow-md'
-                        : 'bg-white border-[#E2E6EC]'
-                  }`}
-                >
-                  <span className="text-2xl">{svc.icon || (svc.isVip ? '👑' : '✨')}</span>
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <p className="text-sm font-black text-[#0A1628]">{svc.name}</p>
-                      {svc.isVip && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-400 text-[#0A1628] uppercase tracking-wider">
-                          <Crown className="w-3 h-3" /> VIP / Urgencia
-                        </span>
+            <div className="space-y-4">
+              <div>
+                <h2 className="text-lg font-black text-[#0A1628]">Elige tu Servicio</h2>
+                <p className="text-xs text-[#6B7B8F] mt-0.5">
+                  Ingresa tu WhatsApp para habilitar opciones personalizadas de retoque o renovación.
+                </p>
+              </div>
+
+              {/* Verificación rápida de WhatsApp para elegibilidad de retoques */}
+              <div className="bg-white rounded-2xl border border-[#E2E6EC] p-3.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[11px] font-black text-[#0A1628] uppercase tracking-wider">
+                    Tu WhatsApp (10 dígitos)
+                  </label>
+                  {checkingElig && (
+                    <span className="text-[11px] font-bold text-[#6B7B8F] flex items-center gap-1">
+                      <Loader2 className="w-3 h-3 animate-spin" /> Verificando historial...
+                    </span>
+                  )}
+                  {!checkingElig && eligibility && (
+                    <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${
+                      eligibility.status === 'eligible_retouch'
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : eligibility.status === 'renewal_required'
+                          ? 'bg-amber-50 text-amber-800 border-amber-300'
+                          : 'bg-slate-100 text-slate-600 border-slate-200'
+                    }`}>
+                      {eligibility.status === 'eligible_retouch'
+                        ? '✓ Clienta frecuente · Retoques activos'
+                        : eligibility.status === 'renewal_required'
+                          ? `⚠ ${eligibility.days_since_full_set}d · Requiere renovación`
+                          : 'Primera visita / Nuevo registro'}
+                    </span>
+                  )}
+                </div>
+                <input
+                  type="tel"
+                  placeholder="Ej. 8182608821"
+                  value={clientPhone}
+                  onChange={e => setClientPhone(e.target.value)}
+                  className="w-full bg-[#F0F2F5] border border-[#E2E6EC] rounded-xl px-3.5 py-2.5 text-sm text-[#0A1628] placeholder:text-[#A0ADB8] outline-none focus:border-[#0A1628]"
+                />
+              </div>
+
+              {/* Lista de Servicios Base */}
+              <div className="space-y-3">
+                {baseServices.map(svc => {
+                  const children = getRetouchChildren(svc.id)
+                  const isExpanded = expandedBaseService?.id === svc.id
+                  const retouch2w = children.find(c => c.serviceKind === 'retouch_2w')
+                  const retouch3w = children.find(c => c.serviceKind === 'retouch_3w')
+
+                  return (
+                    <div key={svc.id} className="space-y-2">
+                      <button
+                        type="button"
+                        onClick={() => handleSelectBaseService(svc)}
+                        className={`card-hover w-full rounded-2xl border p-4 text-left flex items-center gap-3 transition ${
+                          svc.isVip
+                            ? 'bg-gradient-to-r from-amber-50 to-white border-amber-400 shadow-sm'
+                            : isExpanded || selectedService?.id === svc.id
+                              ? 'bg-white border-[#0A1628] shadow-md'
+                              : 'bg-white border-[#E2E6EC]'
+                        }`}
+                      >
+                        {svc.mediaUrl ? (
+                          svc.mediaType === 'video' ? (
+                            <video
+                              src={svc.mediaUrl}
+                              autoPlay muted loop playsInline controls={false}
+                              className="w-14 h-14 rounded-xl object-cover shrink-0 border border-[#E2E6EC]"
+                            />
+                          ) : (
+                            <img
+                              src={svc.mediaUrl}
+                              alt={svc.name}
+                              className="w-14 h-14 rounded-xl object-cover shrink-0 border border-[#E2E6EC]"
+                            />
+                          )
+                        ) : (
+                          <span className="text-2xl shrink-0">{svc.icon || (svc.isVip ? '👑' : '✨')}</span>
+                        )}
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <p className="text-sm font-black text-[#0A1628]">{svc.name}</p>
+                            {svc.isVip && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-400 text-[#0A1628] uppercase tracking-wider">
+                                <Crown className="w-3 h-3" /> VIP
+                              </span>
+                            )}
+                            {children.length > 0 && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#F0F2F5] text-[#0A1628] border border-[#E2E6EC]">
+                                Set + Retoques
+                              </span>
+                            )}
+                          </div>
+                          {svc.description && <p className="text-xs text-[#6B7B8F] mt-0.5">{svc.description}</p>}
+                          <p className="text-xs text-[#A0ADB8] mt-1">
+                            {svc.durationMinutes} min{svc.bufferMinutes ? ` · +${svc.bufferMinutes}m prep` : ''}
+                          </p>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className="text-base font-black" style={{ color: '#D4A017' }}>${svc.price.toLocaleString()} MXN</p>
+                          <p className="text-[10px] text-[#6B7B8F] font-semibold">
+                            {children.length > 0 ? (isExpanded ? 'Opciones ▲' : 'Ver opciones ▼') : 'Elegir →'}
+                          </p>
+                        </div>
+                      </button>
+
+                      {/* Botones cuadrados dinámicos de Aplicación / Retoque / Renovación */}
+                      {isExpanded && children.length > 0 && (
+                        <div className="bg-white rounded-2xl border-2 border-[#0A1628]/20 p-4 space-y-3 shadow-sm">
+                          <p className="text-[11px] font-black text-[#0A1628] uppercase tracking-wider">
+                            Elige la modalidad para {svc.name}
+                          </p>
+
+                          {isRenewalRequired && (
+                            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-900 space-y-1">
+                              <p className="font-black flex items-center gap-1.5">
+                                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                                <span>Renovación requerida ({eligibility?.days_since_full_set ?? 90}+ días desde tu último set)</span>
+                              </p>
+                              <p className="leading-relaxed">
+                                ¡Han pasado 3 meses desde tu última aplicación completa! Para proteger el ciclo natural de tus pestañas, evitar acumulación de adhesivo y asegurar máxima retención, corresponde realizar una renovación completa.
+                              </p>
+                            </div>
+                          )}
+
+                          <div className="grid grid-cols-3 gap-2.5">
+                            {/* Cuadro 1: Aplicación Nueva o Renovación */}
+                            <button
+                              type="button"
+                              onClick={() => handlePickVariant(svc)}
+                              className={`rounded-2xl border p-3 text-center flex flex-col items-center justify-between min-h-[104px] transition ${
+                                isRenewalRequired
+                                  ? 'bg-[#0A1628] text-white border-[#0A1628] shadow-md ring-2 ring-[#D4A017]'
+                                  : 'bg-[#F8F9FB] hover:bg-[#0A1628] hover:text-white text-[#0A1628] border-[#E2E6EC]'
+                              }`}
+                            >
+                              <span className="text-[10px] font-black uppercase tracking-tight leading-tight">
+                                {isRenewalRequired ? 'Renovación / Set Nuevo' : 'Aplicación Nueva'}
+                              </span>
+                              <span className="text-base font-black text-[#D4A017]">
+                                ${svc.price.toLocaleString()}
+                              </span>
+                              <span className="text-[10px] opacity-75">{svc.durationMinutes} min</span>
+                            </button>
+
+                            {/* Cuadro 2: Retoque 2 semanas */}
+                            {retouch2w && (
+                              <button
+                                type="button"
+                                disabled={!retouchUnlocked || isRenewalRequired}
+                                onClick={() => retouchUnlocked && !isRenewalRequired && handlePickVariant(retouch2w)}
+                                className={`rounded-2xl border p-3 text-center flex flex-col items-center justify-between min-h-[104px] transition ${
+                                  retouchUnlocked && !isRenewalRequired
+                                    ? 'bg-[#F8F9FB] hover:bg-[#0A1628] hover:text-white text-[#0A1628] border-[#E2E6EC]'
+                                    : 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed opacity-70'
+                                }`}
+                              >
+                                <span className="text-[10px] font-black uppercase tracking-tight leading-tight flex items-center gap-1">
+                                  {(!retouchUnlocked || isRenewalRequired) && <Lock className="w-3 h-3 shrink-0" />}
+                                  <span>Retoque 2 semanas</span>
+                                </span>
+                                <span className="text-base font-black text-[#D4A017]">
+                                  ${retouch2w.price.toLocaleString()}
+                                </span>
+                                <span className="text-[10px] opacity-75">{retouch2w.durationMinutes} min</span>
+                              </button>
+                            )}
+
+                            {/* Cuadro 3: Retoque 3 semanas */}
+                            {retouch3w && (
+                              <button
+                                type="button"
+                                disabled={!retouchUnlocked || isRenewalRequired}
+                                onClick={() => retouchUnlocked && !isRenewalRequired && handlePickVariant(retouch3w)}
+                                className={`rounded-2xl border p-3 text-center flex flex-col items-center justify-between min-h-[104px] transition ${
+                                  retouchUnlocked && !isRenewalRequired
+                                    ? 'bg-[#F8F9FB] hover:bg-[#0A1628] hover:text-white text-[#0A1628] border-[#E2E6EC]'
+                                    : 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed opacity-70'
+                                }`}
+                              >
+                                <span className="text-[10px] font-black uppercase tracking-tight leading-tight flex items-center gap-1">
+                                  {(!retouchUnlocked || isRenewalRequired) && <Lock className="w-3 h-3 shrink-0" />}
+                                  <span>Retoque 3 semanas</span>
+                                </span>
+                                <span className="text-base font-black text-[#D4A017]">
+                                  ${retouch3w.price.toLocaleString()}
+                                </span>
+                                <span className="text-[10px] opacity-75">{retouch3w.durationMinutes} min</span>
+                              </button>
+                            )}
+                          </div>
+
+                          {/* Transición para clientas que ya traen set puesto de antes */}
+                          {eligStatus === 'new_client' && (
+                            <div className="pt-1 flex flex-col gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setClaimExistingSet(v => !v)}
+                                className="text-[11px] font-bold text-[#0A1628] underline text-left flex items-center gap-1.5"
+                              >
+                                <Sparkles className="w-3.5 h-3.5 text-[#D4A017]" />
+                                <span>
+                                  {claimExistingSet
+                                    ? `Ocultar retoques (soy clienta nueva)`
+                                    : `¿Ya traes set puesto con ${biz.name}? Toca aquí para habilitar retoques`}
+                                </span>
+                              </button>
+                              {claimExistingSet && (
+                                <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-1.5 font-semibold">
+                                  ℹ️ Sujeto a valoración en estudio (al llegar confirmamos condiciones y retención de tu set actual).
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </div>
                       )}
                     </div>
-                    {svc.description && <p className="text-xs text-[#6B7B8F] mt-0.5">{svc.description}</p>}
-                    <p className="text-xs text-[#A0ADB8] mt-1">
-                      {svc.durationMinutes} min{svc.bufferMinutes ? ` · +${svc.bufferMinutes}m prep` : ''}
-                    </p>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <p className="text-base font-black" style={{ color: '#D4A017' }}>${svc.price.toLocaleString()} MXN</p>
-                    {selectedService?.id === svc.id && <Check className="w-4 h-4 text-[#0A1628] ml-auto mt-1" />}
-                  </div>
-                </button>
-              ))}
+                  )
+                })}
+              </div>
             </div>
           )}
 
@@ -361,7 +625,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
             </div>
           )}
 
-          {/* STEP 3 — Fecha y Hora (Motor de Disponibilidad Real) */}
+          {/* STEP 3 — Fecha y Hora */}
           {step === 'step3' && (
             <div className="space-y-5">
               <h2 className="text-lg font-black text-[#0A1628]">Selecciona Fecha y Hora</h2>
@@ -373,7 +637,6 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
                 </div>
               )}
 
-              {/* Selector de Fecha Dinámico */}
               <div className="bg-white rounded-2xl border border-[#E2E6EC] p-4">
                 <div className="flex items-center justify-between mb-3">
                   <p className="text-xs font-black text-[#0A1628] uppercase tracking-wider">Fecha de la Cita</p>
@@ -411,7 +674,6 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
                 </div>
               </div>
 
-              {/* Horarios Reales */}
               <div className="bg-white rounded-2xl border border-[#E2E6EC] p-4">
                 <div className="flex items-center justify-between mb-3">
                   <p className="text-xs font-black text-[#0A1628] uppercase tracking-wider">Horarios Disponibles</p>
@@ -428,7 +690,6 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
                     <p className="text-xs font-semibold">Consultando disponibilidad en tiempo real...</p>
                   </div>
                 ) : isClosedDay || availableCount === 0 ? (
-                  /* Válvula de Escape: Lista de Espera cuando la fecha está llena o cerrada */
                   <div className="py-5 text-center space-y-4">
                     <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center mx-auto">
                       <BellRing className="w-6 h-6" />
@@ -528,34 +789,55 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
             </div>
           )}
 
-          {/* STEP 4 — Datos sin fricción + Modalidad de Pago */}
+          {/* STEP 4 — Desglose Transparente ($215 MXN) y Pago */}
           {step === 'step4' && (
             <div className="space-y-4">
               <h2 className="text-lg font-black text-[#0A1628]">Confirma tus Datos</h2>
 
-              {/* Resumen */}
               <div className="bg-white rounded-2xl border border-[#E2E6EC] p-4 space-y-2">
                 <p className="text-xs font-black text-[#6B7B8F] uppercase tracking-wider">Resumen de tu cita</p>
                 <div className="flex justify-between text-sm"><span className="text-[#6B7B8F]">Especialista</span><span className="font-bold text-[#0A1628]">{selectedStaff?.name}</span></div>
                 <div className="flex justify-between text-sm"><span className="text-[#6B7B8F]">Servicio</span><span className="font-bold text-[#0A1628]">{selectedService?.name}</span></div>
                 <div className="flex justify-between text-sm"><span className="text-[#6B7B8F]">Fecha</span><span className="font-bold text-[#0A1628]">{selectedSlot.dayName} {selectedSlot.dayNumber} {selectedSlot.monthName} · {selectedTime} hrs</span></div>
                 <div className="h-px bg-[#E2E6EC] my-1" />
-                <div className="flex justify-between text-base"><span className="font-black text-[#0A1628]">Precio total</span><span className="font-black" style={{ color: '#D4A017' }}>${fullPrice.toLocaleString()} MXN</span></div>
-                {hasRequiredDeposit && (
-                  <div className="mt-2 pt-2 border-t border-dashed border-[#E2E6EC] space-y-1 text-xs">
+                <div className="flex justify-between text-sm">
+                  <span className="text-[#6B7B8F]">Precio del servicio</span>
+                  <span className="font-black text-[#0A1628]">${fullPrice.toLocaleString()} MXN</span>
+                </div>
+
+                {payMode === 'stripe' && (hasRequiredDeposit || serviceFeeAmount > 0) && (
+                  <div className="mt-2 pt-2 border-t border-dashed border-[#E2E6EC] space-y-1.5 text-xs">
                     <div className="flex justify-between text-emerald-700 font-bold">
-                      <span>Anticipo requerido hoy (Stripe)</span>
-                      <span>${depositAmount.toLocaleString()} MXN</span>
+                      <span>Anticipo para apartar (abono a tu servicio)</span>
+                      <span>${(hasRequiredDeposit ? depositAmount : fullPrice).toLocaleString()} MXN</span>
                     </div>
-                    <div className="flex justify-between text-[#6B7B8F] font-semibold">
-                      <span>Saldo restante a pagar en el local</span>
-                      <span>${remainingBalance.toLocaleString()} MXN</span>
+                    {serviceFeeAmount > 0 && (
+                      <div className="flex justify-between text-[#6B7B8F] font-semibold">
+                        <span>Tarifa de servicio y reservación digital</span>
+                        <span>${serviceFeeAmount.toLocaleString()} MXN</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between text-base font-black text-[#0A1628] pt-1 border-t border-[#E2E6EC]">
+                      <span>Total a pagar hoy</span>
+                      <span style={{ color: '#D4A017' }}>${totalChargeToday.toLocaleString()} MXN</span>
                     </div>
+                    {remainingBalance > 0 && (
+                      <div className="flex justify-between text-[#0A1628] font-bold bg-[#F8F9FB] rounded-xl px-3 py-2">
+                        <span>Saldo a pagar en el estudio el día de tu cita</span>
+                        <span>${remainingBalance.toLocaleString()} MXN</span>
+                      </div>
+                    )}
                   </div>
                 )}
+
+                <div className="mt-2 p-2.5 rounded-xl bg-slate-50 border border-[#E2E6EC] text-[11px] text-[#6B7B8F] flex items-start gap-2">
+                  <ShieldCheck className="w-4 h-4 text-[#D4A017] shrink-0 mt-0.5" />
+                  <span>
+                    Puedes reagendar sin costo hasta <strong>{cancelWindowHours} horas antes</strong>. Cancelaciones con menos de {cancelWindowHours}h liberan el espacio pero el anticipo no es reembolsable.
+                  </span>
+                </div>
               </div>
 
-              {/* Datos de contacto (Nombre + WhatsApp obligatorios, sin crear cuenta) */}
               <div className="bg-white rounded-2xl border border-[#E2E6EC] p-4 space-y-3">
                 <p className="text-xs font-black text-[#6B7B8F] uppercase tracking-wider">Tus Datos (Reserva sin cuenta)</p>
                 <input
@@ -583,7 +865,6 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
                 />
               </div>
 
-              {/* Selector de modalidad de pago (solo cuando no hay anticipo obligatorio) */}
               {allowVenue && !hasRequiredDeposit && stripePromise && (
                 <div className="grid grid-cols-2 gap-2.5">
                   <button
@@ -615,14 +896,12 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
                 </div>
               )}
 
-              {/* Error de reserva o conflicto */}
               {(bookingError || slotConflictMsg) && (
                 <div className="w-full p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-600 font-bold text-center">
                   ⚠️ {slotConflictMsg || bookingError}
                 </div>
               )}
 
-              {/* Acción según modalidad */}
               {payMode === 'venue' && allowVenue && !hasRequiredDeposit ? (
                 <button
                   type="button"
@@ -641,7 +920,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
               ) : stripePromise && selectedService ? (
                 <Elements stripe={stripePromise}>
                   <StripePaymentForm
-                    amount={hasRequiredDeposit ? depositAmount : selectedService.price}
+                    amount={totalChargeToday}
                     clientName={clientName}
                     clientEmail={clientEmail}
                     appointmentDetails={{
@@ -674,6 +953,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
                         timeSlot: selectedTime,
                         totalPrice: selectedService.price,
                         depositPaidAmount: paidAmt,
+                        serviceFeeAmount,
                         remainingBalance: remAmt,
                         paymentStatus: 'pagado',
                         stripeSessionId: paymentIntentId,
@@ -708,20 +988,27 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
                 <div className="flex justify-between text-sm"><span className="text-[#6B7B8F]">Fecha</span><span className="font-bold text-[#0A1628]">{selectedSlot.dayName} {selectedSlot.dayNumber} {selectedSlot.monthName} · {selectedTime} hrs</span></div>
                 <div className="flex justify-between text-sm"><span className="text-[#6B7B8F]">Modalidad</span><span className="font-bold text-emerald-600">{payMode === 'stripe' ? (hasRequiredDeposit && remainingBalance > 0 ? 'Anticipo pagado en línea' : 'Pagado en línea') : 'Pago en local'}</span></div>
                 <div className="h-px bg-[#E2E6EC]" />
-                <div className="flex justify-between text-base"><span className="font-black text-[#0A1628]">Precio total</span><span className="font-black" style={{ color: '#D4A017' }}>${selectedService?.price.toLocaleString()} MXN</span></div>
-                {payMode === 'stripe' && hasRequiredDeposit && remainingBalance > 0 && (
-                  <div className="flex justify-between text-xs text-[#6B7B8F]">
-                    <span>Anticipo: ${depositAmount.toLocaleString()} MXN</span>
-                    <span>Resta en local: ${remainingBalance.toLocaleString()} MXN</span>
+                <div className="flex justify-between text-base"><span className="font-black text-[#0A1628]">Precio total del servicio</span><span className="font-black" style={{ color: '#D4A017' }}>${selectedService?.price.toLocaleString()} MXN</span></div>
+                {payMode === 'stripe' && (hasRequiredDeposit || serviceFeeAmount > 0) && (
+                  <div className="space-y-1 text-xs text-[#6B7B8F]">
+                    <div className="flex justify-between">
+                      <span>Anticipo (abono a servicio): ${depositAmount.toLocaleString()} MXN</span>
+                      {serviceFeeAmount > 0 && <span>Tarifa digital: ${serviceFeeAmount.toLocaleString()} MXN</span>}
+                    </div>
+                    {remainingBalance > 0 && (
+                      <div className="flex justify-between font-bold text-[#0A1628]">
+                        <span>Resta por pagar en estudio:</span>
+                        <span>${remainingBalance.toLocaleString()} MXN</span>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
 
-              {/* Enlace copiable para autogestión (reprogramar / cancelar) */}
               {manageUrl && (
                 <div className="w-full bg-white rounded-2xl border border-[#E2E6EC] p-4 space-y-2 text-left">
                   <p className="text-[10px] font-black text-[#6B7B8F] uppercase tracking-wider">
-                    Gestionar o reprogramar mi cita
+                    Gestionar o reagendar mi cita (regla {cancelWindowHours}h)
                   </p>
                   <div className="flex items-center gap-2">
                     <input
@@ -742,7 +1029,6 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
                 </div>
               )}
 
-              {/* Botón WhatsApp prellenado */}
               <a
                 href={buildWhatsAppConfirmationUrl()}
                 target="_blank"
@@ -770,7 +1056,6 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
   return (
     <div className="min-h-screen bg-[#F0F2F5] flex flex-col">
 
-      {/* ── Fixed Header ────────────────────────────────── */}
       <header className="bg-white border-b border-[#E2E6EC] px-3 sm:px-5 py-3 sticky top-0 z-30 flex items-center justify-between gap-2 shadow-sm">
         <div className="flex items-center gap-2 min-w-0">
           <button onClick={onBack} className="p-1.5 sm:p-2 rounded-xl hover:bg-[#F0F2F5] transition shrink-0">
@@ -795,18 +1080,26 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
 
       <main className="flex-1 max-w-2xl mx-auto w-full pb-32">
 
-        {/* ── Banners carousel ──────────────────────────── */}
+        {/* Banners carousel (Imagen + Video) */}
         <div className="relative overflow-hidden">
           <div className="flex overflow-x-auto scrollbar-none snap-x gap-0">
             {biz.banners.map((banner) => (
               <div
                 key={banner.id}
-                className={`snap-start shrink-0 w-full min-h-[140px] bg-gradient-to-br ${bgStyles[banner.bgStyle] || bgStyles.gold} relative flex flex-col justify-end p-5`}
+                className={`snap-start shrink-0 w-full min-h-[155px] bg-gradient-to-br ${bgStyles[banner.bgStyle] || bgStyles.gold} relative flex flex-col justify-end p-5`}
               >
                 {banner.imageUrl && (
                   <div className="absolute inset-0 overflow-hidden">
-                    <img src={banner.imageUrl} alt="" className="w-full h-full object-cover opacity-30" />
-                    <div className={`absolute inset-0 bg-gradient-to-br ${bgStyles[banner.bgStyle] || bgStyles.gold} opacity-75`} />
+                    {banner.mediaType === 'video' ? (
+                      <video
+                        src={banner.imageUrl}
+                        autoPlay muted loop playsInline controls={false}
+                        className="w-full h-full object-cover opacity-45"
+                      />
+                    ) : (
+                      <img src={banner.imageUrl} alt="" className="w-full h-full object-cover opacity-35" />
+                    )}
+                    <div className={`absolute inset-0 bg-gradient-to-br ${bgStyles[banner.bgStyle] || bgStyles.gold} opacity-65`} />
                   </div>
                 )}
                 <div className="relative z-10">
@@ -816,7 +1109,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
                     </span>
                   )}
                   <h3 className="text-white font-black text-xl leading-tight whitespace-pre-line">{banner.title}</h3>
-                  <p className="text-white/75 text-xs mt-1">{banner.subtitle}</p>
+                  <p className="text-white/80 text-xs mt-1">{banner.subtitle}</p>
                   {banner.price && <p className="text-[#D4A017] font-black text-sm mt-1">{banner.price}</p>}
                 </div>
               </div>
@@ -829,7 +1122,66 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
           </div>
         </div>
 
-        {/* ── Información del Negocio ───────────────────── */}
+        {/* Promociones Activas (public.promotions) */}
+        {biz.promotions && biz.promotions.length > 0 && (
+          <section className="px-5 py-4 bg-white border-b border-[#E2E6EC]">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-xs font-black text-[#0A1628] uppercase tracking-widest flex items-center gap-1.5">
+                <Tag className="w-3.5 h-3.5 text-[#D4A017]" />
+                <span>Promociones Activas</span>
+              </h3>
+              <span className="text-[10px] font-bold text-[#D4A017]">{biz.promotions.length} vigentes</span>
+            </div>
+            <div className="flex gap-3 overflow-x-auto pb-1 scrollbar-none snap-x">
+              {biz.promotions.map(promo => (
+                <div
+                  key={promo.id}
+                  onClick={() => setStep('step1')}
+                  className="snap-start shrink-0 w-64 rounded-2xl border border-[#E2E6EC] bg-[#F8F9FB] overflow-hidden cursor-pointer hover:border-[#0A1628] transition"
+                >
+                  {promo.mediaUrl && (
+                    <div className="h-28 w-full overflow-hidden bg-slate-900">
+                      {promo.mediaType === 'video' ? (
+                        <video
+                          src={promo.mediaUrl}
+                          autoPlay muted loop playsInline controls={false}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <img src={promo.mediaUrl} alt={promo.title} className="w-full h-full object-cover" />
+                      )}
+                    </div>
+                  )}
+                  <div className="p-3 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-black text-[#0A1628] truncate">{promo.title}</p>
+                      {promo.discountLabel && (
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-amber-400 text-[#0A1628] shrink-0">
+                          {promo.discountLabel}
+                        </span>
+                      )}
+                    </div>
+                    {promo.description && (
+                      <p className="text-[11px] text-[#6B7B8F] line-clamp-2">{promo.description}</p>
+                    )}
+                    <div className="flex items-center justify-between pt-1">
+                      {promo.promoPrice !== null && promo.promoPrice !== undefined ? (
+                        <span className="text-sm font-black text-[#D4A017]">${promo.promoPrice.toLocaleString()} MXN</span>
+                      ) : (
+                        <span className="text-[11px] font-bold text-[#D4A017]">Promoción especial</span>
+                      )}
+                      {promo.validUntil && (
+                        <span className="text-[10px] text-[#A0ADB8]">Hasta {promo.validUntil}</span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Información del Negocio */}
         <section className="px-5 py-4 bg-white border-b border-[#E2E6EC]">
           <div className="grid grid-cols-2 gap-3">
             <h3 className="col-span-2 text-xs font-black text-[#0A1628] uppercase tracking-widest">Información del Negocio</h3>
@@ -856,29 +1208,56 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
           </div>
         </section>
 
-        {/* ── Servicios ─────────────────────────────────── */}
-        <section className="px-5 py-4 border-b border-[#E2E6EC]">
+        {/* Nuestros Servicios (solo servicios base limpios; los retoques aparecen al elegir) */}
+        <section className="px-5 py-4 border-b border-[#E2E6EC] bg-white/60">
           <h3 className="text-xs font-black text-[#0A1628] uppercase tracking-widest mb-3">Nuestros Servicios</h3>
-          <div className="space-y-2">
-            {biz.services.map(svc => (
-              <div key={svc.id} className="flex items-center gap-2 text-sm">
-                <span>{svc.icon || (svc.isVip ? '👑' : '✨')}</span>
-                <span className="font-semibold text-[#1A2B45] flex-1 flex items-center gap-1.5">
-                  <span>{svc.name}</span>
-                  {svc.isVip && (
-                    <span className="px-1.5 py-0.5 rounded-full text-[9px] font-black bg-amber-100 text-amber-700 border border-amber-300">
-                      VIP
-                    </span>
+          <div className="space-y-2.5">
+            {baseServices.map(svc => {
+              const hasRetouches = getRetouchChildren(svc.id).length > 0
+              return (
+                <div
+                  key={svc.id}
+                  onClick={() => {
+                    setStep('step1')
+                    if (hasRetouches) setExpandedBaseService(svc)
+                  }}
+                  className="flex items-center gap-2.5 text-sm cursor-pointer hover:bg-white rounded-xl p-1.5 -mx-1.5 transition"
+                >
+                  {svc.mediaUrl ? (
+                    svc.mediaType === 'video' ? (
+                      <video
+                        src={svc.mediaUrl}
+                        autoPlay muted loop playsInline controls={false}
+                        className="w-9 h-9 rounded-lg object-cover shrink-0 border border-[#E2E6EC]"
+                      />
+                    ) : (
+                      <img src={svc.mediaUrl} alt={svc.name} className="w-9 h-9 rounded-lg object-cover shrink-0 border border-[#E2E6EC]" />
+                    )
+                  ) : (
+                    <span>{svc.icon || (svc.isVip ? '👑' : '✨')}</span>
                   )}
-                </span>
-                <span className="font-black text-[#D4A017]">${svc.price.toLocaleString()} MXN</span>
-                <span className="text-[#A0ADB8] text-xs">({svc.durationMinutes}m)</span>
-              </div>
-            ))}
+                  <span className="font-semibold text-[#1A2B45] flex-1 flex items-center gap-1.5 flex-wrap">
+                    <span>{svc.name}</span>
+                    {svc.isVip && (
+                      <span className="px-1.5 py-0.5 rounded-full text-[9px] font-black bg-amber-100 text-amber-700 border border-amber-300">
+                        VIP
+                      </span>
+                    )}
+                    {hasRetouches && (
+                      <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-[#F0F2F5] text-[#6B7B8F] border border-[#E2E6EC]">
+                        + Retoques
+                      </span>
+                    )}
+                  </span>
+                  <span className="font-black text-[#D4A017]">${svc.price.toLocaleString()} MXN</span>
+                  <span className="text-[#A0ADB8] text-xs">({svc.durationMinutes}m)</span>
+                </div>
+              )
+            })}
           </div>
         </section>
 
-        {/* ── Especialistas ─────────────────────────────── */}
+        {/* Especialistas */}
         <section className="px-5 py-4 border-b border-[#E2E6EC]">
           <h3 className="text-xs font-black text-[#0A1628] uppercase tracking-widest mb-3">
             Conoce a tu {biz.category === 'barberia' ? 'Barbero' : 'Especialista'}
@@ -900,7 +1279,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
           </div>
         </section>
 
-        {/* ── CTA Agendar ───────────────────────────────── */}
+        {/* CTA Agendar */}
         <div className="px-5 pt-5">
           <button
             onClick={() => setStep('step1')}
@@ -915,7 +1294,6 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({ businessId, onBack, 
           </button>
         </div>
 
-        {/* Footer */}
         <div className="text-center pt-6 pb-4">
           <p className="text-[10px] text-[#A0ADB8] tracking-wider uppercase">
             ELEVATE NODE · PLATAFORMA DE GESTIÓN Y RESERVAS · ELEVATENODE.COM

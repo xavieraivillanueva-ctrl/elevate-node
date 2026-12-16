@@ -1,0 +1,143 @@
+import { useState, useEffect, useCallback } from 'react'
+import { supabase } from '../lib/supabase'
+import type { MediaType, Promotion } from '../types'
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export function useManagePromotions(businessId?: string) {
+  const [promotions, setPromotions] = useState<Promotion[]>([])
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const fetchPromotions = useCallback(async () => {
+    if (!businessId || !UUID_REGEX.test(businessId)) {
+      setPromotions([])
+      setLoading(false)
+      return
+    }
+    setLoading(true)
+    setError(null)
+    try {
+      const { data, error: sbError } = await supabase
+        .from('promotions')
+        .select('*')
+        .eq('business_id', businessId)
+        .order('sort_order', { ascending: true })
+        .order('created_at', { ascending: false })
+
+      if (sbError) throw sbError
+      setPromotions(
+        (data || []).map((p: any) => ({
+          id: p.id,
+          businessId: p.business_id,
+          title: p.title,
+          description: p.description || '',
+          promoPrice: p.promo_price !== null && p.promo_price !== undefined ? Number(p.promo_price) : null,
+          discountLabel: p.discount_label || '',
+          mediaUrl: p.media_url || undefined,
+          mediaType: (p.media_type || 'image') as MediaType,
+          validUntil: p.valid_until || null,
+          isActive: Boolean(p.is_active),
+          sortOrder: Number(p.sort_order ?? 0),
+          createdAt: p.created_at,
+        }))
+      )
+    } catch (err: any) {
+      setError(err.message || 'Error cargando promociones')
+    } finally {
+      setLoading(false)
+    }
+  }, [businessId])
+
+  useEffect(() => {
+    fetchPromotions()
+  }, [fetchPromotions])
+
+  const createPromotion = async (payload: {
+    title: string
+    description?: string
+    promoPrice?: number | null
+    discountLabel?: string
+    mediaUrl?: string
+    mediaType?: MediaType
+    validUntil?: string | null
+  }) => {
+    if (!businessId || !UUID_REGEX.test(businessId)) return false
+    setSaving(true)
+    setError(null)
+    try {
+      const { data, error: err } = await supabase
+        .from('promotions')
+        .insert({
+          business_id: businessId,
+          title: payload.title.trim(),
+          description: payload.description?.trim() || null,
+          promo_price: payload.promoPrice ?? null,
+          discount_label: payload.discountLabel?.trim() || null,
+          media_url: payload.mediaUrl || null,
+          media_type: payload.mediaType || 'image',
+          valid_until: payload.validUntil || null,
+          is_active: true,
+        })
+        .select('*')
+        .single()
+
+      if (err) throw err
+      if (data) await fetchPromotions()
+      return true
+    } catch (err: any) {
+      setError(err.message)
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const togglePromotionActive = async (promoId: string, isActive: boolean) => {
+    setSaving(true)
+    try {
+      const { error: err } = await supabase
+        .from('promotions')
+        .update({ is_active: isActive })
+        .eq('id', promoId)
+      if (err) throw err
+      setPromotions(prev => prev.map(p => p.id === promoId ? { ...p, isActive } : p))
+      return true
+    } catch (err: any) {
+      setError(err.message)
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const deletePromotion = async (promoId: string) => {
+    setSaving(true)
+    try {
+      const { error: err } = await supabase
+        .from('promotions')
+        .delete()
+        .eq('id', promoId)
+      if (err) throw err
+      setPromotions(prev => prev.filter(p => p.id !== promoId))
+      return true
+    } catch (err: any) {
+      setError(err.message)
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return {
+    promotions,
+    loading,
+    saving,
+    error,
+    createPromotion,
+    togglePromotionActive,
+    deletePromotion,
+    refetch: fetchPromotions,
+  }
+}

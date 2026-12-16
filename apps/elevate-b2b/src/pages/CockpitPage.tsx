@@ -15,12 +15,13 @@ import { useStorageUpload } from '../hooks/useStorageUpload'
 import { useBusinessAnalytics } from '../hooks/useBusinessAnalytics'
 import { useManageInventory } from '../hooks/useManageInventory'
 import { useManageClients, isClientDueForRetouch } from '../hooks/useManageClients'
-import { DEFAULT_WORKING_HOURS, type DayKey, type DepositType, type WorkingHours } from '../types'
+import { DEFAULT_WORKING_HOURS, type DayKey, type DepositType, type MediaType, type ServiceKind, type WorkingHours } from '../types'
 
 const AppPreviewModal = lazy(() => import('../components/AppPreviewModal').then(m => ({ default: m.AppPreviewModal })))
 const AgendaSection = lazy(() => import('../components/AgendaSection').then(m => ({ default: m.AgendaSection })))
 const InventorySection = lazy(() => import('../components/InventorySection').then(m => ({ default: m.InventorySection })))
 const ClientsSection = lazy(() => import('../components/ClientsSection').then(m => ({ default: m.ClientsSection })))
+const PromotionsSection = lazy(() => import('../components/PromotionsSection').then(m => ({ default: m.PromotionsSection })))
 
 type Section = 'cockpit' | 'agenda' | 'clientas' | 'escaparate' | 'servicios' | 'staff' | 'contabilidad' | 'inventario' | 'ajustes'
 
@@ -110,6 +111,9 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   const [newBannerSubtitle, setNewBannerSubtitle]           = useState('')
   const [newBannerTag, setNewBannerTag]                     = useState('')
   const [newBannerPrice, setNewBannerPrice]                 = useState('')
+  const [newBannerMediaUrl, setNewBannerMediaUrl]           = useState('')
+  const [newBannerMediaType, setNewBannerMediaType]         = useState<MediaType>('image')
+  const newBannerFileRef = useRef<HTMLInputElement>(null)
 
   // 2. Motor de Staff en Vivo (Base de Datos + Mutaciones)
   const {
@@ -130,8 +134,8 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     saving: savingServices,
   } = useManageServices(business?.id)
 
-  // 4. Hook para Subida de Imágenes a Supabase Storage (elevate-media)
-  const { uploadMedia, uploading: uploadingMedia, error: uploadError } = useStorageUpload()
+  // 4. Hook para Subida de Multimedia WebP/Video a Supabase Storage (elevate-media <= 20 MB)
+  const { uploadMedia, uploadRichMedia, uploading: uploadingMedia, error: uploadError } = useStorageUpload()
 
   // 5. Realtime staff para alertas en vivo + Analítica real + Inventario real + CRM real (C1.2 cero mocks)
   const { liveCount } = useRealtimeStaff([], business?.id)
@@ -185,8 +189,15 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   const [newSvcPrice, setNewSvcPrice]       = useState('')
   const [newSvcCategory, setNewSvcCategory] = useState(currentCategoryKey === 'spa' ? 'Masajes' : currentCategoryKey === 'nails' ? 'Uñas' : 'Corte')
   const [newSvcDuration, setNewSvcDuration] = useState('45')
-  const [newSvcBuffer, setNewSvcBuffer]     = useState('15')
+  const [newSvcBuffer, setNewSvcBuffer]     = useState('10')
   const [newSvcVip, setNewSvcVip]           = useState(false)
+  const [newSvcKind, setNewSvcKind]         = useState<ServiceKind>('base')
+  const [newSvcParentId, setNewSvcParentId] = useState('')
+  const [newSvcRenewalDays, setNewSvcRenewalDays] = useState('90')
+  const [newSvcMediaUrl, setNewSvcMediaUrl] = useState('')
+  const [newSvcMediaType, setNewSvcMediaType] = useState<MediaType>('image')
+  const svcNewFileRef = useRef<HTMLInputElement>(null)
+  const svcCardFileRefs = useRef<{ [key: string]: HTMLInputElement | null }>({})
 
   // 9. Edición / Añadir Staff
   const [showAddStaff, setShowAddStaff]     = useState(false)
@@ -265,6 +276,8 @@ export const CockpitPage: React.FC<CockpitProps> = ({
       subtitle: newBannerSubtitle.trim() || 'Promoción especial',
       tag: newBannerTag.trim() || 'Especial',
       price: newBannerPrice.trim() || undefined,
+      imageUrl: newBannerMediaUrl || undefined,
+      mediaType: newBannerMediaType,
       bgStyle: 'teal',
     }
     const updated = [...storefrontBanners, newB]
@@ -273,7 +286,19 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     setNewBannerSubtitle('')
     setNewBannerTag('')
     setNewBannerPrice('')
+    setNewBannerMediaUrl('')
+    setNewBannerMediaType('image')
     setShowAddBanner(false)
+  }
+
+  const handleNewBannerMediaUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    const res = await uploadRichMedia(file, 'banners')
+    if (res) {
+      setNewBannerMediaUrl(res.url)
+      setNewBannerMediaType(res.mediaType)
+    }
   }
 
   const handleRemoveBanner = (id: string) => {
@@ -338,11 +363,30 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   const handleBannerUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
-    const publicUrl = await uploadMedia(file, 'banners')
-    if (publicUrl) {
-      await updateBannerUrl(publicUrl)
+    const res = await uploadRichMedia(file, 'banners')
+    if (res) {
+      await updateBannerUrl(res.url, res.mediaType)
       setBannerSuccess(true)
       setTimeout(() => setBannerSuccess(false), 3500)
+    }
+  }
+
+  const handleNewServiceMediaUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    const res = await uploadRichMedia(file, 'services')
+    if (res) {
+      setNewSvcMediaUrl(res.url)
+      setNewSvcMediaType(res.mediaType)
+    }
+  }
+
+  const handleExistingServiceMediaUpload = async (serviceId: string, e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    const res = await uploadRichMedia(file, 'services')
+    if (res) {
+      await updateServiceOptions(serviceId, { mediaUrl: res.url, mediaType: res.mediaType })
     }
   }
 
@@ -364,14 +408,23 @@ export const CockpitPage: React.FC<CockpitProps> = ({
       price: Number(newSvcPrice) || 200,
       category: newSvcCategory,
       durationMinutes: Number(newSvcDuration) || 45,
-      bufferMinutes: Number(newSvcBuffer) || 15,
+      bufferMinutes: Number(newSvcBuffer) || 10,
       isVip: newSvcVip,
+      serviceKind: newSvcKind,
+      parentServiceId: newSvcKind === 'retouch_2w' || newSvcKind === 'retouch_3w' ? (newSvcParentId || null) : null,
+      renewalCycleDays: Number(newSvcRenewalDays) || 90,
+      mediaUrl: newSvcMediaUrl || undefined,
+      mediaType: newSvcMediaType,
     })
     if (ok) {
       setNewSvcName('')
       setNewSvcPrice('')
-      setNewSvcBuffer('15')
+      setNewSvcBuffer('10')
       setNewSvcVip(false)
+      setNewSvcKind('base')
+      setNewSvcParentId('')
+      setNewSvcMediaUrl('')
+      setNewSvcMediaType('image')
       setShowAddService(false)
     }
   }
@@ -1013,6 +1066,27 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                       />
                     </div>
                   </div>
+                  <div className="flex flex-wrap items-center gap-3 pt-1">
+                    <input
+                      ref={newBannerFileRef}
+                      type="file"
+                      accept="image/*,video/mp4,video/webm"
+                      onChange={handleNewBannerMediaUpload}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      disabled={uploadingMedia}
+                      onClick={() => newBannerFileRef.current?.click()}
+                      className="px-3 py-1.5 rounded-lg bg-[#0D1B2E] border border-[#1C2F4A] text-[11px] font-bold text-[#00F0FF] flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>{uploadingMedia ? 'Subiendo...' : 'Subir Foto WebP / Video (≤20 MB)'}</span>
+                    </button>
+                    {newBannerMediaUrl && (
+                      <span className="text-[11px] text-emerald-400 font-bold">✓ Media lista ({newBannerMediaType.toUpperCase()})</span>
+                    )}
+                  </div>
                   <div className="flex justify-end gap-2 pt-2">
                     <button
                       type="button"
@@ -1061,6 +1135,11 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 ))}
               </div>
             </div>
+
+            {/* Card 4: Módulo CRUD Promociones (public.promotions) */}
+            <Suspense fallback={<div className="p-6 text-center text-xs text-[#8CA4C0]">Cargando promociones...</div>}>
+              <PromotionsSection businessId={business?.id} />
+            </Suspense>
 
           </main>
         )}
@@ -1139,6 +1218,63 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                     <span>Marcar como Servicio VIP / Urgencia</span>
                   </label>
                 </div>
+                <div>
+                  <label className="text-[10px] font-bold text-[#8CA4C0] uppercase block mb-1">Tipo de Servicio</label>
+                  <select
+                    value={newSvcKind}
+                    onChange={e => setNewSvcKind(e.target.value as ServiceKind)}
+                    className="w-full bg-[#111D35] border border-[#1C2F4A] rounded-xl px-3 py-2 text-xs text-white outline-none"
+                  >
+                    <option value="base">Servicio Base</option>
+                    <option value="retouch_2w">Retoque 2 semanas</option>
+                    <option value="retouch_3w">Retoque 3 semanas</option>
+                    <option value="renewal">Renovación</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-[#8CA4C0] uppercase block mb-1">
+                    {(newSvcKind === 'retouch_2w' || newSvcKind === 'retouch_3w') ? 'Servicio Base Padre' : 'Ciclo Renovación (días)'}
+                  </label>
+                  {(newSvcKind === 'retouch_2w' || newSvcKind === 'retouch_3w') ? (
+                    <select
+                      value={newSvcParentId}
+                      onChange={e => setNewSvcParentId(e.target.value)}
+                      required
+                      className="w-full bg-[#111D35] border border-[#1C2F4A] rounded-xl px-3 py-2 text-xs text-white outline-none"
+                    >
+                      <option value="">Selecciona servicio base...</option>
+                      {dbServices.filter(s => s.serviceKind === 'base').map(base => (
+                        <option key={base.id} value={base.id}>{base.name}</option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      type="number"
+                      min={1}
+                      value={newSvcRenewalDays}
+                      onChange={e => setNewSvcRenewalDays(e.target.value)}
+                      className="w-full bg-[#111D35] border border-[#1C2F4A] rounded-xl px-3 py-2 text-xs text-white outline-none"
+                    />
+                  )}
+                </div>
+                <div className="sm:col-span-2 flex items-center gap-2">
+                  <input
+                    ref={svcNewFileRef}
+                    type="file"
+                    accept="image/*,video/mp4,video/webm"
+                    onChange={handleNewServiceMediaUpload}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    disabled={uploadingMedia}
+                    onClick={() => svcNewFileRef.current?.click()}
+                    className="px-3 py-2 rounded-xl border border-[#1C2F4A] bg-[#111D35] text-xs font-bold text-[#00F0FF] flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{newSvcMediaUrl ? `Media (${newSvcMediaType})` : 'Foto / Video servicio'}</span>
+                  </button>
+                </div>
                 <div className="sm:col-span-2 flex items-end gap-2">
                   <button
                     type="submit"
@@ -1162,12 +1298,25 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               {(dbServices.length > 0 ? dbServices : activeServicesList).map(svc => (
                 <div key={svc.id} className="bg-[#0D1B2E] border border-[#1C2F4A] rounded-2xl p-4 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-[#111D35] border border-[#1C2F4A] flex items-center justify-center text-lg shrink-0">
-                      ✂️
-                    </div>
+                    {(svc as any).mediaUrl ? (
+                      (svc as any).mediaType === 'video' ? (
+                        <video src={(svc as any).mediaUrl} autoPlay muted loop playsInline controls={false} className="w-10 h-10 rounded-xl object-cover shrink-0 border border-[#1C2F4A]" />
+                      ) : (
+                        <img src={(svc as any).mediaUrl} alt={svc.name} className="w-10 h-10 rounded-xl object-cover shrink-0 border border-[#1C2F4A]" />
+                      )
+                    ) : (
+                      <div className="w-10 h-10 rounded-xl bg-[#111D35] border border-[#1C2F4A] flex items-center justify-center text-lg shrink-0">
+                        {(svc as any).serviceKind === 'retouch_2w' || (svc as any).serviceKind === 'retouch_3w' ? '🔄' : '✨'}
+                      </div>
+                    )}
                     <div className="min-w-0">
                       <p className="text-sm font-black text-white truncate flex items-center gap-1.5">
                         <span>{svc.name}</span>
+                        {(svc as any).serviceKind && (svc as any).serviceKind !== 'base' && (
+                          <span className="px-1.5 py-0.5 rounded-full text-[9px] font-black bg-cyan-500/15 text-[#00F0FF] border border-cyan-500/30">
+                            {(svc as any).serviceKind === 'retouch_2w' ? 'Retoque 2s' : (svc as any).serviceKind === 'retouch_3w' ? 'Retoque 3s' : 'Renovación'}
+                          </span>
+                        )}
                         {(svc as any).isVip && (
                           <span className="px-1.5 py-0.5 rounded-full text-[9px] font-black bg-amber-400/20 text-amber-300 border border-amber-400/40">
                             VIP
@@ -1175,7 +1324,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                         )}
                       </p>
                       <p className="text-xs text-[#8CA4C0]">
-                        {svc.durationMinutes} min · +{(svc as any).bufferMinutes ?? 15}m buffer · {svc.category || 'General'}
+                        {svc.durationMinutes} min · +{(svc as any).bufferMinutes ?? 10}m buffer · {svc.category || 'General'}
                       </p>
                     </div>
                   </div>
@@ -1222,6 +1371,23 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                         </button>
                       </div>
                     )}
+
+                    <input
+                      type="file"
+                      accept="image/*,video/mp4,video/webm"
+                      ref={el => { svcCardFileRefs.current[svc.id] = el }}
+                      onChange={e => handleExistingServiceMediaUpload(svc.id, e)}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => svcCardFileRefs.current[svc.id]?.click()}
+                      disabled={uploadingMedia}
+                      className="p-1.5 rounded-lg bg-[#111D35] text-[#8CA4C0] hover:text-[#00F0FF] border border-[#1C2F4A] transition cursor-pointer"
+                      title="Subir foto/video"
+                    >
+                      <Camera className="w-3.5 h-3.5" />
+                    </button>
 
                     {/* Toggle VIP */}
                     <button
@@ -1461,6 +1627,56 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               )}
             </div>
 
+            {/* Barra de Progreso "Tu App Propia ($2,500 MXN)" + Esquema $160 -> $185 */}
+            <div className="bg-[#0D1B2E] border border-[#00F0FF]/35 rounded-2xl p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-[10px] font-black text-[#00F0FF] uppercase tracking-wider">
+                    Financiamiento de Construcción · Plan {analytics.maintenance_plan === 'fixed' ? 'Fijo' : 'Flexible ($0/mes)'}
+                  </p>
+                  <h3 className="text-base font-black text-white">
+                    Tu App Propia (${Number(analytics.setup_total_amount ?? 2500).toLocaleString()} MXN)
+                  </h3>
+                </div>
+                <span className="px-3 py-1 rounded-full text-xs font-black bg-[#00F0FF]/15 text-[#00F0FF] border border-[#00F0FF]/40">
+                  {Number(analytics.setup_progress_pct ?? 0)}% cubierto
+                </span>
+              </div>
+
+              <div className="h-3 rounded-full bg-[#111D35] border border-[#1C2F4A] overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-[#00F0FF] to-[#00D4AA] transition-all duration-500"
+                  style={{ width: `${Math.min(100, Number(analytics.setup_progress_pct ?? 0))}%` }}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                <div className="bg-[#111D35] border border-[#1C2F4A] rounded-xl p-3">
+                  <p className="text-[#8CA4C0]">Abonado ($25/cita)</p>
+                  <p className="text-base font-black text-emerald-400 mt-0.5">
+                    ${Number(analytics.setup_paid_amount ?? 0).toLocaleString()} MXN
+                  </p>
+                </div>
+                <div className="bg-[#111D35] border border-[#1C2F4A] rounded-xl p-3">
+                  <p className="text-[#8CA4C0]">Saldo pendiente de app</p>
+                  <p className="text-base font-black text-[#E5A93C] mt-0.5">
+                    ${Math.max(0, Number(analytics.setup_total_amount ?? 2500) - Number(analytics.setup_paid_amount ?? 0)).toLocaleString()} MXN
+                  </p>
+                </div>
+                <div className="bg-[#111D35] border border-[#1C2F4A] rounded-xl p-3">
+                  <p className="text-[#8CA4C0]">Neto actual al estudio por anticipo</p>
+                  <p className="text-base font-black text-[#00F0FF] mt-0.5">
+                    ${Number(analytics.current_net_per_deposit ?? 160).toLocaleString()} MXN
+                    <span className="text-[10px] text-[#8CA4C0] font-normal ml-1">
+                      {Number(analytics.setup_paid_amount ?? 0) >= Number(analytics.setup_total_amount ?? 2500)
+                        ? '(Etapa 2 liquidada)'
+                        : '(→ $185 al liquidar)'}
+                    </span>
+                  </p>
+                </div>
+              </div>
+            </div>
+
             <div className="bg-[#0D1B2E] border border-[#1C2F4A] rounded-2xl p-5 mb-4">
               <div className="flex items-center justify-between mb-4">
                 <p className="text-sm font-black text-white">Balance Financiero Real (Últimos {analytics.period_days} días)</p>
@@ -1469,13 +1685,14 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 </span>
               </div>
               {[
-                { label: 'Ingresos Totales (no canceladas)', value: `$${analytics.total_revenue.toLocaleString()} MXN`, color: '#00F0FF' },
-                { label: 'Cobrado en Línea (Stripe)',       value: `$${analytics.stripe_revenue.toLocaleString()} MXN`, color: '#00D4AA' },
-                { label: 'Cobrado / Por Cobrar en Local',   value: `$${analytics.venue_revenue.toLocaleString()} MXN`, color: '#E5A93C' },
-                { label: 'Anticipos Recibidos',             value: `$${analytics.deposits_received.toLocaleString()} MXN`, color: '#00F0FF' },
-                { label: 'Saldo Restante por Cobrar',       value: `$${analytics.remaining_receivable.toLocaleString()} MXN`, color: '#F59E0B' },
-                { label: 'Ticket Promedio',                 value: `$${analytics.avg_ticket.toLocaleString()} MXN`, color: '#FFFFFF' },
-                { label: 'Citas Completadas / Canceladas',  value: `${analytics.completed_count} completadas · ${analytics.cancelled_count} canceladas`, color: '#8CA4C0' },
+                { label: 'Ingresos Brutos Totales (no canceladas)', value: `$${analytics.total_revenue.toLocaleString()} MXN`, color: '#00F0FF' },
+                { label: 'Anticipos Brutos Recibidos ($200/cita)',  value: `$${Number(analytics.gross_deposits ?? analytics.deposits_received).toLocaleString()} MXN`, color: '#00D4AA' },
+                { label: 'Retención Mantenimiento ($15/cita)',     value: `-$${Number(analytics.total_maintenance_fees ?? 0).toLocaleString()} MXN`, color: '#F59E0B' },
+                { label: 'Abonos Construcción App ($25/cita)',     value: `-$${Number(analytics.total_setup_installments ?? 0).toLocaleString()} MXN`, color: '#E5A93C' },
+                { label: 'Neto Real para el Estudio (Anticipos)',   value: `$${Number(analytics.net_business_deposits ?? 0).toLocaleString()} MXN`, color: '#00D4AA' },
+                { label: 'Saldo Restante por Cobrar en Estudio',   value: `$${analytics.remaining_receivable.toLocaleString()} MXN`, color: '#FFFFFF' },
+                { label: 'Ticket Promedio',                        value: `$${analytics.avg_ticket.toLocaleString()} MXN`, color: '#FFFFFF' },
+                { label: 'Completadas / Canceladas / No-Show',     value: `${analytics.completed_count} comp. · ${analytics.cancelled_count} canc. · ${analytics.no_show_count ?? 0} no-show`, color: '#8CA4C0' },
               ].map(r => (
                 <div key={r.label} className="flex items-center justify-between py-3 border-b border-[#1C2F4A] last:border-0">
                   <span className="text-sm text-[#8CA4C0]">{r.label}</span>

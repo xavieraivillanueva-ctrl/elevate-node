@@ -76,7 +76,7 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({ onExplore, o
                     </div>
                     <span
                       className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${
-                        appt.status === 'cancelada'
+                        appt.status === 'cancelada' || appt.status === 'no_show'
                           ? 'bg-red-50 text-red-600 border border-red-200'
                           : isPaid
                             ? 'bg-emerald-50 text-emerald-600 border border-emerald-200'
@@ -86,9 +86,11 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({ onExplore, o
                       {isPaid ? <CheckCircle2 className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
                       {appt.status === 'cancelada'
                         ? 'Cancelada'
-                        : isPaid
-                          ? (appt.remainingBalance > 0 ? 'Anticipo Pagado' : 'Pagado')
-                          : 'Pago en Local'}
+                        : appt.status === 'no_show'
+                          ? 'No Asistió'
+                          : isPaid
+                            ? (appt.remainingBalance > 0 ? 'Anticipo Pagado' : 'Pagado')
+                            : 'Pago en Local'}
                     </span>
                   </div>
 

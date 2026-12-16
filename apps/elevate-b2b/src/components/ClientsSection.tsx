@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react'
 import {
   Users, Search, Sparkles, MessageCircle, Save, Plus,
-  Calendar, Clock, FileText, Loader2, X
+  Calendar, Clock, FileText, Loader2, X, AlertTriangle, CheckCircle2
 } from 'lucide-react'
 import type { ClientProfile } from '../types'
 import {
@@ -25,10 +25,11 @@ interface ClientsSectionProps {
     clientEmail?: string
     technicalNotes?: string
     retouchCycleDays?: number
+    isExistingClient?: boolean
   }) => Promise<boolean>
   onUpdateNotes: (
     clientId: string,
-    updates: { technicalNotes: string; retouchCycleDays: number; clientName?: string }
+    updates: { technicalNotes: string; retouchCycleDays: number; clientName?: string; isExistingClient?: boolean }
   ) => Promise<boolean>
   onFetchHistory: (clientPhone: string) => Promise<ClientVisitItem[]>
 }
@@ -51,6 +52,7 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
   const [selectedClient, setSelectedClient] = useState<ClientProfile | null>(null)
   const [notesInput, setNotesInput] = useState('')
   const [cycleInput, setCycleInput] = useState('21')
+  const [existingClientInput, setExistingClientInput] = useState(false)
   const [notesSaved, setNotesSaved] = useState(false)
   const [history, setHistory] = useState<ClientVisitItem[]>([])
   const [loadingHistory, setLoadingHistory] = useState(false)
@@ -61,6 +63,7 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
   const [newPhone, setNewPhone] = useState('')
   const [newNotes, setNewNotes] = useState('')
   const [newCycle, setNewCycle] = useState('21')
+  const [newIsExisting, setNewIsExisting] = useState(true)
 
   const retouchDueClients = useMemo(() => clients.filter(isClientDueForRetouch), [clients])
 
@@ -80,6 +83,7 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
     setSelectedClient(c)
     setNotesInput(c.technicalNotes || '')
     setCycleInput(String(c.retouchCycleDays || 21))
+    setExistingClientInput(Boolean(c.isExistingClient))
     setNotesSaved(false)
     setLoadingHistory(true)
     const items = await onFetchHistory(c.clientPhone)
@@ -102,12 +106,14 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
     const ok = await onUpdateNotes(selectedClient.id, {
       technicalNotes: notesInput,
       retouchCycleDays: Math.max(1, Number(cycleInput) || 21),
+      isExistingClient: existingClientInput,
     })
     if (ok) {
       setSelectedClient(prev => prev ? {
         ...prev,
         technicalNotes: notesInput,
         retouchCycleDays: Math.max(1, Number(cycleInput) || 21),
+        isExistingClient: existingClientInput,
       } : null)
       setNotesSaved(true)
       setTimeout(() => setNotesSaved(false), 2500)
@@ -122,17 +128,19 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
       clientPhone: newPhone,
       technicalNotes: newNotes,
       retouchCycleDays: Number(newCycle) || 21,
+      isExistingClient: newIsExisting,
     })
     if (ok) {
       setNewName('')
       setNewPhone('')
       setNewNotes('')
       setNewCycle('21')
+      setNewIsExisting(true)
       setShowAdd(false)
     }
   }
 
-  const directBookingUrl = `https://elevate-b2c.vercel.app/?b=${encodeURIComponent(businessSlug || 'urban-barberia')}`
+  const directBookingUrl = `https://elevate-b2c.vercel.app/?b=${encodeURIComponent(businessSlug || 'dary-lashes')}`
 
   const openRetouchWhatsApp = (client: ClientProfile) => {
     const clean = client.clientPhone.replace(/\D/g, '')
@@ -153,7 +161,7 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
             <span>CRM & Ficha Técnica de Clientas</span>
           </h2>
           <p className="text-xs text-[#8CA4C0] mt-0.5">
-            Notas técnicas por servicio, historial automático de citas y alertas inteligentes de retoque.
+            Habilita retoques para clientas habituales, controla su ciclo de renovación (90d) y guarda su ficha técnica.
           </p>
         </div>
 
@@ -241,6 +249,15 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
               title="Días para alerta de retoque"
             />
           </div>
+          <label className="flex items-center gap-2 text-xs text-emerald-300 font-bold cursor-pointer">
+            <input
+              type="checkbox"
+              checked={newIsExisting}
+              onChange={e => setNewIsExisting(e.target.checked)}
+              className="accent-emerald-400 w-4 h-4"
+            />
+            <span>Clienta activa (habilitar botones de retoque desde el Menú B2C)</span>
+          </label>
           <textarea
             rows={2}
             placeholder="Notas técnicas (curvatura, largos, fórmula, alergias...)"
@@ -279,6 +296,9 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
             filtered.map(c => {
               const due = isClientDueForRetouch(c)
               const daysAgo = getDaysSinceLastVisit(c.lastVisitAt)
+              const daysSinceFullSet = getDaysSinceLastVisit(c.lastFullSetAt)
+              const needsRenewal = daysSinceFullSet !== null && daysSinceFullSet >= 90
+              const nearRenewal = daysSinceFullSet !== null && daysSinceFullSet >= 75 && daysSinceFullSet < 90
               const isSelected = selectedClient?.id === c.id
               return (
                 <div
@@ -291,16 +311,32 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-sm font-black text-white">{c.clientName}</span>
-                      {due && (
+                      {c.isExistingClient && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                          Retoques activos
+                        </span>
+                      )}
+                      {needsRenewal ? (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500/20 text-rose-300 border border-rose-500/40">
+                          Renovación 90d ({daysSinceFullSet}d)
+                        </span>
+                      ) : nearRenewal ? (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                          Set: {daysSinceFullSet}d / 90d
+                        </span>
+                      ) : due ? (
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-400/20 text-amber-300 border border-amber-400/40">
                           Por retocar ({daysAgo}d)
                         </span>
-                      )}
+                      ) : null}
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#111D35] text-[#00F0FF] border border-[#1C2F4A]">
                         {c.totalVisits} {c.totalVisits === 1 ? 'visita' : 'visitas'}
                       </span>
                     </div>
-                    <p className="text-xs text-[#8CA4C0] mt-0.5">📱 {c.clientPhone} · Ciclo: {c.retouchCycleDays}d</p>
+                    <p className="text-xs text-[#8CA4C0] mt-0.5">
+                      📱 {c.clientPhone} · Ciclo: {c.retouchCycleDays}d
+                      {daysSinceFullSet !== null ? ` · Set completo hace ${daysSinceFullSet}d` : ''}
+                    </p>
                     {c.technicalNotes && (
                       <p className="text-[11px] text-[#9FB0C4] mt-1 line-clamp-1">📝 {c.technicalNotes}</p>
                     )}
@@ -341,7 +377,51 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
               </button>
             </div>
 
+            {/* Indicador ciclo de renovación 90 días */}
+            {(() => {
+              const daysFull = getDaysSinceLastVisit(selectedClient.lastFullSetAt)
+              if (daysFull === null) return null
+              const pct = Math.min(100, Math.round((daysFull / 90) * 100))
+              return (
+                <div className={`p-3 rounded-xl border text-xs space-y-1.5 ${
+                  daysFull >= 90
+                    ? 'bg-rose-500/15 border-rose-500/40 text-rose-200'
+                    : daysFull >= 75
+                      ? 'bg-amber-500/15 border-amber-500/40 text-amber-200'
+                      : 'bg-[#111D35] border-[#1C2F4A] text-[#9FB0C4]'
+                }`}>
+                  <div className="flex items-center justify-between font-bold">
+                    <span className="flex items-center gap-1.5">
+                      {daysFull >= 75 ? <AlertTriangle className="w-3.5 h-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5 text-[#00F0FF]" />}
+                      <span>Días desde último set completo</span>
+                    </span>
+                    <span className="font-black text-white">{daysFull} / 90 días</span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-black/30 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${daysFull >= 90 ? 'bg-rose-400' : daysFull >= 75 ? 'bg-amber-400' : 'bg-[#00F0FF]'}`}
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                </div>
+              )
+            })()}
+
             <form onSubmit={handleSaveNotes} className="space-y-3">
+              {/* Switch habilitador manual de retoques para clientas previas */}
+              <label className="flex items-center justify-between gap-3 bg-[#111D35] border border-[#1C2F4A] rounded-xl px-3.5 py-2.5 cursor-pointer">
+                <div>
+                  <p className="text-xs font-black text-white">Clienta activa (habilitar retoques)</p>
+                  <p className="text-[10px] text-[#8CA4C0]">Permite elegir retoques 2s/3s en el menú inteligente</p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={existingClientInput}
+                  onChange={e => setExistingClientInput(e.target.checked)}
+                  className="w-4 h-4 accent-[#00F0FF]"
+                />
+              </label>
+
               <div>
                 <label className="text-[10px] font-bold text-[#8CA4C0] uppercase block mb-1 flex items-center gap-1">
                   <FileText className="w-3 h-3 text-[#00F0FF]" /> Notas Técnicas (curvatura, largos, adhesivo, alergias)
@@ -375,7 +455,7 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
                   className="mt-4 px-4 py-2.5 rounded-xl bg-[#00F0FF] text-[#070E1A] text-xs font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   <Save className="w-3.5 h-3.5" />
-                  <span>{notesSaved ? '¡Guardado!' : 'Guardar Notas'}</span>
+                  <span>{notesSaved ? '¡Guardado!' : 'Guardar Ficha'}</span>
                 </button>
               </div>
             </form>

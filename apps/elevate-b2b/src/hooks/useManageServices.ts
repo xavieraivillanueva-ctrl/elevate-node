@@ -1,5 +1,6 @@
 ﻿import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
+import type { MediaType, ServiceKind } from '../types'
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -14,6 +15,11 @@ export interface ServiceItem {
   isVip: boolean
   description: string
   isActive: boolean
+  serviceKind: ServiceKind
+  parentServiceId?: string | null
+  renewalCycleDays: number
+  mediaUrl?: string
+  mediaType: MediaType
 }
 
 export function useManageServices(businessId?: string) {
@@ -47,10 +53,15 @@ export function useManageServices(businessId?: string) {
             name: s.name,
             price: Number(s.price),
             durationMinutes: s.duration_minutes,
-            bufferMinutes: Number(s.buffer_minutes ?? 15),
+            bufferMinutes: Number(s.buffer_minutes ?? 10),
             isVip: Boolean(s.is_vip),
             description: s.description || '',
             isActive: s.is_active,
+            serviceKind: (s.service_kind || 'base') as ServiceKind,
+            parentServiceId: s.parent_service_id || null,
+            renewalCycleDays: Number(s.renewal_cycle_days ?? 90),
+            mediaUrl: s.media_url || undefined,
+            mediaType: (s.media_type || 'image') as MediaType,
           }))
         )
       }
@@ -83,23 +94,35 @@ export function useManageServices(businessId?: string) {
     }
   }
 
-  const updateServiceOptions = async (serviceId: string, opts: { bufferMinutes?: number; isVip?: boolean }) => {
+  const updateServiceOptions = async (
+    serviceId: string,
+    opts: {
+      bufferMinutes?: number
+      isVip?: boolean
+      serviceKind?: ServiceKind
+      parentServiceId?: string | null
+      renewalCycleDays?: number
+      mediaUrl?: string
+      mediaType?: MediaType
+    }
+  ) => {
     setSaving(true)
     try {
       const payload: Record<string, any> = {}
       if (opts.bufferMinutes !== undefined) payload.buffer_minutes = opts.bufferMinutes
       if (opts.isVip !== undefined) payload.is_vip = opts.isVip
+      if (opts.serviceKind !== undefined) payload.service_kind = opts.serviceKind
+      if (opts.parentServiceId !== undefined) payload.parent_service_id = opts.parentServiceId || null
+      if (opts.renewalCycleDays !== undefined) payload.renewal_cycle_days = opts.renewalCycleDays
+      if (opts.mediaUrl !== undefined) payload.media_url = opts.mediaUrl || null
+      if (opts.mediaType !== undefined) payload.media_type = opts.mediaType
 
       const { error: updateError } = await supabase
         .from('services')
         .update(payload)
         .eq('id', serviceId)
       if (updateError) throw updateError
-      setServices(prev => prev.map(s => s.id === serviceId ? {
-        ...s,
-        ...(opts.bufferMinutes !== undefined ? { bufferMinutes: opts.bufferMinutes } : {}),
-        ...(opts.isVip !== undefined ? { isVip: opts.isVip } : {}),
-      } : s))
+      setServices(prev => prev.map(s => s.id === serviceId ? { ...s, ...opts } : s))
       return true
     } catch (err: any) {
       setError(err.message)
@@ -136,7 +159,13 @@ export function useManageServices(businessId?: string) {
     bufferMinutes?: number
     isVip?: boolean
     description?: string
+    serviceKind?: ServiceKind
+    parentServiceId?: string | null
+    renewalCycleDays?: number
+    mediaUrl?: string
+    mediaType?: MediaType
   }) => {
+    if (!UUID_REGEX.test(service.businessId)) return false
     setSaving(true)
     try {
       const { data, error: insertError } = await supabase
@@ -147,9 +176,14 @@ export function useManageServices(businessId?: string) {
           name: service.name,
           price: service.price,
           duration_minutes: service.durationMinutes,
-          buffer_minutes: service.bufferMinutes ?? 15,
+          buffer_minutes: service.bufferMinutes ?? 10,
           is_vip: Boolean(service.isVip),
           description: service.description || '',
+          service_kind: service.serviceKind || 'base',
+          parent_service_id: service.parentServiceId || null,
+          renewal_cycle_days: service.renewalCycleDays ?? 90,
+          media_url: service.mediaUrl || null,
+          media_type: service.mediaType || 'image',
           is_active: true,
         })
         .select()
@@ -166,10 +200,15 @@ export function useManageServices(businessId?: string) {
             name: data.name,
             price: Number(data.price),
             durationMinutes: data.duration_minutes,
-            bufferMinutes: Number(data.buffer_minutes ?? 15),
+            bufferMinutes: Number(data.buffer_minutes ?? 10),
             isVip: Boolean(data.is_vip),
             description: data.description || '',
             isActive: data.is_active,
+            serviceKind: (data.service_kind || 'base') as ServiceKind,
+            parentServiceId: data.parent_service_id || null,
+            renewalCycleDays: Number(data.renewal_cycle_days ?? 90),
+            mediaUrl: data.media_url || undefined,
+            mediaType: (data.media_type || 'image') as MediaType,
           },
         ])
       }

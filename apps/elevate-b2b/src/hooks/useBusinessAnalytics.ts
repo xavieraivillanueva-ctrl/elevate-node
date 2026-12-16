@@ -11,17 +11,30 @@ const EMPTY_ANALYTICS: BusinessAnalytics = {
   stripe_revenue: 0,
   venue_revenue: 0,
   deposits_received: 0,
+  gross_deposits: 0,
   remaining_receivable: 0,
+  total_service_fees: 0,
+  total_maintenance_fees: 0,
+  total_setup_installments: 0,
+  net_business_deposits: 0,
   total_appointments: 0,
   today_appointments: 0,
   confirmed_count: 0,
   in_progress_count: 0,
   completed_count: 0,
   cancelled_count: 0,
+  no_show_count: 0,
   avg_ticket: 0,
   occupancy_rate: 0,
   retention_rate: 0,
   low_stock_count: 0,
+  setup_total_amount: 2500,
+  setup_paid_amount: 0,
+  setup_progress_pct: 0,
+  maintenance_plan: 'flexible',
+  maintenance_fee_per_booking: 15,
+  setup_installment_per_booking: 25,
+  current_net_per_deposit: 160,
 }
 
 export function useBusinessAnalytics(businessId?: string, days: number = 30) {
@@ -65,6 +78,7 @@ export function useBusinessAnalytics(businessId?: string, days: number = 30) {
       .channel(`b2b-analytics-${businessId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'appointments', filter: `business_id=eq.${businessId}` }, () => fetchAnalytics())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'inventory_stock', filter: `business_id=eq.${businessId}` }, () => fetchAnalytics())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'businesses', filter: `id=eq.${businessId}` }, () => fetchAnalytics())
       .subscribe()
 
     return () => {

@@ -4,6 +4,10 @@ export type DayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
 
 export type DepositType = 'none' | 'fixed' | 'percent';
 
+export type ServiceKind = 'base' | 'retouch_2w' | 'retouch_3w' | 'renewal';
+
+export type MediaType = 'image' | 'video';
+
 export interface DaySchedule {
   active: boolean;
   start: string; // 'HH:mm'
@@ -22,12 +26,37 @@ export const DEFAULT_WORKING_HOURS: WorkingHours = {
   sun: { active: false, start: '10:00', end: '15:00' },
 };
 
+export interface Promotion {
+  id: string;
+  businessId: string;
+  title: string;
+  description?: string;
+  promoPrice?: number | null;
+  discountLabel?: string;
+  mediaUrl?: string;
+  mediaType: MediaType;
+  validUntil?: string | null;
+  isActive: boolean;
+  sortOrder: number;
+  createdAt?: string;
+}
+
+export interface ServiceEligibility {
+  status: 'new_client' | 'eligible_retouch' | 'renewal_required';
+  days_since_full_set: number | null;
+  last_full_set_at: string | null;
+  renewal_cycle_days: number;
+  is_existing_client: boolean;
+}
+
 export interface Business {
   id: string;
   name: string;
   category: BusinessCategory;
   slug: string;
   logoUrl?: string;
+  bannerUrl?: string;
+  bannerMediaType?: MediaType;
   address: string;
   city: string;
   schedule: string;
@@ -42,10 +71,19 @@ export interface Business {
   depositType?: DepositType;
   depositValue?: number;
   cancellationWindowHours?: number;
+  bookingFeeAmount?: number;
+  bookingFeePayer?: 'client' | 'business';
+  maintenancePlan?: 'flexible' | 'fixed';
+  maintenanceFeePerBooking?: number;
+  monthlyFixedFee?: number;
+  setupTotalAmount?: number;
+  setupPaidAmount?: number;
+  setupInstallmentPerBooking?: number;
   whatsappPhone?: string;
   banners: Banner[];
   services: Service[];
   staff: StaffMember[];
+  promotions?: Promotion[];
 }
 
 export interface Banner {
@@ -55,6 +93,7 @@ export interface Banner {
   tag?: string;
   price?: string;
   imageUrl?: string;
+  mediaType?: MediaType;
   bgStyle: 'gold' | 'navy' | 'teal';
 }
 
@@ -69,6 +108,11 @@ export interface Service {
   isVip?: boolean;
   description?: string;
   icon?: string;
+  serviceKind?: ServiceKind;
+  parentServiceId?: string | null;
+  renewalCycleDays?: number;
+  mediaUrl?: string;
+  mediaType?: MediaType;
 }
 
 export interface StaffMember {
@@ -131,6 +175,9 @@ export interface ClientProfile {
   technicalNotes: string;
   retouchCycleDays: number;
   lastVisitAt?: string | null;
+  lastFullSetAt?: string | null;
+  lastBaseServiceId?: string | null;
+  isExistingClient?: boolean;
   totalVisits: number;
   createdAt: string;
   updatedAt: string;
@@ -143,17 +190,30 @@ export interface BusinessAnalytics {
   stripe_revenue: number;
   venue_revenue: number;
   deposits_received: number;
+  gross_deposits?: number;
   remaining_receivable: number;
+  total_service_fees?: number;
+  total_maintenance_fees?: number;
+  total_setup_installments?: number;
+  net_business_deposits?: number;
   total_appointments: number;
   today_appointments: number;
   confirmed_count: number;
   in_progress_count: number;
   completed_count: number;
   cancelled_count: number;
+  no_show_count?: number;
   avg_ticket: number;
   occupancy_rate: number;
   retention_rate: number;
   low_stock_count: number;
+  setup_total_amount?: number;
+  setup_paid_amount?: number;
+  setup_progress_pct?: number;
+  maintenance_plan?: 'flexible' | 'fixed';
+  maintenance_fee_per_booking?: number;
+  setup_installment_per_booking?: number;
+  current_net_per_deposit?: number;
 }
 
 export interface Appointment {
@@ -169,12 +229,18 @@ export interface Appointment {
   serviceName: string;
   servicePrice: number;
   depositPaidAmount?: number;
+  serviceFeeAmount?: number;
+  businessMaintenanceFee?: number;
+  businessSetupInstallment?: number;
+  businessNetDeposit?: number;
   remainingBalance?: number;
   manageToken?: string;
+  checkedInAt?: string | null;
+  completedAt?: string | null;
   date: string;
   timeSlot: string;
   paymentStatus: 'pagado' | 'pendiente' | 'en_local' | 'reembolsado';
-  status: 'confirmada' | 'en_curso' | 'completada' | 'cancelada';
+  status: 'confirmada' | 'en_curso' | 'completada' | 'cancelada' | 'no_show';
   stripeSessionId?: string | null;
   createdAt: string;
 }

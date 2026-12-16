@@ -1,9 +1,10 @@
 import React, { useState, useMemo } from 'react'
 import {
   Calendar, Clock, Ban, BellRing, MessageCircle, Check, Play, XCircle,
-  Trash2, Plus, RefreshCw, Loader2, User, Copy, CheckCircle2, FileText
+  Trash2, Plus, RefreshCw, Loader2, User, Copy, CheckCircle2, FileText,
+  UserX, CalendarClock, X
 } from 'lucide-react'
-import { useManageAgenda } from '../hooks/useManageAgenda'
+import { useManageAgenda, type B2BAppointment } from '../hooks/useManageAgenda'
 import type { StaffSpecialist } from '../hooks/useManageStaff'
 
 interface AgendaSectionProps {
@@ -18,10 +19,11 @@ type AgendaSubTab = 'citas' | 'bloqueos' | 'waitlist'
 type DateFilter = 'hoy' | 'semana' | 'todas'
 
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
-  confirmada: { label: 'Confirmada', cls: 'bg-cyan-500/15 text-[#00F0FF] border-cyan-500/30' },
-  en_curso:   { label: 'En Curso',   cls: 'bg-amber-500/15 text-amber-400 border-amber-500/30' },
-  completada: { label: 'Completada', cls: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' },
-  cancelada:  { label: 'Cancelada',  cls: 'bg-red-500/15 text-red-400 border-red-500/30' },
+  confirmada: { label: 'Confirmada',         cls: 'bg-cyan-500/15 text-[#00F0FF] border-cyan-500/30' },
+  en_curso:   { label: 'En Sesión',          cls: 'bg-amber-500/15 text-amber-400 border-amber-500/30' },
+  completada: { label: 'Completada',         cls: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' },
+  cancelada:  { label: 'Cancelada',          cls: 'bg-red-500/15 text-red-400 border-red-500/30' },
+  no_show:    { label: 'No Llegó (No-Show)', cls: 'bg-rose-500/20 text-rose-300 border-rose-500/40' },
 }
 
 function getTodayStr(): string {
@@ -51,6 +53,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
     error,
     refetch,
     updateAppointmentStatus,
+    rescheduleAppointmentB2B,
     createBlockedSlot,
     deleteBlockedSlot,
     markWaitlistNotified,
@@ -61,6 +64,11 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
   const [dateFilter, setDateFilter] = useState<DateFilter>('semana')
   const [specialistFilter, setSpecialistFilter] = useState<string>('all')
   const [copiedLink, setCopiedLink] = useState(false)
+
+  // Modal rápido de Reagendado B2B
+  const [rescheduleTarget, setRescheduleTarget] = useState<B2BAppointment | null>(null)
+  const [reschedDate, setReschedDate] = useState<string>(getTodayStr())
+  const [reschedTime, setReschedTime] = useState<string>('12:00')
 
   // Form bloqueo personalizado
   const [blockDate, setBlockDate] = useState<string>(getTodayStr())
@@ -83,8 +91,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
   }, [appointments, dateFilter, specialistFilter, todayStr, weekEndStr])
 
   const pendingWaitlistCount = waitlist.filter(w => !w.notified).length
-
-  const directBookingUrl = `https://elevate-b2c.vercel.app/?b=${encodeURIComponent(businessSlug || 'urban-barberia')}`
+  const directBookingUrl = `https://elevate-b2c.vercel.app/?b=${encodeURIComponent(businessSlug || 'dary-lashes')}`
 
   const handleCopyBookingLink = async () => {
     try {
@@ -96,7 +103,15 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
     }
   }
 
-  // Bloqueos rápidos en 2 toques
+  const handleConfirmRescheduleB2B = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!rescheduleTarget) return
+    const ok = await rescheduleAppointmentB2B(rescheduleTarget.id, reschedDate, reschedTime)
+    if (ok) {
+      setRescheduleTarget(null)
+    }
+  }
+
   const handleQuickBlock = async (preset: 'comida' | 'descanso' | 'dia') => {
     const now = new Date()
     let start: Date
@@ -157,15 +172,14 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Header de Agenda + Enlace directo WhatsApp Business */}
       <div className="glass-card rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-black text-white flex items-center gap-2">
             <Calendar className="w-5 h-5 text-[#00F0FF]" />
-            <span>Agenda en Tiempo Real</span>
+            <span>Agenda, Check-In & Lista de Espera</span>
           </h2>
           <p className="text-xs text-[#7D90A8] mt-0.5">
-            Gestiona citas entrantes, bloquea descansos y atiende tu lista de espera.
+            Confirma llegadas, finaliza sesiones, marca inasistencias (No-Show) o reagenda al instante.
           </p>
         </div>
 
@@ -189,7 +203,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
         </div>
       </div>
 
-      {/* Sub-tabs Mobile-First */}
+      {/* Sub-tabs */}
       <div className="grid grid-cols-3 gap-2">
         <button
           onClick={() => setSubTab('citas')}
@@ -200,7 +214,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
           }`}
         >
           <Calendar className="w-3.5 h-3.5" />
-          <span>Citas ({appointments.filter(a => a.status !== 'cancelada').length})</span>
+          <span>Citas ({appointments.filter(a => a.status !== 'cancelada' && a.status !== 'no_show').length})</span>
         </button>
 
         <button
@@ -234,10 +248,62 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
         </div>
       )}
 
-      {/* ── SUBTAB 1: CITAS ───────────────────────────────────────── */}
+      {/* Modal rápido Reagendar B2B */}
+      {rescheduleTarget && (
+        <form onSubmit={handleConfirmRescheduleB2B} className="bg-[#0D1B2E] border-2 border-[#00F0FF]/50 rounded-2xl p-4 space-y-3 shadow-xl">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-[10px] font-black text-[#00F0FF] uppercase tracking-wider">Reagendar Cita (Modo Socio)</p>
+              <p className="text-sm font-black text-white">{rescheduleTarget.clientName} · {rescheduleTarget.serviceName}</p>
+            </div>
+            <button type="button" onClick={() => setRescheduleTarget(null)} className="p-1.5 rounded-lg bg-[#111D35] text-[#8CA4C0] hover:text-white cursor-pointer">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-[10px] font-bold text-[#8CA4C0] uppercase block mb-1">Nueva Fecha</label>
+              <input
+                type="date"
+                value={reschedDate}
+                onChange={e => setReschedDate(e.target.value)}
+                required
+                className="w-full bg-[#070E1A] border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#00F0FF]"
+              />
+            </div>
+            <div>
+              <label className="text-[10px] font-bold text-[#8CA4C0] uppercase block mb-1">Nueva Hora (HH:mm)</label>
+              <input
+                type="time"
+                value={reschedTime}
+                onChange={e => setReschedTime(e.target.value)}
+                required
+                className="w-full bg-[#070E1A] border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#00F0FF]"
+              />
+            </div>
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="submit"
+              disabled={saving}
+              className="px-4 py-2 rounded-xl bg-[#00F0FF] text-[#070E1A] text-xs font-black cursor-pointer disabled:opacity-50"
+            >
+              {saving ? 'Moviendo...' : 'Confirmar Nuevo Horario'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setRescheduleTarget(null)}
+              className="px-4 py-2 rounded-xl border border-[#1C2F4A] text-[#8CA4C0] text-xs font-bold cursor-pointer"
+            >
+              Cancelar
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* SUBTAB 1: CITAS */}
       {subTab === 'citas' && (
         <div className="space-y-4">
-          {/* Filtros */}
           <div className="flex flex-wrap items-center gap-2">
             {(['hoy', 'semana', 'todas'] as const).map(f => (
               <button
@@ -297,7 +363,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                           <span className="text-[#7D90A8] font-normal">
                             {' '}({appt.paymentStatus === 'pagado'
                               ? (appt.remainingBalance > 0
-                                  ? `Anticipo $${appt.depositPaidAmount.toLocaleString()} · Resta $${appt.remainingBalance.toLocaleString()}`
+                                  ? `Anticipo $${appt.depositPaidAmount.toLocaleString()} (Neto $${(appt.businessNetDeposit || appt.depositPaidAmount).toLocaleString()}) · Resta $${appt.remainingBalance.toLocaleString()}`
                                   : 'Pagado Stripe')
                               : 'Pago en local'})
                           </span>
@@ -337,7 +403,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                             }`}
                           >
                             <BellRing className="w-3.5 h-3.5" />
-                            <span>{appt.reminder24hSent ? 'Recordado ✓' : 'Recordar por WhatsApp'}</span>
+                            <span>{appt.reminder24hSent ? 'Recordado ✓' : 'Recordar'}</span>
                           </button>
                         )}
                         <button
@@ -361,42 +427,67 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                       <span className="text-[#7D90A8]">📱 {appt.clientPhone}</span>
                     </div>
 
-                    {/* Acciones rápidas de estado */}
-                    <div className="flex flex-wrap gap-2 pt-2 border-t border-white/10">
-                      {appt.status !== 'en_curso' && appt.status !== 'completada' && (
+                    {/* Controles de Check-In y Ciclo de Cita */}
+                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/10">
+                      {appt.status === 'confirmada' && (
                         <button
                           disabled={saving}
                           onClick={() => updateAppointmentStatus(appt.id, 'en_curso')}
-                          className="px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                          className="px-3.5 py-2 rounded-xl bg-[#00F0FF] hover:brightness-110 text-[#070E1A] text-xs font-black flex items-center gap-1.5 cursor-pointer shadow-sm"
                         >
-                          <Play className="w-3 h-3" /> En Curso
+                          <Play className="w-3.5 h-3.5" />
+                          <span>Confirmar llegada / Iniciar sesión</span>
                         </button>
                       )}
-                      {appt.status !== 'completada' && (
+
+                      {appt.status === 'en_curso' && (
                         <button
                           disabled={saving}
                           onClick={() => updateAppointmentStatus(appt.id, 'completada')}
-                          className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                          className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-black flex items-center gap-1.5 cursor-pointer shadow-sm"
                         >
-                          <Check className="w-3 h-3" /> Completar
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Finalizar sesión</span>
                         </button>
                       )}
-                      {appt.status !== 'confirmada' && (
+
+                      {(appt.status === 'confirmada' || appt.status === 'cancelada') && (
                         <button
+                          type="button"
                           disabled={saving}
-                          onClick={() => updateAppointmentStatus(appt.id, 'confirmada')}
-                          className="px-2.5 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                          onClick={() => {
+                            setRescheduleTarget(appt)
+                            setReschedDate(appt.appointmentDate)
+                            setReschedTime(appt.timeSlot)
+                          }}
+                          className="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                         >
-                          <Check className="w-3 h-3" /> Confirmar
+                          <CalendarClock className="w-3.5 h-3.5 text-[#00F0FF]" />
+                          <span>Reagendar</span>
                         </button>
                       )}
-                      {appt.status !== 'cancelada' && (
+
+                      {(appt.status === 'confirmada' || appt.status === 'en_curso') && (
                         <button
+                          type="button"
                           disabled={saving}
-                          onClick={() => updateAppointmentStatus(appt.id, 'cancelada')}
-                          className="px-2.5 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-300 text-[11px] font-bold flex items-center gap-1 ml-auto cursor-pointer"
+                          onClick={() => updateAppointmentStatus(appt.id, 'no_show', 'No llegó a su cita (No-Show)')}
+                          className="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                         >
-                          <XCircle className="w-3 h-3" /> Cancelar
+                          <UserX className="w-3.5 h-3.5" />
+                          <span>No llegó (No-Show)</span>
+                        </button>
+                      )}
+
+                      {appt.status !== 'cancelada' && appt.status !== 'completada' && appt.status !== 'no_show' && (
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => updateAppointmentStatus(appt.id, 'cancelada', 'Cancelada por el estudio')}
+                          className="px-3 py-2 rounded-xl bg-red-500/15 hover:bg-red-500/25 text-red-300 text-[11px] font-bold flex items-center gap-1 ml-auto cursor-pointer"
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          <span>Cancelar</span>
                         </button>
                       )}
                     </div>
@@ -408,10 +499,9 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
         </div>
       )}
 
-      {/* ── SUBTAB 2: BLOQUEOS RÁPIDOS ────────────────────────────── */}
+      {/* SUBTAB 2: BLOQUEOS */}
       {subTab === 'bloqueos' && (
         <div className="space-y-4">
-          {/* Bloqueo en 2 toques */}
           <div className="glass-card rounded-2xl p-4 space-y-3">
             <h3 className="text-xs font-black text-[#00F0FF] uppercase tracking-wider">Bloqueo Rápido (Hoy)</h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -448,7 +538,6 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
             )}
           </div>
 
-          {/* Bloqueo personalizado */}
           <form onSubmit={handleCustomBlock} className="glass-card rounded-2xl p-4 space-y-3">
             <h3 className="text-xs font-black text-white uppercase tracking-wider flex items-center gap-1.5">
               <Plus className="w-3.5 h-3.5 text-[#00F0FF]" /> Programar Bloqueo Personalizado
@@ -513,7 +602,6 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
             </button>
           </form>
 
-          {/* Listado de bloqueos activos */}
           <div className="space-y-2">
             <h3 className="text-xs font-black text-[#7D90A8] uppercase tracking-wider">Bloqueos Activos</h3>
             {blockedSlots.length === 0 ? (
@@ -546,7 +634,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
         </div>
       )}
 
-      {/* ── SUBTAB 3: LISTA DE ESPERA (WAITLIST) ──────────────────── */}
+      {/* SUBTAB 3: WAITLIST */}
       {subTab === 'waitlist' && (
         <div className="space-y-3">
           {waitlist.length === 0 ? (

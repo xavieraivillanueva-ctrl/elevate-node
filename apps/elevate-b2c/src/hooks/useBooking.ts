@@ -16,6 +16,7 @@ export interface BookingPayload {
   timeSlot: string          // 'HH:mm'
   totalPrice: number
   depositPaidAmount?: number
+  serviceFeeAmount?: number
   remainingBalance?: number
   paymentStatus?: 'pagado' | 'pendiente' | 'en_local'
   stripeSessionId?: string | null
@@ -68,6 +69,7 @@ export function useBooking() {
     const validServiceId = payload.serviceId && UUID_REGEX.test(payload.serviceId) ? payload.serviceId : null
 
     const depositPaid = Number(payload.depositPaidAmount ?? 0)
+    const serviceFee = Number(payload.serviceFeeAmount ?? 0)
     const remaining = Number(
       payload.remainingBalance !== undefined
         ? payload.remainingBalance
@@ -89,6 +91,7 @@ export function useBooking() {
         time_slot:           payload.timeSlot,
         total_price:         payload.totalPrice,
         deposit_paid_amount: depositPaid,
+        service_fee_amount:  serviceFee,
         remaining_balance:   remaining,
         payment_status:      payload.paymentStatus || 'en_local',
         status:              'confirmada',

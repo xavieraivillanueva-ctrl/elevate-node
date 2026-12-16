@@ -4,6 +4,8 @@ import type { BlockedSlot, WaitlistEntry } from '../types'
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+export type B2BAppointmentStatus = 'confirmada' | 'en_curso' | 'completada' | 'cancelada' | 'no_show'
+
 export interface B2BAppointment {
   id: string
   businessId: string
@@ -18,12 +20,16 @@ export interface B2BAppointment {
   timeSlot: string        // HH:mm
   totalPrice: number
   depositPaidAmount: number
+  serviceFeeAmount: number
+  businessNetDeposit: number
   remainingBalance: number
   manageToken?: string | null
   reminder24hSent: boolean
   reminder2hSent: boolean
+  checkedInAt?: string | null
+  completedAt?: string | null
   paymentStatus: 'pendiente' | 'pagado' | 'en_local' | 'reembolsado'
-  status: 'confirmada' | 'en_curso' | 'completada' | 'cancelada'
+  status: B2BAppointmentStatus
   createdAt: string
 }
 
@@ -50,8 +56,10 @@ export function useManageAgenda(businessId?: string) {
             id, business_id, service_id, specialist_id,
             client_name, client_phone, client_email,
             appointment_date, time_slot, total_price,
-            deposit_paid_amount, remaining_balance, manage_token,
+            deposit_paid_amount, service_fee_amount, business_net_deposit,
+            remaining_balance, manage_token,
             reminder_24h_sent, reminder_2h_sent,
+            checked_in_at, completed_at,
             payment_status, status, created_at,
             services ( name ),
             staff_specialists ( name )
@@ -95,12 +103,16 @@ export function useManageAgenda(businessId?: string) {
           timeSlot: a.time_slot,
           totalPrice: Number(a.total_price || 0),
           depositPaidAmount: Number(a.deposit_paid_amount || 0),
+          serviceFeeAmount: Number(a.service_fee_amount || 0),
+          businessNetDeposit: Number(a.business_net_deposit || 0),
           remainingBalance: Number(a.remaining_balance || 0),
           manageToken: a.manage_token || null,
           reminder24hSent: Boolean(a.reminder_24h_sent),
           reminder2hSent: Boolean(a.reminder_2h_sent),
+          checkedInAt: a.checked_in_at || null,
+          completedAt: a.completed_at || null,
           paymentStatus: a.payment_status || 'pendiente',
-          status: a.status || 'confirmada',
+          status: (a.status || 'confirmada') as B2BAppointmentStatus,
           createdAt: a.created_at,
         }))
       )
@@ -156,19 +168,71 @@ export function useManageAgenda(businessId?: string) {
 
   const updateAppointmentStatus = async (
     appointmentId: string,
-    status: 'confirmada' | 'en_curso' | 'completada' | 'cancelada'
+    status: B2BAppointmentStatus,
+    reason?: string
   ) => {
     setSaving(true)
+    setError(null)
     try {
+      const nowIso = new Date().toISOString()
+      const patch: Record<string, any> = { status }
+      if (status === 'en_curso') patch.checked_in_at = nowIso
+      if (status === 'completada') patch.completed_at = nowIso
+      if (status === 'no_show') patch.cancellation_reason = reason?.trim() || 'No llegó (No-Show)'
+      if (status === 'cancelada' && reason?.trim()) patch.cancellation_reason = reason.trim()
+
       const { error: err } = await supabase
         .from('appointments')
-        .update({ status })
+        .update(patch)
         .eq('id', appointmentId)
       if (err) throw err
-      setAppointments(prev => prev.map(a => a.id === appointmentId ? { ...a, status } : a))
+      setAppointments(prev =>
+        prev.map(a =>
+          a.id === appointmentId
+            ? {
+                ...a,
+                status,
+                ...(status === 'en_curso' ? { checkedInAt: nowIso } : {}),
+                ...(status === 'completada' ? { completedAt: nowIso } : {}),
+              }
+            : a
+        )
+      )
       return true
     } catch (err: any) {
       setError(err.message)
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const rescheduleAppointmentB2B = async (
+    appointmentId: string,
+    newDate: string,
+    newTime: string
+  ) => {
+    setSaving(true)
+    setError(null)
+    try {
+      const { data, error: rpcErr } = await supabase.rpc('b2b_reschedule_appointment', {
+        p_appointment_id: appointmentId,
+        p_new_date: newDate,
+        p_new_time: newTime,
+      })
+      if (rpcErr) throw rpcErr
+      if (!data?.ok) {
+        const msg =
+          data?.error === 'slot_unavailable'
+            ? 'Ese horario choca con otra cita o bloqueo activo.'
+            : 'No se pudo reagendar la cita.'
+        setError(msg)
+        return false
+      }
+      await fetchAll()
+      return true
+    } catch (err: any) {
+      setError(err.message || 'Error al reagendar cita')
       return false
     } finally {
       setSaving(false)
@@ -284,6 +348,7 @@ export function useManageAgenda(businessId?: string) {
     error,
     refetch: fetchAll,
     updateAppointmentStatus,
+    rescheduleAppointmentB2B,
     createBlockedSlot,
     deleteBlockedSlot,
     markWaitlistNotified,

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
-import { DEFAULT_WORKING_HOURS, type DepositType, type WorkingHours } from '../types'
+import { DEFAULT_WORKING_HOURS, type DepositType, type MediaType, type WorkingHours } from '../types'
 
 export interface PromoBanner {
   id: string
@@ -9,6 +9,7 @@ export interface PromoBanner {
   tag?: string
   price?: string
   imageUrl?: string
+  mediaType?: MediaType
   bgStyle?: 'gold' | 'navy' | 'teal'
 }
 
@@ -23,6 +24,7 @@ export interface BusinessConfig {
   isOpen: boolean
   clabePayout?: string
   bannerUrl?: string
+  bannerMediaType?: MediaType
   logoUrl?: string
   primaryColor?: string
   accentColor?: string
@@ -33,6 +35,14 @@ export interface BusinessConfig {
   depositType: DepositType
   depositValue: number
   cancellationWindowHours: number
+  bookingFeeAmount: number
+  bookingFeePayer: 'client' | 'business'
+  maintenancePlan: 'flexible' | 'fixed'
+  maintenanceFeePerBooking: number
+  monthlyFixedFee: number
+  setupTotalAmount: number
+  setupPaidAmount: number
+  setupInstallmentPerBooking: number
   whatsappPhone?: string
 }
 
@@ -57,7 +67,15 @@ export function useBusinessConfig(businessId?: string, initialFallback?: Partial
         allowPayAtVenue: initialFallback.allowPayAtVenue !== false,
         depositType: initialFallback.depositType || 'none',
         depositValue: initialFallback.depositValue ?? 0,
-        cancellationWindowHours: initialFallback.cancellationWindowHours ?? 12,
+        cancellationWindowHours: initialFallback.cancellationWindowHours ?? 24,
+        bookingFeeAmount: initialFallback.bookingFeeAmount ?? 15,
+        bookingFeePayer: initialFallback.bookingFeePayer || 'client',
+        maintenancePlan: initialFallback.maintenancePlan || 'flexible',
+        maintenanceFeePerBooking: initialFallback.maintenanceFeePerBooking ?? 15,
+        monthlyFixedFee: initialFallback.monthlyFixedFee ?? 0,
+        setupTotalAmount: initialFallback.setupTotalAmount ?? 2500,
+        setupPaidAmount: initialFallback.setupPaidAmount ?? 0,
+        setupInstallmentPerBooking: initialFallback.setupInstallmentPerBooking ?? 25,
         whatsappPhone: initialFallback.whatsappPhone,
       }
     }
@@ -85,6 +103,11 @@ export function useBusinessConfig(businessId?: string, initialFallback?: Partial
 
           if (ownerRecord?.business_id) {
             query = query.eq('id', ownerRecord.business_id)
+          } else {
+            // Cuenta autenticada (ej. Google OAuth nuevo) aún sin negocio asignado en business_owners
+            setError('Tu cuenta aún no está vinculada a un estudio. Solicita al administrador vincular tu user_id en business_owners.')
+            setLoading(false)
+            return
           }
         }
       }
@@ -103,6 +126,7 @@ export function useBusinessConfig(businessId?: string, initialFallback?: Partial
           isOpen: data.is_open,
           clabePayout: data.clabe_payout,
           bannerUrl: data.theme_config?.banner_url || undefined,
+          bannerMediaType: (data.theme_config?.banner_media_type || 'image') as MediaType,
           logoUrl: data.theme_config?.logo_url || undefined,
           primaryColor: data.theme_config?.primary_color || undefined,
           accentColor: data.theme_config?.accent_color || undefined,
@@ -112,7 +136,15 @@ export function useBusinessConfig(businessId?: string, initialFallback?: Partial
           allowPayAtVenue: data.allow_pay_at_venue !== false,
           depositType: (data.deposit_type || 'none') as DepositType,
           depositValue: Number(data.deposit_value || 0),
-          cancellationWindowHours: Number(data.cancellation_window_hours ?? 12),
+          cancellationWindowHours: Number(data.cancellation_window_hours ?? 24),
+          bookingFeeAmount: Number(data.booking_fee_amount ?? 15),
+          bookingFeePayer: (data.booking_fee_payer || 'client') as 'client' | 'business',
+          maintenancePlan: (data.maintenance_plan || 'flexible') as 'flexible' | 'fixed',
+          maintenanceFeePerBooking: Number(data.maintenance_fee_per_booking ?? 15),
+          monthlyFixedFee: Number(data.monthly_fixed_fee ?? 0),
+          setupTotalAmount: Number(data.setup_total_amount ?? 2500),
+          setupPaidAmount: Number(data.setup_paid_amount ?? 0),
+          setupInstallmentPerBooking: Number(data.setup_installment_per_booking ?? 25),
           whatsappPhone: data.theme_config?.whatsapp_phone || undefined,
         })
       }
@@ -295,7 +327,7 @@ export function useBusinessConfig(businessId?: string, initialFallback?: Partial
     }
   }
 
-  const updateBannerUrl = async (bannerUrl: string) => {
+  const updateBannerUrl = async (bannerUrl: string, bannerMediaType: MediaType = 'image') => {
     if (!business?.id) return false
     setSaving(true)
     try {
@@ -304,13 +336,17 @@ export function useBusinessConfig(businessId?: string, initialFallback?: Partial
         .select('theme_config')
         .eq('id', business.id)
         .single()
-      const updatedTheme = { ...(currentData?.theme_config || {}), banner_url: bannerUrl }
+      const updatedTheme = {
+        ...(currentData?.theme_config || {}),
+        banner_url: bannerUrl,
+        banner_media_type: bannerMediaType,
+      }
       const { error: updateError } = await supabase
         .from('businesses')
         .update({ theme_config: updatedTheme, updated_at: new Date().toISOString() })
         .eq('id', business.id)
       if (updateError) throw updateError
-      setBusiness(prev => prev ? { ...prev, bannerUrl } : null)
+      setBusiness(prev => prev ? { ...prev, bannerUrl, bannerMediaType } : null)
       return true
     } catch (err: any) {
       setError(err.message)
@@ -326,6 +362,7 @@ export function useBusinessConfig(businessId?: string, initialFallback?: Partial
     ctaText?: string
     logoUrl?: string
     bannerUrl?: string
+    bannerMediaType?: MediaType
     promoBanners?: PromoBanner[]
   }) => {
     if (!business?.id) return false
@@ -344,6 +381,7 @@ export function useBusinessConfig(businessId?: string, initialFallback?: Partial
         ...(config.ctaText ? { cta_text: config.ctaText } : {}),
         ...(config.logoUrl ? { logo_url: config.logoUrl } : {}),
         ...(config.bannerUrl ? { banner_url: config.bannerUrl } : {}),
+        ...(config.bannerMediaType ? { banner_media_type: config.bannerMediaType } : {}),
         ...(config.promoBanners ? { banners: config.promoBanners } : {}),
       }
 
@@ -360,6 +398,7 @@ export function useBusinessConfig(businessId?: string, initialFallback?: Partial
         ctaText: config.ctaText ?? prev.ctaText,
         logoUrl: config.logoUrl ?? prev.logoUrl,
         bannerUrl: config.bannerUrl ?? prev.bannerUrl,
+        bannerMediaType: config.bannerMediaType ?? prev.bannerMediaType,
         promoBanners: config.promoBanners ?? prev.promoBanners,
       } : null)
       return true

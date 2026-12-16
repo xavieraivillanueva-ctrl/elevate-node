@@ -12,6 +12,10 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
+function round2(val: number): number {
+  return Math.round(val * 100) / 100
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders })
@@ -47,7 +51,11 @@ serve(async (req) => {
         .single(),
       supabaseAdmin
         .from('businesses')
-        .select('id, deposit_type, deposit_value')
+        .select(
+          'id, deposit_type, deposit_value, booking_fee_amount, booking_fee_payer, ' +
+          'maintenance_plan, maintenance_fee_per_booking, ' +
+          'setup_total_amount, setup_paid_amount, setup_installment_per_booking'
+        )
         .eq('id', businessId)
         .single(),
     ])
@@ -72,18 +80,34 @@ serve(async (req) => {
 
     let depositAmount = fullPrice
     if (depositType === 'fixed' && rawDepositVal > 0) {
-      depositAmount = Math.min(fullPrice, Math.round(rawDepositVal * 100) / 100)
+      depositAmount = Math.min(fullPrice, round2(rawDepositVal))
     } else if (depositType === 'percent' && rawDepositVal > 0) {
       const pct = Math.min(100, Math.max(0, rawDepositVal))
-      depositAmount = Math.round(fullPrice * pct) / 100
+      depositAmount = round2((fullPrice * pct) / 100)
     }
-
     if (depositAmount <= 0) {
       depositAmount = fullPrice
     }
 
-    const remainingBalance = Math.max(0, Math.round((fullPrice - depositAmount) * 100) / 100)
-    const amountInCents = Math.round(depositAmount * 100)
+    const bookingFeeAmount = Math.max(0, round2(Number(business.booking_fee_amount ?? 0)))
+    const bookingFeePayer = business.booking_fee_payer === 'business' ? 'business' : 'client'
+    const serviceFee = bookingFeePayer === 'client' ? bookingFeeAmount : 0
+    const totalCharge = round2(depositAmount + serviceFee)
+    const remainingBalance = Math.max(0, round2(fullPrice - depositAmount))
+
+    const maintenancePlan = business.maintenance_plan === 'fixed' ? 'fixed' : 'flexible'
+    const maintenanceFee = maintenancePlan === 'flexible'
+      ? Math.max(0, round2(Number(business.maintenance_fee_per_booking ?? 0)))
+      : 0
+
+    const setupTotal = Math.max(0, round2(Number(business.setup_total_amount ?? 0)))
+    const setupPaid = Math.max(0, round2(Number(business.setup_paid_amount ?? 0)))
+    const setupRemaining = Math.max(0, round2(setupTotal - setupPaid))
+    const setupInstallmentCfg = Math.max(0, round2(Number(business.setup_installment_per_booking ?? 0)))
+    const setupInstallment = setupRemaining > 0 ? Math.min(setupInstallmentCfg, setupRemaining) : 0
+
+    const businessNetDeposit = Math.max(0, round2(depositAmount - maintenanceFee - setupInstallment))
+    const amountInCents = Math.round(totalCharge * 100)
 
     const paymentIntent = await stripe.paymentIntents.create({
       amount: amountInCents,
@@ -102,7 +126,12 @@ serve(async (req) => {
         manageToken: String(appointmentDetails?.manageToken || ''),
         full_price: String(fullPrice),
         deposit_amount: String(depositAmount),
+        service_fee: String(serviceFee),
+        total_charge: String(totalCharge),
         remaining_balance: String(remainingBalance),
+        maintenance_fee: String(maintenanceFee),
+        setup_installment: String(setupInstallment),
+        business_net_deposit: String(businessNetDeposit),
       },
     })
 
@@ -110,10 +139,15 @@ serve(async (req) => {
       JSON.stringify({
         clientSecret: paymentIntent.client_secret,
         paymentIntentId: paymentIntent.id,
-        verifiedAmount: depositAmount,
+        verifiedAmount: totalCharge,
+        totalCharge,
         fullPrice,
         depositAmount,
+        serviceFee,
         remainingBalance,
+        maintenanceFee,
+        setupInstallment,
+        businessNetDeposit,
       }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
     )
