@@ -17,6 +17,9 @@ export interface NotificationPayload {
     | 'spei_receipt_uploaded'
     | 'spei_confirmed'
     | 'credit_issued'
+    | 'final_payment_requested'
+    | 'final_payment_submitted'
+    | 'final_payment_confirmed'
   title: string
   body: string
   actionUrl?: string | null

@@ -284,7 +284,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
       setEditDepositType(business.depositType || 'none')
       setEditDepositValue(String(business.depositValue ?? 0))
       setEditCancelHours(String(business.cancellationWindowHours ?? 12))
-      setClabeInput(business.clabePayout || '')
+      setClabeInput(business.speiClabe || business.clabePayout || '')
 
       setStorefrontPrimaryColor(business.primaryColor || p.primaryColor)
       setStorefrontAccentColor(business.accentColor || p.accentColor)
@@ -2085,28 +2085,41 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             </div>
 
             {/* CLABE */}
-            <div className="glass-card rounded-2xl p-5">
-              <div className="flex items-center justify-between mb-3">
+            <div className="glass-card rounded-2xl p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="text-sm font-bold text-white">Cuenta bancaria receptora (CLABE)</p>
-                  <p className="text-xs text-[#8B93A7]">Los depósitos de tus reservas en línea se envían a esta cuenta</p>
+                  <p className="text-xs text-[#8B93A7]">
+                    {business?.speiBankName || 'Banco por configurar'} · {business?.speiBeneficiary || business?.name}
+                  </p>
                 </div>
-                {!editingClabe && (
+                <div className="flex items-center gap-2">
                   <button
-                    onClick={() => setEditingClabe(true)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl btn-glass text-xs font-semibold text-[#E8C875] cursor-pointer"
+                    type="button"
+                    onClick={() => setSection('perfil')}
+                    className="px-3 py-1.5 rounded-xl btn-glass text-xs font-semibold text-[#C7CFDF] hover:text-white cursor-pointer"
                   >
-                    <Pencil className="w-3.5 h-3.5" /> Editar CLABE
+                    Configurar banco y reglas SPEI
                   </button>
-                )}
+                  {!editingClabe && (
+                    <button
+                      onClick={() => setEditingClabe(true)}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl btn-glass text-xs font-semibold text-[#E8C875] cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" /> Editar CLABE
+                    </button>
+                  )}
+                </div>
               </div>
 
               {editingClabe ? (
                 <div className="flex flex-wrap items-center gap-2.5 glass-input p-3 rounded-xl">
                   <input
                     type="text"
+                    inputMode="numeric"
+                    maxLength={18}
                     value={clabeInput}
-                    onChange={e => setClabeInput(e.target.value)}
+                    onChange={e => setClabeInput(e.target.value.replace(/\D/g, '').slice(0, 18))}
                     placeholder="Ingresa los 18 dígitos de tu CLABE"
                     className="bg-transparent text-sm font-mono text-white outline-none flex-1 min-w-[200px]"
                   />
@@ -2127,7 +2140,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               ) : (
                 <div className="glass-subcard p-3.5 rounded-xl flex items-center justify-between">
                   <span className="font-mono text-white text-sm tracking-wider">
-                    {business?.clabePayout || 'Sin CLABE configurada'}
+                    {business?.speiClabe || business?.clabePayout || 'Sin CLABE configurada'}
                   </span>
                   {clabeSaved && <span className="text-xs text-emerald-400 font-semibold">Actualizado</span>}
                 </div>
@@ -2197,7 +2210,9 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                     Saldo en cuenta: ${Number(analytics.platform_balance_due ?? business?.platformBalanceDue ?? 0).toLocaleString()} MXN
                   </h3>
                   <p className="text-xs text-[#8B93A7] mt-0.5 leading-snug">
-                    Cuando tus {personality.clientPlural.toLowerCase()} pagan por transferencia directa a tu cuenta, la cuota correspondiente se compensa automáticamente en los siguientes anticipos con tarjeta.
+                    {business?.cardEnabled === false
+                      ? 'En modo Solo SPEI recibes el 100% directo en tu banco; aquí se registra el saldo de comisiones de plataforma para tu corte semanal.'
+                      : `Cuando tus ${personality.clientPlural.toLowerCase()} pagan por transferencia directa a tu cuenta, la cuota correspondiente se compensa automáticamente en los siguientes anticipos con tarjeta.`}
                   </p>
                 </div>
               </div>

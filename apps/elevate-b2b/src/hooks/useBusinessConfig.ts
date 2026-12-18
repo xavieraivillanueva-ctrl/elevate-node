@@ -50,6 +50,8 @@ export interface BusinessConfig {
   minAdvanceBookingHours: number
   maxAdvanceBookingDays: number
   noshowGraceMinutes: number
+  cardEnabled: boolean
+  speiHoldMinutes: number
   speiEnabled: boolean
   speiBankName?: string | null
   speiClabe?: string | null
@@ -95,6 +97,8 @@ function mapRowToBusinessConfig(data: any): BusinessConfig {
     minAdvanceBookingHours: Number(data.min_advance_booking_hours ?? 2),
     maxAdvanceBookingDays: Number(data.max_advance_booking_days ?? 45),
     noshowGraceMinutes: Number(data.noshow_grace_minutes ?? 20),
+    cardEnabled: data.card_enabled !== false,
+    speiHoldMinutes: Number(data.spei_hold_minutes ?? 60),
     speiEnabled: data.spei_enabled !== false,
     speiBankName: data.spei_bank_name || null,
     speiClabe: data.spei_clabe || data.clabe_payout || null,
@@ -435,14 +439,24 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
 
   const updateClabePayout = async (clabePayout: string) => {
     if (demoGuard() || !business?.id) return false
+    const cleanClabe = clabePayout.replace(/\D/g, '')
+    if (cleanClabe.length !== 18) {
+      setError('La CLABE interbancaria debe tener exactamente 18 dígitos numéricos.')
+      return false
+    }
     setSaving(true)
+    setError(null)
     try {
       const { error: updateError } = await supabase
         .from('businesses')
-        .update({ clabe_payout: clabePayout, updated_at: new Date().toISOString() })
+        .update({
+          clabe_payout: cleanClabe,
+          spei_clabe: cleanClabe,
+          updated_at: new Date().toISOString(),
+        })
         .eq('id', business.id)
       if (updateError) throw updateError
-      setBusiness(prev => prev ? { ...prev, clabePayout } : null)
+      setBusiness(prev => prev ? { ...prev, clabePayout: cleanClabe, speiClabe: cleanClabe } : null)
       return true
     } catch (err: any) {
       setError(translateUserError(err?.message))
@@ -540,6 +554,8 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
     speiBankName: string
     speiBeneficiary: string
     speiClabe: string
+    cardEnabled?: boolean
+    speiHoldMinutes?: number
   }) => {
     if (demoGuard() || !business?.id) return false
     const cleanClabe = payload.speiClabe.replace(/\D/g, '')
@@ -547,6 +563,13 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
       setError('La CLABE interbancaria debe tener exactamente 18 dígitos numéricos.')
       return false
     }
+    const nextHoldMins = payload.speiHoldMinutes !== undefined
+      ? Math.max(15, Math.min(240, Math.round(Number(payload.speiHoldMinutes) || 60)))
+      : (business.speiHoldMinutes ?? 60)
+    const nextCardEnabled = payload.cardEnabled !== undefined
+      ? payload.cardEnabled
+      : (business.cardEnabled !== false)
+
     setSaving(true)
     setError(null)
     try {
@@ -558,6 +581,8 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
           spei_beneficiary: payload.speiBeneficiary.trim() || null,
           spei_clabe: cleanClabe,
           clabe_payout: cleanClabe,
+          card_enabled: nextCardEnabled,
+          spei_hold_minutes: nextHoldMins,
           updated_at: new Date().toISOString(),
         })
         .eq('id', business.id)
@@ -571,6 +596,8 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
               speiBeneficiary: payload.speiBeneficiary.trim() || null,
               speiClabe: cleanClabe,
               clabePayout: cleanClabe,
+              cardEnabled: nextCardEnabled,
+              speiHoldMinutes: nextHoldMins,
             }
           : null
       )

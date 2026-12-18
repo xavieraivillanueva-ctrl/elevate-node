@@ -2,7 +2,8 @@ import React, { useState, useMemo } from 'react'
 import {
   Calendar, Clock, Ban, BellRing, MessageCircle, Check, Play, XCircle,
   Trash2, Plus, RefreshCw, Loader2, User, Copy, CheckCircle2, FileText,
-  UserX, CalendarClock, X, Landmark, ExternalLink, Lock, Utensils, Coffee, Phone, AlertTriangle
+  UserX, CalendarClock, X, Landmark, ExternalLink, Lock, Utensils, Coffee, Phone, AlertTriangle,
+  Banknote, Send
 } from 'lucide-react'
 import { useManageAgenda, type B2BAppointment } from '../hooks/useManageAgenda'
 import type { StaffSpecialist } from '../hooks/useManageStaff'
@@ -39,6 +40,10 @@ const PAYMENT_BADGE: Record<string, { label: string; cls: string }> = {
   credit_issued:  { label: 'Saldo a favor',        cls: 'bg-violet-500/15 text-violet-300 border-violet-400/30' },
   cancelled_hold: { label: 'Garantía liberada',    cls: 'bg-slate-500/15 text-slate-300 border-slate-500/30' },
   en_local:       { label: 'Pago en sucursal',     cls: 'bg-white/[0.06] text-[#C7CFDF] border-white/15' },
+}
+
+function isImageReceipt(url?: string | null): boolean {
+  return Boolean(url && !url.toLowerCase().includes('.pdf'))
 }
 
 function getMinutesSinceStart(dateStr: string, timeSlot: string): number {
@@ -79,6 +84,9 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
     updateAppointmentStatus,
     confirmCheckInWithCapture,
     reviewSpeiPayment,
+    requestFinalPayment,
+    confirmFinalPaymentAndComplete,
+    rejectFinalSpeiReceipt,
     rescheduleAppointmentB2B,
     createBlockedSlot,
     deleteBlockedSlot,
@@ -434,9 +442,13 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                                   ? `Anticipo $${appt.depositPaidAmount.toLocaleString()} · Resta $${appt.remainingBalance.toLocaleString()}`
                                   : 'Pagado con tarjeta')
                               : appt.paymentStatus === 'spei_confirmed'
-                                ? 'Transferencia confirmada'
+                                ? (appt.remainingBalance > 0
+                                    ? `Anticipo SPEI $${appt.depositPaidAmount.toLocaleString()} · Resta $${appt.remainingBalance.toLocaleString()}`
+                                    : `Liquidado por SPEI ($${appt.totalPrice.toLocaleString()})`)
                                 : appt.paymentStatus === 'pending_spei'
-                                  ? 'Pendiente validar transferencia'
+                                  ? (appt.remainingBalance > 0
+                                      ? `Por validar SPEI $${(appt.depositPaidAmount || appt.totalPrice).toLocaleString()} · Resta $${appt.remainingBalance.toLocaleString()}`
+                                      : `Por validar SPEI total ($${appt.totalPrice.toLocaleString()})`)
                                   : 'Pago al asistir'})
                           </span>
                         </p>
@@ -499,48 +511,205 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                       <span className="flex items-center gap-1.5 text-[#8B93A7]"><Phone className="w-3.5 h-3.5 text-[#8B93A7]" /> {appt.clientPhone}</span>
                     </div>
 
-                    {/* Validación de Transferencia */}
+                    {/* Validación de Transferencia Inicial */}
                     {appt.paymentStatus === 'pending_spei' && appt.status === 'confirmada' && (
                       <div className="rounded-xl bg-amber-500/10 border border-amber-400/35 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <Landmark className="w-5 h-5 text-amber-300 shrink-0" />
+                        <div className="flex items-start gap-3 min-w-0">
+                          {isImageReceipt(appt.speiReceiptUrl) ? (
+                            <a
+                              href={appt.speiReceiptUrl!}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="w-12 h-12 rounded-lg overflow-hidden border border-amber-400/40 shrink-0 block"
+                              title="Abrir comprobante en grande"
+                            >
+                              <img src={appt.speiReceiptUrl!} alt="Comprobante SPEI" className="w-full h-full object-cover" />
+                            </a>
+                          ) : (
+                            <Landmark className="w-5 h-5 text-amber-300 shrink-0 mt-0.5" />
+                          )}
                           <div className="min-w-0">
-                            <p className="text-xs font-bold text-amber-200 tabular-nums">
-                              Transferencia por validar · ${appt.totalPrice.toLocaleString()} MXN
-                            </p>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <p className="text-xs font-bold text-amber-200 tabular-nums">
+                                Depósito SPEI por confirmar · ${(appt.depositPaidAmount || appt.totalPrice).toLocaleString()} MXN
+                              </p>
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-400/20 text-amber-200 border border-amber-400/30 tabular-nums">
+                                {appt.remainingBalance > 0
+                                  ? `Anticipo · Restan $${appt.remainingBalance.toLocaleString()}`
+                                  : 'Pago completo'}
+                              </span>
+                            </div>
                             {appt.speiReceiptUrl ? (
                               <a
                                 href={appt.speiReceiptUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="text-[11px] font-semibold text-[#E8C875] underline flex items-center gap-1 mt-0.5"
+                                className="text-[11px] font-semibold text-[#E8C875] underline inline-flex items-center gap-1 mt-1"
                               >
-                                <ExternalLink className="w-3 h-3" /> Ver comprobante adjunto
+                                <ExternalLink className="w-3 h-3" /> Ver comprobante completo
                               </a>
                             ) : (
-                              <p className="text-[11px] text-amber-200/80">
-                                Apartado temporal activo {appt.speiHoldExpiresAt ? `hasta ${new Date(appt.speiHoldExpiresAt).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}` : '(30 min)'}.
+                              <p className="text-[11px] text-amber-200/80 mt-0.5">
+                                Apartado temporal activo {appt.speiHoldExpiresAt ? `hasta ${new Date(appt.speiHoldExpiresAt).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}` : '(60 min)'} sin captura aún.
                               </p>
                             )}
                           </div>
                         </div>
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex items-center gap-2 shrink-0 flex-wrap">
                           <button
                             type="button"
                             disabled={saving}
                             onClick={() => !guardDemo() && reviewSpeiPayment(appt.id, true)}
-                            className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold cursor-pointer"
+                            className="px-3.5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
                           >
-                            Confirmar depósito
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Listo · Confirmar depósito</span>
                           </button>
                           <button
                             type="button"
                             disabled={saving}
                             onClick={() => !guardDemo() && reviewSpeiPayment(appt.id, false)}
-                            className="px-3 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/35 text-rose-300 text-[11px] font-semibold cursor-pointer"
+                            className="px-3 py-2 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/35 text-rose-300 text-[11px] font-semibold cursor-pointer"
                           >
                             Rechazar
                           </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Cobro de Saldo Restante al Finalizar Sesión */}
+                    {appt.status === 'en_curso' && appt.remainingBalance > 0 && (
+                      <div className="rounded-xl bg-sky-500/10 border border-sky-400/35 p-3.5 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <p className="text-xs font-bold text-sky-200 tabular-nums">
+                              Cobro de saldo restante · ${appt.remainingBalance.toLocaleString()} MXN
+                            </p>
+                            <p className="text-[11px] text-[#C7CFDF]">
+                              {appt.finalPaymentStatus === 'none' && 'Pídele a la clienta que elija pagar en efectivo o por transferencia SPEI en su app.'}
+                              {appt.finalPaymentStatus === 'requested' && 'Aviso enviado a la clienta. Esperando que elija Efectivo o Transferencia SPEI...'}
+                              {appt.finalPaymentStatus === 'cash_selected' && `${appt.clientName} eligió pagar $${appt.remainingBalance.toLocaleString()} MXN en efectivo.`}
+                              {appt.finalPaymentStatus === 'spei_submitted' && `${appt.clientName} envió comprobante SPEI por $${appt.remainingBalance.toLocaleString()} MXN.`}
+                            </p>
+                          </div>
+                          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-400/20 text-sky-200 border border-sky-400/30">
+                            {appt.finalPaymentStatus === 'spei_submitted'
+                              ? 'Comprobante por validar'
+                              : appt.finalPaymentStatus === 'cash_selected'
+                                ? 'Efectivo seleccionado'
+                                : appt.finalPaymentStatus === 'requested'
+                                  ? 'Esperando clienta'
+                                  : 'Pendiente de cobro'}
+                          </span>
+                        </div>
+
+                        {appt.finalPaymentStatus === 'spei_submitted' && appt.finalSpeiReceiptUrl && (
+                          <div className="flex items-center gap-3 bg-white/[0.04] rounded-lg p-2.5 border border-white/10">
+                            {isImageReceipt(appt.finalSpeiReceiptUrl) && (
+                              <a
+                                href={appt.finalSpeiReceiptUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="w-12 h-12 rounded-lg overflow-hidden border border-white/20 shrink-0 block"
+                              >
+                                <img src={appt.finalSpeiReceiptUrl} alt="Comprobante saldo restante" className="w-full h-full object-cover" />
+                              </a>
+                            )}
+                            <a
+                              href={appt.finalSpeiReceiptUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-xs font-semibold text-[#E8C875] underline inline-flex items-center gap-1"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" /> Ver comprobante de liquidación
+                            </a>
+                          </div>
+                        )}
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          {appt.finalPaymentStatus === 'none' && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={saving}
+                                onClick={() => !guardDemo() && requestFinalPayment(appt.id)}
+                                className="px-3.5 py-2 rounded-xl btn-gold text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <Send className="w-3.5 h-3.5" />
+                                <span>Solicitar pago restante en app (${appt.remainingBalance.toLocaleString()})</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={saving}
+                                onClick={() => !guardDemo() && confirmFinalPaymentAndComplete(appt.id, 'cash')}
+                                className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <Banknote className="w-3.5 h-3.5" />
+                                <span>Cobrado en efectivo · Finalizar</span>
+                              </button>
+                            </>
+                          )}
+
+                          {appt.finalPaymentStatus === 'requested' && (
+                            <>
+                              {appt.manageToken && (
+                                <button
+                                  type="button"
+                                  onClick={() => openClientWhatsApp(
+                                    appt.clientPhone,
+                                    `Hola ${appt.clientName}, tu sesión de ${appt.serviceName} en ${businessName} está por terminar. Tu saldo restante es de $${appt.remainingBalance.toLocaleString()} MXN. Elige pagar en efectivo o transferencia aquí: https://elevate-b2c.vercel.app/?manage=${appt.manageToken}`
+                                  )}
+                                  className="px-3 py-2 rounded-xl btn-glass text-emerald-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                                >
+                                  <MessageCircle className="w-3.5 h-3.5" />
+                                  <span>Enviar link de cobro por WhatsApp</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                disabled={saving}
+                                onClick={() => !guardDemo() && confirmFinalPaymentAndComplete(appt.id, 'cash')}
+                                className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                                <span>Listo · Recibido en efectivo</span>
+                              </button>
+                            </>
+                          )}
+
+                          {appt.finalPaymentStatus === 'cash_selected' && (
+                            <button
+                              type="button"
+                              disabled={saving}
+                              onClick={() => !guardDemo() && confirmFinalPaymentAndComplete(appt.id, 'cash')}
+                              className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                              <span>Listo · Confirmar efectivo y finalizar</span>
+                            </button>
+                          )}
+
+                          {appt.finalPaymentStatus === 'spei_submitted' && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={saving}
+                                onClick={() => !guardDemo() && confirmFinalPaymentAndComplete(appt.id, 'spei_direct')}
+                                className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                                <span>Listo · Confirmar SPEI y finalizar</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={saving}
+                                onClick={() => !guardDemo() && rejectFinalSpeiReceipt(appt.id)}
+                                className="px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/35 text-rose-300 text-[11px] font-semibold cursor-pointer"
+                              >
+                                Rechazar comprobante
+                              </button>
+                            </>
+                          )}
                         </div>
                       </div>
                     )}
@@ -551,25 +720,31 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                         <button
                           disabled={saving}
                           onClick={() => !guardDemo() && confirmCheckInWithCapture(appt)}
-                          className="px-3.5 py-2 rounded-xl btn-gold text-xs flex items-center gap-1.5 cursor-pointer"
+                          className={`px-3.5 py-2 rounded-xl text-xs flex items-center gap-1.5 cursor-pointer ${
+                            appt.paymentStatus === 'pending_spei'
+                              ? 'btn-glass text-[#E8C875] border border-amber-400/35'
+                              : 'btn-gold'
+                          }`}
                         >
                           <Play className="w-3.5 h-3.5" />
                           <span>
                             {appt.paymentStatus === 'authorized'
                               ? 'Confirmar llegada y cobrar anticipo'
-                              : 'Confirmar llegada e iniciar'}
+                              : appt.paymentStatus === 'pending_spei'
+                                ? 'Iniciar sesión (sin validar SPEI)'
+                                : 'Confirmar llegada e iniciar'}
                           </span>
                         </button>
                       )}
 
-                      {appt.status === 'en_curso' && (
+                      {appt.status === 'en_curso' && appt.remainingBalance <= 0 && (
                         <button
                           disabled={saving}
                           onClick={() => !guardDemo() && updateAppointmentStatus(appt.id, 'completada')}
                           className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                         >
                           <Check className="w-3.5 h-3.5" />
-                          <span>Finalizar cita</span>
+                          <span>Finalizar cita (100% liquidada)</span>
                         </button>
                       )}
 

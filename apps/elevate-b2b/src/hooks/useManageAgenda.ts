@@ -3,8 +3,11 @@ import { supabase, supabaseUrl, supabaseAnonKey } from '../lib/supabase'
 import type {
   BlockedSlot,
   ExtendedPaymentStatus,
+  FinalPaymentMethod,
+  FinalPaymentStatus,
   PaymentCaptureMode,
   PaymentMethodType,
+  SpeiPaymentOption,
   WaitlistEntry,
 } from '../types'
 import { DEMO_APPOINTMENTS } from '../data/demoSandbox'
@@ -38,10 +41,15 @@ export interface B2BAppointment {
   completedAt?: string | null
   paymentMethod: PaymentMethodType
   paymentCaptureMode: PaymentCaptureMode
+  speiPaymentOption: SpeiPaymentOption
   stripePaymentIntentId?: string | null
   speiReceiptUrl?: string | null
   speiHoldExpiresAt?: string | null
   creditAppliedAmount: number
+  finalPaymentStatus: FinalPaymentStatus
+  finalPaymentMethod?: FinalPaymentMethod | null
+  finalSpeiReceiptUrl?: string | null
+  finalAmountPaid: number
   noshowAutoCapturedAt?: string | null
   paymentStatus: ExtendedPaymentStatus
   status: B2BAppointmentStatus
@@ -82,8 +90,9 @@ export function useManageAgenda(businessId?: string) {
             remaining_balance, manage_token,
             reminder_24h_sent, reminder_2h_sent,
             checked_in_at, completed_at,
-            payment_method, payment_capture_mode, stripe_payment_intent_id,
+            payment_method, payment_capture_mode, spei_payment_option, stripe_payment_intent_id,
             spei_receipt_url, spei_hold_expires_at, credit_applied_amount,
+            final_payment_status, final_payment_method, final_spei_receipt_url, final_amount_paid,
             noshow_auto_captured_at,
             payment_status, status, created_at,
             services ( name ),
@@ -138,10 +147,15 @@ export function useManageAgenda(businessId?: string) {
           completedAt: a.completed_at || null,
           paymentMethod: (a.payment_method || 'card') as PaymentMethodType,
           paymentCaptureMode: (a.payment_capture_mode || 'automatic') as PaymentCaptureMode,
+          speiPaymentOption: (a.spei_payment_option || 'deposit') as SpeiPaymentOption,
           stripePaymentIntentId: a.stripe_payment_intent_id || null,
           speiReceiptUrl: a.spei_receipt_url || null,
           speiHoldExpiresAt: a.spei_hold_expires_at || null,
           creditAppliedAmount: Number(a.credit_applied_amount || 0),
+          finalPaymentStatus: (a.final_payment_status || 'none') as FinalPaymentStatus,
+          finalPaymentMethod: (a.final_payment_method || null) as FinalPaymentMethod | null,
+          finalSpeiReceiptUrl: a.final_spei_receipt_url || null,
+          finalAmountPaid: Number(a.final_amount_paid || 0),
           noshowAutoCapturedAt: a.noshow_auto_captured_at || null,
           paymentStatus: (a.payment_status || 'pendiente') as ExtendedPaymentStatus,
           status: (a.status || 'confirmada') as B2BAppointmentStatus,
@@ -298,6 +312,73 @@ export function useManageAgenda(businessId?: string) {
     }
   }
 
+  const requestFinalPayment = async (appointmentId: string) => {
+    setSaving(true)
+    setError(null)
+    try {
+      const { data, error: rpcErr } = await supabase.rpc('request_final_payment', {
+        p_appointment_id: appointmentId,
+      })
+      if (rpcErr) throw rpcErr
+      if (!data?.ok) {
+        throw new Error(data?.error || 'No se pudo enviar la solicitud de cobro restante')
+      }
+      await fetchAll()
+      return true
+    } catch (err: any) {
+      setError(translateUserError(err?.message, 'Error al solicitar cobro restante'))
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const confirmFinalPaymentAndComplete = async (
+    appointmentId: string,
+    method?: 'cash' | 'spei_direct'
+  ) => {
+    setSaving(true)
+    setError(null)
+    try {
+      const { data, error: rpcErr } = await supabase.rpc('confirm_final_payment_and_complete', {
+        p_appointment_id: appointmentId,
+        p_method: method ?? null,
+      })
+      if (rpcErr) throw rpcErr
+      if (!data?.ok) {
+        throw new Error(data?.error || 'No se pudo confirmar la liquidación final')
+      }
+      await fetchAll()
+      return true
+    } catch (err: any) {
+      setError(translateUserError(err?.message, 'Error al confirmar liquidación final'))
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const rejectFinalSpeiReceipt = async (appointmentId: string) => {
+    setSaving(true)
+    setError(null)
+    try {
+      const { data, error: rpcErr } = await supabase.rpc('reject_final_spei_receipt', {
+        p_appointment_id: appointmentId,
+      })
+      if (rpcErr) throw rpcErr
+      if (!data?.ok) {
+        throw new Error(data?.error || 'No se pudo rechazar el comprobante final')
+      }
+      await fetchAll()
+      return true
+    } catch (err: any) {
+      setError(translateUserError(err?.message, 'Error al rechazar comprobante final'))
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const rescheduleAppointmentB2B = async (
     appointmentId: string,
     newDate: string,
@@ -441,6 +522,9 @@ export function useManageAgenda(businessId?: string) {
     updateAppointmentStatus,
     confirmCheckInWithCapture,
     reviewSpeiPayment,
+    requestFinalPayment,
+    confirmFinalPaymentAndComplete,
+    rejectFinalSpeiReceipt,
     rescheduleAppointmentB2B,
     createBlockedSlot,
     deleteBlockedSlot,

@@ -9,13 +9,60 @@ interface AppointmentsPageProps {
   onManageAppointment?: (manageToken: string) => void
 }
 
-function getPaymentBadge(status: string, remainingBalance: number) {
+function getPaymentBadge(
+  status: string,
+  remainingBalance: number,
+  apptStatus?: string,
+  finalPaymentStatus?: string
+) {
+  if (apptStatus === 'en_curso') {
+    if (finalPaymentStatus === 'spei_submitted') {
+      return {
+        label: 'Saldo SPEI en revisión',
+        cls: 'bg-amber-50 text-amber-800 border-amber-200',
+        paid: false,
+      }
+    }
+    if (finalPaymentStatus === 'cash_selected') {
+      return {
+        label: 'Efectivo por confirmar',
+        cls: 'bg-sky-50 text-sky-700 border-sky-200',
+        paid: false,
+      }
+    }
+    if (finalPaymentStatus === 'requested' && remainingBalance > 0) {
+      return {
+        label: `En sesión · Pagar $${remainingBalance.toLocaleString()}`,
+        cls: 'bg-amber-50 text-amber-900 border-amber-300',
+        paid: false,
+      }
+    }
+    if (remainingBalance <= 0) {
+      return {
+        label: 'En sesión · 100% pagado',
+        cls: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        paid: true,
+      }
+    }
+    return {
+      label: `En sesión · Restan $${remainingBalance.toLocaleString()}`,
+      cls: 'bg-sky-50 text-sky-700 border-sky-200',
+      paid: true,
+    }
+  }
+  if (apptStatus === 'completada') {
+    return {
+      label: 'Completada · Liquidado',
+      cls: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+      paid: true,
+    }
+  }
   switch (status) {
     case 'pagado':
     case 'captured':
     case 'spei_confirmed':
       return {
-        label: remainingBalance > 0 ? 'Anticipo pagado' : 'Pagado',
+        label: remainingBalance > 0 ? 'Anticipo confirmado' : 'Pagado',
         cls: 'bg-emerald-50 text-emerald-700 border-emerald-200',
         paid: true,
       }
@@ -114,8 +161,15 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({ onExplore, o
         ) : (
           <div className="space-y-3.5">
             {appointments.map((appt) => {
-              const payBadge = getPaymentBadge(appt.paymentStatus, appt.remainingBalance)
+              const payBadge = getPaymentBadge(
+                appt.paymentStatus,
+                appt.remainingBalance,
+                appt.status,
+                appt.finalPaymentStatus
+              )
               const isCancelled = appt.status === 'cancelada' || appt.status === 'no_show'
+              const isInSessionPayable = appt.status === 'en_curso' && appt.remainingBalance > 0
+              const needsSpeiReceipt = appt.status === 'confirmada' && appt.paymentStatus === 'pending_spei' && !appt.speiReceiptUrl
               return (
                 <div
                   key={appt.id}
@@ -165,19 +219,33 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({ onExplore, o
                       <span className="font-bold text-sm text-[#0A1628]">${appt.totalPrice.toLocaleString()} MXN</span>
                       {appt.remainingBalance > 0 && appt.depositPaidAmount > 0 && (
                         <span className="text-[11px] text-[#5C6D85] ml-2">
-                          (Restan ${appt.remainingBalance.toLocaleString()} al asistir)
+                          (Restan ${appt.remainingBalance.toLocaleString()} al finalizar)
                         </span>
                       )}
                     </div>
 
-                    {appt.manageToken && appt.status === 'confirmada' && onManageAppointment && (
+                    {appt.manageToken && !isCancelled && onManageAppointment && (
                       <button
                         type="button"
                         onClick={() => onManageAppointment(appt.manageToken!)}
-                        className="px-3 py-1.5 rounded-xl bg-[#0A1628] text-[#F4D584] text-[11px] font-semibold flex items-center gap-1.5 hover:opacity-90 transition cursor-pointer"
+                        className={`px-3.5 py-2 rounded-xl text-[11px] font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                          isInSessionPayable
+                            ? 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm'
+                            : 'bg-[#0A1628] text-[#F4D584] hover:opacity-90'
+                        }`}
                       >
                         <Settings2 className="w-3.5 h-3.5" />
-                        <span>Gestionar o cambiar</span>
+                        <span>
+                          {isInSessionPayable
+                            ? (appt.finalPaymentStatus === 'spei_submitted' || appt.finalPaymentStatus === 'cash_selected'
+                                ? 'Ver estado de liquidación'
+                                : `Pagar saldo ($${appt.remainingBalance.toLocaleString()})`)
+                            : appt.status === 'completada'
+                              ? 'Ver recibo'
+                              : needsSpeiReceipt
+                                ? 'Subir comprobante'
+                                : 'Gestionar o cambiar'}
+                        </span>
                       </button>
                     )}
                   </div>

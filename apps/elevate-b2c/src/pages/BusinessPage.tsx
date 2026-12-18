@@ -192,8 +192,10 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   const [savedCards, setSavedCards] = useState<SavedCard[]>([])
   const [copiedClabe, setCopiedClabe] = useState(false)
   const [speiFile, setSpeiFile] = useState<File | null>(null)
+  const [speiPreviewUrl, setSpeiPreviewUrl] = useState<string | null>(null)
   const [speiReceiptUrl, setSpeiReceiptUrl] = useState<string | null>(null)
   const [speiBusy, setSpeiBusy] = useState(false)
+  const [speiPlan, setSpeiPlan] = useState<'deposit' | 'full'>('deposit')
   const [creditBusy, setCreditBusy] = useState(false)
   const [confirmedMethodLabel, setConfirmedMethodLabel] = useState<string>('Confirmado')
   const [confirmedCreditToken, setConfirmedCreditToken] = useState<string | null>(null)
@@ -207,18 +209,42 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
 
   const allowVenue = biz.allowPayAtVenue !== false
   const speiEnabled = biz.speiEnabled !== false
+  const cardEnabled = biz.cardEnabled !== false && Boolean(stripePromise)
+  const speiHoldMinutes = Number(biz.speiHoldMinutes ?? 60)
   const hasRequiredDeposit = Boolean(
     biz.depositType && biz.depositType !== 'none' && Number(biz.depositValue || 0) > 0
   )
-  const [payMode, setPayMode] = useState<PayMode>(hasRequiredDeposit || !allowVenue ? 'stripe' : 'venue')
+  const [payMode, setPayMode] = useState<PayMode>(() => {
+    if (hasRequiredDeposit || !allowVenue) {
+      if (cardEnabled) return 'stripe'
+      if (speiEnabled) return 'spei_direct'
+      return 'stripe'
+    }
+    return 'venue'
+  })
 
   useEffect(() => {
     if (hasRequiredDeposit || !allowVenue) {
-      setPayMode(prev => (prev === 'spei_direct' ? 'spei_direct' : 'stripe'))
+      setPayMode(prev => {
+        if (prev === 'spei_direct' && speiEnabled) return 'spei_direct'
+        if (cardEnabled) return 'stripe'
+        if (speiEnabled) return 'spei_direct'
+        return 'stripe'
+      })
     } else {
       setPayMode('venue')
     }
-  }, [hasRequiredDeposit, allowVenue])
+  }, [hasRequiredDeposit, allowVenue, cardEnabled, speiEnabled])
+
+  useEffect(() => {
+    if (!speiFile || !speiFile.type.startsWith('image/')) {
+      setSpeiPreviewUrl(null)
+      return
+    }
+    const objUrl = URL.createObjectURL(speiFile)
+    setSpeiPreviewUrl(objUrl)
+    return () => URL.revokeObjectURL(objUrl)
+  }, [speiFile])
 
   useEffect(() => {
     if (!userId) {
@@ -327,6 +353,10 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
 
   const totalChargeToday = Math.round(((hasRequiredDeposit ? depositAmount : fullPrice) + serviceFeeAmount) * 100) / 100
   const remainingBalance = Math.max(0, Math.round((fullPrice - depositAmount) * 100) / 100)
+  const canSplitSpeiDeposit = hasRequiredDeposit && depositAmount > 0 && depositAmount < fullPrice
+  const effectiveSpeiPlan: 'deposit' | 'full' = canSplitSpeiDeposit ? speiPlan : 'full'
+  const speiAmountToPay = effectiveSpeiPlan === 'deposit' ? depositAmount : fullPrice
+  const speiRemainingAmount = Math.max(0, Math.round((fullPrice - speiAmountToPay) * 100) / 100)
   const cancelWindowHours = biz.cancellationWindowHours ?? 24
 
   const selectedSlot = dateSlots.find(s => s.fullDateStr === selectedDateStr) || dateSlots[0]
@@ -368,6 +398,9 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
     setWlError(null)
     setPendingManageToken(makeBookingToken())
     setInstallHint(null)
+    setSpeiFile(null)
+    setSpeiReceiptUrl(null)
+    setSpeiPlan('deposit')
     resetBooking2()
   }
 
@@ -514,7 +547,15 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
         setSpeiReceiptUrl(uploadedReceiptUrl)
       }
 
-      const holdExpires = new Date(Date.now() + (uploadedReceiptUrl ? 12 * 60 : 30) * 60 * 1000).toISOString()
+      try {
+        localStorage.setItem('elevate_b2c_phone', clientPhone.trim())
+      } catch {
+        // ignore storage errors
+      }
+
+      const holdExpires = new Date(
+        Date.now() + (uploadedReceiptUrl ? 24 * 60 : speiHoldMinutes) * 60 * 1000
+      ).toISOString()
       const token = await insertAppointment({
         businessId: biz.id,
         businessSlug: biz.slug,
@@ -527,11 +568,12 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
         appointmentDate: selectedSlot.fullDateStr,
         timeSlot: selectedTime,
         totalPrice: selectedService.price,
-        depositPaidAmount: selectedService.price,
+        depositPaidAmount: speiAmountToPay,
         serviceFeeAmount: 0,
-        remainingBalance: 0,
+        remainingBalance: speiRemainingAmount,
         paymentMethod: 'spei_direct',
         paymentCaptureMode: 'none',
+        speiPaymentOption: effectiveSpeiPlan,
         paymentStatus: 'pending_spei',
         speiReceiptUrl: uploadedReceiptUrl,
         speiHoldExpiresAt: holdExpires,
@@ -540,8 +582,10 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
       if (token) {
         setConfirmedMethodLabel(
           uploadedReceiptUrl
-            ? 'Transferencia enviada para validación'
-            : 'Apartado temporal por transferencia (30 min)'
+            ? (effectiveSpeiPlan === 'deposit'
+                ? 'Anticipo SPEI enviado · En validación'
+                : 'Pago completo SPEI enviado · En validación')
+            : `Apartado temporal SPEI (${speiHoldMinutes} min para subir comprobante)`
         )
         setStep('step5')
       }
@@ -1141,26 +1185,34 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                   <span className="font-bold text-[#0A1628]">${fullPrice.toLocaleString()} MXN</span>
                 </div>
 
-                {payMode === 'stripe' && (hasRequiredDeposit || serviceFeeAmount > 0) && (
+                {(payMode === 'stripe' || payMode === 'spei_direct') && (hasRequiredDeposit || serviceFeeAmount > 0 || payMode === 'spei_direct') && (
                   <div className="mt-2 pt-2 border-t border-dashed border-[#0A1628]/12 space-y-1.5 text-xs tabular-nums">
                     <div className="flex justify-between text-emerald-700 font-semibold">
-                      <span>Anticipo para apartar tu lugar</span>
-                      <span>${(hasRequiredDeposit ? depositAmount : fullPrice).toLocaleString()} MXN</span>
+                      <span>
+                        {payMode === 'spei_direct'
+                          ? (effectiveSpeiPlan === 'deposit' ? 'Anticipo SPEI a transferir hoy' : 'Pago completo SPEI hoy')
+                          : 'Anticipo para apartar tu lugar'}
+                      </span>
+                      <span>
+                        ${(payMode === 'spei_direct' ? speiAmountToPay : (hasRequiredDeposit ? depositAmount : fullPrice)).toLocaleString()} MXN
+                      </span>
                     </div>
-                    {serviceFeeAmount > 0 && (
+                    {payMode === 'stripe' && serviceFeeAmount > 0 && (
                       <div className="flex justify-between text-[#5C6D85]">
                         <span>Tarifa de reservación en línea</span>
                         <span>${serviceFeeAmount.toLocaleString()} MXN</span>
                       </div>
                     )}
                     <div className="flex justify-between text-base font-bold text-[#0A1628] pt-1 border-t border-[#0A1628]/8">
-                      <span>Total a pagar hoy</span>
-                      <span className="text-[#9E7312]">${totalChargeToday.toLocaleString()} MXN</span>
+                      <span>Total a {payMode === 'spei_direct' ? 'transferir' : 'pagar'} hoy</span>
+                      <span className="text-[#9E7312]">
+                        ${(payMode === 'spei_direct' ? speiAmountToPay : totalChargeToday).toLocaleString()} MXN
+                      </span>
                     </div>
-                    {remainingBalance > 0 && (
+                    {(payMode === 'spei_direct' ? speiRemainingAmount : remainingBalance) > 0 && (
                       <div className="flex justify-between text-[#0A1628] font-semibold bg-[#0A1628]/[0.04] rounded-xl px-3 py-2">
-                        <span>Saldo pendiente al asistir</span>
-                        <span>${remainingBalance.toLocaleString()} MXN</span>
+                        <span>Saldo restante al finalizar tu sesión</span>
+                        <span>${(payMode === 'spei_direct' ? speiRemainingAmount : remainingBalance).toLocaleString()} MXN</span>
                       </div>
                     )}
                   </div>
@@ -1227,62 +1279,85 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                 </div>
               )}
 
-              <div className={`grid gap-2.5 ${allowVenue && !hasRequiredDeposit ? 'grid-cols-3' : 'grid-cols-2'}`}>
-                {stripePromise && (
-                  <button
-                    type="button"
-                    onClick={() => setPayMode('stripe')}
-                    style={payMode === 'stripe' ? { backgroundColor: primaryCol, color: primaryTextCol, borderColor: primaryCol } : undefined}
-                    className={`p-3.5 rounded-2xl border text-left transition flex flex-col gap-1 cursor-pointer ${
-                      payMode === 'stripe'
-                        ? 'shadow-md'
-                        : 'glass-card-light text-[#0A1628]'
-                    }`}
-                  >
-                    <CreditCard className="w-4 h-4" style={{ color: accentCol }} />
-                    <span className="text-xs font-bold leading-tight">
-                      {savedCards.length > 0 ? 'Tarjeta guardada' : 'Pago con tarjeta'}
-                    </span>
-                    <span className="text-[10px] opacity-80 tabular-nums">
-                      ${totalChargeToday.toLocaleString()} {captureModePreview === 'manual' ? '· Respaldo' : '· Anticipo'}
-                    </span>
-                  </button>
-                )}
+              {!cardEnabled && speiEnabled && !allowVenue ? (
+                <div className="flex items-center justify-between gap-2 px-4 py-3 rounded-2xl border border-[#0A1628]/15 bg-white/80">
+                  <div className="flex items-center gap-2.5">
+                    <Landmark className="w-4 h-4 shrink-0" style={{ color: accentCol }} />
+                    <div>
+                      <p className="text-xs font-bold text-[#0A1628]">Transferencia SPEI directa · Sin comisiones</p>
+                      <p className="text-[11px] text-[#5C6D85]">Elige pagar solo el anticipo o liquidar el total del servicio</p>
+                    </div>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                    $0 comisión
+                  </span>
+                </div>
+              ) : (
+                <div className={`grid gap-2.5 ${
+                  [cardEnabled, speiEnabled, allowVenue && !hasRequiredDeposit].filter(Boolean).length === 3
+                    ? 'grid-cols-3'
+                    : [cardEnabled, speiEnabled, allowVenue && !hasRequiredDeposit].filter(Boolean).length === 2
+                      ? 'grid-cols-2'
+                      : 'grid-cols-1'
+                }`}>
+                  {cardEnabled && (
+                    <button
+                      type="button"
+                      onClick={() => setPayMode('stripe')}
+                      style={payMode === 'stripe' ? { backgroundColor: primaryCol, color: primaryTextCol, borderColor: primaryCol } : undefined}
+                      className={`p-3.5 rounded-2xl border text-left transition flex flex-col gap-1 cursor-pointer ${
+                        payMode === 'stripe'
+                          ? 'shadow-md'
+                          : 'glass-card-light text-[#0A1628]'
+                      }`}
+                    >
+                      <CreditCard className="w-4 h-4" style={{ color: accentCol }} />
+                      <span className="text-xs font-bold leading-tight">
+                        {savedCards.length > 0 ? 'Tarjeta guardada' : 'Pago con tarjeta'}
+                      </span>
+                      <span className="text-[10px] opacity-80 tabular-nums">
+                        ${totalChargeToday.toLocaleString()} {captureModePreview === 'manual' ? '· Respaldo' : '· Anticipo'}
+                      </span>
+                    </button>
+                  )}
 
-                {speiEnabled && (
-                  <button
-                    type="button"
-                    onClick={() => setPayMode('spei_direct')}
-                    style={payMode === 'spei_direct' ? { backgroundColor: primaryCol, color: primaryTextCol, borderColor: primaryCol } : undefined}
-                    className={`p-3.5 rounded-2xl border text-left transition flex flex-col gap-1 cursor-pointer ${
-                      payMode === 'spei_direct'
-                        ? 'shadow-md'
-                        : 'glass-card-light text-[#0A1628]'
-                    }`}
-                  >
-                    <Landmark className="w-4 h-4" style={{ color: accentCol }} />
-                    <span className="text-xs font-bold leading-tight">Transferencia</span>
-                    <span className="text-[10px] opacity-80">Total · Sin comisiones</span>
-                  </button>
-                )}
+                  {speiEnabled && (
+                    <button
+                      type="button"
+                      onClick={() => setPayMode('spei_direct')}
+                      style={payMode === 'spei_direct' ? { backgroundColor: primaryCol, color: primaryTextCol, borderColor: primaryCol } : undefined}
+                      className={`p-3.5 rounded-2xl border text-left transition flex flex-col gap-1 cursor-pointer ${
+                        payMode === 'spei_direct'
+                          ? 'shadow-md'
+                          : 'glass-card-light text-[#0A1628]'
+                      }`}
+                    >
+                      <Landmark className="w-4 h-4" style={{ color: accentCol }} />
+                      <span className="text-xs font-bold leading-tight">Transferencia SPEI</span>
+                      <span className="text-[10px] opacity-80 tabular-nums">
+                        {canSplitSpeiDeposit ? `Desde $${depositAmount.toLocaleString()} · $0 comisión` : 'Total · Sin comisiones'}
+                      </span>
+                    </button>
+                  )}
 
-                {allowVenue && !hasRequiredDeposit && (
-                  <button
-                    type="button"
-                    onClick={() => setPayMode('venue')}
-                    style={payMode === 'venue' ? { backgroundColor: primaryCol, color: primaryTextCol, borderColor: primaryCol } : undefined}
-                    className={`p-3.5 rounded-2xl border text-left transition flex flex-col gap-1 cursor-pointer ${
-                      payMode === 'venue'
-                        ? 'shadow-md'
-                        : 'glass-card-light text-[#0A1628]'
-                    }`}
-                  >
-                    <Store className="w-4 h-4" style={{ color: accentCol }} />
-                    <span className="text-xs font-bold leading-tight">Pago al asistir</span>
-                    <span className="text-[10px] opacity-80">Aparta sin tarjeta</span>
-                  </button>
-                )}
-              </div>
+                  {allowVenue && !hasRequiredDeposit && (
+                    <button
+                      type="button"
+                      onClick={() => setPayMode('venue')}
+                      style={payMode === 'venue' ? { backgroundColor: primaryCol, color: primaryTextCol, borderColor: primaryCol } : undefined}
+                      className={`p-3.5 rounded-2xl border text-left transition flex flex-col gap-1 cursor-pointer ${
+                        payMode === 'venue'
+                          ? 'shadow-md'
+                          : 'glass-card-light text-[#0A1628]'
+                      }`}
+                    >
+                      <Store className="w-4 h-4" style={{ color: accentCol }} />
+                      <span className="text-xs font-bold leading-tight">Pago al asistir</span>
+                      <span className="text-[10px] opacity-80">Aparta sin tarjeta</span>
+                    </button>
+                  )}
+                </div>
+              )}
 
               {(bookingError || slotConflictMsg) && (
                 <div className="w-full p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-semibold flex items-center justify-center gap-2">
@@ -1297,10 +1372,45 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                     <p className="text-xs font-bold text-[#0A1628]">
                       Transferencia bancaria directa (sin comisiones)
                     </p>
-                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      Apartado 30 min
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                      {speiFile ? 'Protegido 24h al validar' : `Apartado ${speiHoldMinutes} min`}
                     </span>
                   </div>
+
+                  {canSplitSpeiDeposit && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setSpeiPlan('deposit')}
+                        style={effectiveSpeiPlan === 'deposit' ? { backgroundColor: primaryCol, color: primaryTextCol, borderColor: primaryCol } : undefined}
+                        className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                          effectiveSpeiPlan === 'deposit'
+                            ? 'shadow-sm'
+                            : 'bg-white/80 text-[#0A1628] border-[#0A1628]/12'
+                        }`}
+                      >
+                        <p className="text-[11px] font-bold">Solo anticipo</p>
+                        <p className="text-sm font-bold tabular-nums mt-0.5">${depositAmount.toLocaleString()} MXN</p>
+                        <p className="text-[10px] opacity-80 tabular-nums mt-0.5">
+                          Restan ${remainingBalance.toLocaleString()} al finalizar
+                        </p>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSpeiPlan('full')}
+                        style={effectiveSpeiPlan === 'full' ? { backgroundColor: primaryCol, color: primaryTextCol, borderColor: primaryCol } : undefined}
+                        className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                          effectiveSpeiPlan === 'full'
+                            ? 'shadow-sm'
+                            : 'bg-white/80 text-[#0A1628] border-[#0A1628]/12'
+                        }`}
+                      >
+                        <p className="text-[11px] font-bold">Liquidar total</p>
+                        <p className="text-sm font-bold tabular-nums mt-0.5">${fullPrice.toLocaleString()} MXN</p>
+                        <p className="text-[10px] opacity-80 mt-0.5">Servicio 100% pagado hoy</p>
+                      </button>
+                    </div>
+                  )}
 
                   <div className="bg-[#0A1628]/[0.03] border border-[#0A1628]/8 rounded-xl p-3 space-y-2 text-xs">
                     <div className="flex justify-between">
@@ -1330,18 +1440,26 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                       )}
                     </div>
                     <div className="flex justify-between pt-1 border-t border-[#0A1628]/8 text-sm tabular-nums">
-                      <span className="font-semibold text-[#0A1628]">Total del servicio</span>
-                      <span className="font-bold text-[#9E7312]">${fullPrice.toLocaleString()} MXN</span>
+                      <span className="font-semibold text-[#0A1628]">
+                        {effectiveSpeiPlan === 'deposit' ? 'Anticipo a transferir hoy' : 'Total a transferir hoy'}
+                      </span>
+                      <span className="font-bold text-[#9E7312]">${speiAmountToPay.toLocaleString()} MXN</span>
                     </div>
+                    {speiRemainingAmount > 0 && (
+                      <div className="flex justify-between text-[11px] text-[#5C6D85] tabular-nums">
+                        <span>Saldo restante al terminar tu sesión</span>
+                        <span className="font-semibold text-[#0A1628]">${speiRemainingAmount.toLocaleString()} MXN</span>
+                      </div>
+                    )}
                   </div>
 
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     <label className="text-xs font-semibold text-[#0A1628] block">
-                      Comprobante de transferencia (tienes 30 minutos para enviarlo)
+                      Comprobante de transferencia (tienes {speiHoldMinutes} min para enviarlo)
                     </label>
                     <label className="flex items-center justify-center gap-2 w-full py-3 px-4 rounded-xl border-2 border-dashed border-[#0A1628]/20 bg-white/70 hover:border-[#0A1628]/40 cursor-pointer text-xs font-semibold text-[#0A1628] transition">
                       <Upload className="w-4 h-4 text-[#C89624]" />
-                      <span className="truncate">{speiFile ? speiFile.name : 'Adjuntar captura o PDF (opcional ahora)'}</span>
+                      <span className="truncate">{speiFile ? speiFile.name : 'Adjuntar captura o PDF (recomendado)'}</span>
                       <input
                         type="file"
                         accept="image/*,.pdf"
@@ -1349,6 +1467,18 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                         className="hidden"
                       />
                     </label>
+                    {speiPreviewUrl && (
+                      <div className="rounded-xl overflow-hidden border border-[#0A1628]/10 bg-white p-2 flex items-center gap-3">
+                        <img src={speiPreviewUrl} alt="Vista previa comprobante" className="w-12 h-12 rounded-lg object-cover shrink-0" />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[11px] font-bold text-[#0A1628] truncate">{speiFile?.name}</p>
+                          <p className="text-[10px] text-emerald-700">Lista para enviarse al estudio</p>
+                        </div>
+                      </div>
+                    )}
+                    <p className="text-[11px] text-[#5C6D85] leading-snug">
+                      Sube la captura de tu transferencia y <strong>{biz.name}</strong> recibirá un aviso para confirmar tu depósito y validar tu reserva.
+                    </p>
                   </div>
 
                   <button
@@ -1362,7 +1492,11 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                         <Loader2 className="w-4 h-4 animate-spin" /> Apartando horario...
                       </>
                     ) : (
-                      <span>Apartar horario con transferencia (${fullPrice.toLocaleString()} MXN) →</span>
+                      <span>
+                        {speiFile
+                          ? `Enviar comprobante y apartar ($${speiAmountToPay.toLocaleString()} MXN) →`
+                          : `Apartar horario y transferir $${speiAmountToPay.toLocaleString()} MXN →`}
+                      </span>
                     )}
                   </button>
                 </div>
@@ -1492,8 +1626,14 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                 </div>
               </div>
               <div>
-                <h2 className="text-2xl font-bold text-[#0A1628]">Cita confirmada</h2>
-                <p className="text-[#5C6D85] text-sm mt-1">Tu horario ya quedó reservado en la agenda</p>
+                <h2 className="text-2xl font-bold text-[#0A1628]">
+                  {payMode === 'spei_direct' ? 'Lugar apartado · Validando depósito' : 'Cita confirmada'}
+                </h2>
+                <p className="text-[#5C6D85] text-sm mt-1">
+                  {payMode === 'spei_direct'
+                    ? `${biz.name} recibió tu aviso. En cuanto confirme tu transferencia recibirás una notificación de confirmación.`
+                    : 'Tu horario ya quedó reservado en la agenda'}
+                </p>
               </div>
 
               <div className="w-full glass-card-light rounded-2xl p-5 text-left space-y-3">
@@ -1510,16 +1650,25 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                   <span className="font-bold text-[#0A1628]">Precio del servicio</span>
                   <span className="font-bold text-[#9E7312]">${selectedService?.price.toLocaleString()} MXN</span>
                 </div>
-                {payMode === 'stripe' && (hasRequiredDeposit || serviceFeeAmount > 0) && (
+                {(payMode === 'stripe' || payMode === 'spei_direct') && (hasRequiredDeposit || serviceFeeAmount > 0 || payMode === 'spei_direct') && (
                   <div className="space-y-1 text-xs text-[#5C6D85] tabular-nums">
                     <div className="flex justify-between items-center gap-3 flex-wrap">
-                      <span>Anticipo aplicado: ${depositAmount.toLocaleString()} MXN</span>
-                      {serviceFeeAmount > 0 && <span>Tarifa en línea: ${serviceFeeAmount.toLocaleString()} MXN</span>}
+                      <span>
+                        {payMode === 'spei_direct'
+                          ? `Monto a validar por SPEI: $${speiAmountToPay.toLocaleString()} MXN`
+                          : `Anticipo aplicado: $${depositAmount.toLocaleString()} MXN`}
+                      </span>
+                      {payMode === 'stripe' && serviceFeeAmount > 0 && <span>Tarifa en línea: ${serviceFeeAmount.toLocaleString()} MXN</span>}
                     </div>
-                    {remainingBalance > 0 && (
+                    {(payMode === 'spei_direct' ? speiRemainingAmount : remainingBalance) > 0 ? (
                       <div className="flex justify-between font-semibold text-[#0A1628]">
-                        <span>Saldo pendiente al asistir:</span>
-                        <span>${remainingBalance.toLocaleString()} MXN</span>
+                        <span>Saldo restante al terminar tu sesión:</span>
+                        <span>${(payMode === 'spei_direct' ? speiRemainingAmount : remainingBalance).toLocaleString()} MXN</span>
+                      </div>
+                    ) : payMode === 'spei_direct' && (
+                      <div className="flex justify-between font-semibold text-emerald-700">
+                        <span>Estado de liquidación:</span>
+                        <span>Servicio 100% liquidado al validar</span>
                       </div>
                     )}
                   </div>

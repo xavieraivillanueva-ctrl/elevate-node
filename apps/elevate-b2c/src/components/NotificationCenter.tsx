@@ -192,7 +192,10 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
     switch (type) {
       case 'credit_issued':
       case 'spei_confirmed':
+      case 'final_payment_confirmed':
         return <CreditCard className="w-4 h-4 text-emerald-600 shrink-0" />
+      case 'final_payment_requested':
+        return <CreditCard className="w-4 h-4 text-amber-600 shrink-0" />
       case 'noshow_auto':
       case 'cancellation':
         return <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
@@ -208,7 +211,17 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
   }
 
   const popupBanner = popup && (
-    <div className="fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-50 bg-[#0A1628]/95 backdrop-blur-xl text-white border border-[#D8B25A]/45 rounded-2xl p-4 shadow-2xl flex items-start gap-3">
+    <div
+      onClick={() => {
+        if (popup.action_url && onNavigate) {
+          onNavigate(popup.action_url)
+          setPopup(null)
+        }
+      }}
+      className={`fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-50 bg-[#0A1628]/95 backdrop-blur-xl text-white border border-[#D8B25A]/45 rounded-2xl p-4 shadow-2xl flex items-start gap-3 ${
+        popup.action_url ? 'cursor-pointer' : ''
+      }`}
+    >
       <div className="w-9 h-9 rounded-xl bg-[#D8B25A]/20 text-[#F4D584] flex items-center justify-center shrink-0">
         <Bell className="w-4 h-4" />
       </div>
@@ -218,7 +231,10 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
       </div>
       <button
         type="button"
-        onClick={() => setPopup(null)}
+        onClick={(e) => {
+          e.stopPropagation()
+          setPopup(null)
+        }}
         className="text-white/60 hover:text-white p-1 cursor-pointer"
       >
         <X className="w-4 h-4" />

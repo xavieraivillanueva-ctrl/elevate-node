@@ -173,7 +173,7 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
   }
 
   const getIcon = (type: AppNotification['type']) => {
-    if (type === 'spei_receipt_uploaded' || type === 'spei_confirmed') {
+    if (type === 'spei_receipt_uploaded' || type === 'spei_confirmed' || type === 'final_payment_submitted' || type === 'final_payment_confirmed') {
       return <Landmark className="w-4 h-4 text-emerald-400 shrink-0" />
     }
     if (type === 'noshow_auto' || type === 'cancellation') {
@@ -188,7 +188,13 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
   return (
     <>
       {popup && (
-        <div className="fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-50 glass-card-gold rounded-2xl p-4 shadow-2xl flex items-start gap-3">
+        <div
+          onClick={() => {
+            if (onNavigateToAgenda) onNavigateToAgenda()
+            setPopup(null)
+          }}
+          className="fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-50 glass-card-gold rounded-2xl p-4 shadow-2xl flex items-start gap-3 cursor-pointer"
+        >
           <div className="w-9 h-9 rounded-xl bg-[#D8B25A]/15 text-[#D8B25A] flex items-center justify-center shrink-0">
             <Bell className="w-4 h-4" />
           </div>
@@ -198,7 +204,10 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
           </div>
           <button
             type="button"
-            onClick={() => setPopup(null)}
+            onClick={(e) => {
+              e.stopPropagation()
+              setPopup(null)
+            }}
             className="text-[#8B93A7] hover:text-white p-1 cursor-pointer"
           >
             <X className="w-4 h-4" />

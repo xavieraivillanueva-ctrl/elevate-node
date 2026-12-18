@@ -157,6 +157,8 @@ export function useLiveBusiness(identifier: string = 'dary-lashes') {
           minAdvanceBookingHours: Number(bizData.min_advance_booking_hours ?? 2),
           maxAdvanceBookingDays: Number(bizData.max_advance_booking_days ?? 45),
           noshowGraceMinutes: Number(bizData.noshow_grace_minutes ?? 20),
+          cardEnabled: bizData.card_enabled !== false,
+          speiHoldMinutes: Number(bizData.spei_hold_minutes ?? 60),
           speiEnabled: bizData.spei_enabled !== false,
           speiBankName: bizData.spei_bank_name || null,
           speiClabe: bizData.spei_clabe || bizData.clabe_payout || null,

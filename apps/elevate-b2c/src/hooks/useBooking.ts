@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { supabase } from '../lib/supabase'
-import type { ExtendedPaymentStatus, PaymentCaptureMode, PaymentMethodType } from '../types'
+import type { ExtendedPaymentStatus, PaymentCaptureMode, PaymentMethodType, SpeiPaymentOption } from '../types'
 import { translateUserError } from '../lib/uiUtils'
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -22,6 +22,7 @@ export interface BookingPayload {
   remainingBalance?: number
   paymentMethod?: PaymentMethodType
   paymentCaptureMode?: PaymentCaptureMode
+  speiPaymentOption?: SpeiPaymentOption
   paymentStatus?: ExtendedPaymentStatus
   stripePaymentIntentId?: string | null
   speiReceiptUrl?: string | null
@@ -103,6 +104,7 @@ export function useBooking() {
         remaining_balance:        remaining,
         payment_method:           payload.paymentMethod || 'card',
         payment_capture_mode:     payload.paymentCaptureMode || 'automatic',
+        spei_payment_option:      payload.speiPaymentOption || 'deposit',
         payment_status:           payload.paymentStatus || 'en_local',
         stripe_payment_intent_id: payload.stripePaymentIntentId || payload.stripeSessionId || null,
         spei_receipt_url:         payload.speiReceiptUrl || null,

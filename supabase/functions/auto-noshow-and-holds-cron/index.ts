@@ -141,11 +141,11 @@ serve(async (req) => {
       noShowProcessed.push({ id: appt.id, captured, ...(captureError ? { captureError } : {}) })
     }
 
-    // 2. Limpieza de apartados SPEI expirados (30 min sin comprobante)
+    // 2. Limpieza de apartados SPEI expirados (sin comprobante dentro del margen configurado)
     const nowIso = new Date().toISOString()
     const { data: expiredSpeis, error: speiErr } = await supabaseAdmin
       .from('appointments')
-      .select('id, business_id, user_id, client_name, client_phone, appointment_date, time_slot, businesses ( name )')
+      .select('id, business_id, user_id, client_name, client_phone, appointment_date, time_slot, businesses ( name, spei_hold_minutes )')
       .eq('status', 'confirmada')
       .eq('payment_status', 'pending_spei')
       .is('spei_receipt_url', null)
@@ -157,13 +157,14 @@ serve(async (req) => {
 
     const speiExpiredIds: string[] = []
     for (const sAppt of expiredSpeis || []) {
+      const holdMins = Number((sAppt as any).businesses?.spei_hold_minutes ?? 60)
       if (!dryRun) {
         await supabaseAdmin
           .from('appointments')
           .update({
             status: 'cancelada',
             payment_status: 'cancelled_hold',
-            cancellation_reason: 'Apartado SPEI expirado (30 min sin comprobante)',
+            cancellation_reason: `Apartado SPEI expirado (${holdMins} min sin comprobante)`,
           })
           .eq('id', sAppt.id)
 
@@ -176,7 +177,7 @@ serve(async (req) => {
           appointmentId: sAppt.id,
           type: 'cancellation',
           title: 'Apartado SPEI expirado',
-          body: `Pasaron 30 minutos sin recibir tu comprobante para ${bizName} (${sAppt.appointment_date} ${sAppt.time_slot} hrs). El espacio volvió a estar disponible.`,
+          body: `Pasaron ${holdMins} minutos sin recibir tu comprobante para ${bizName} (${sAppt.appointment_date} ${sAppt.time_slot} hrs). El espacio volvió a estar disponible.`,
           actionUrl: '/?tab=inicio',
         })
       }

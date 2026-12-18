@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import {
   Calendar, Clock, MapPin, User, CheckCircle2, XCircle,
-  Loader2, ArrowLeft, RefreshCw, AlertTriangle, Wallet, CreditCard, Upload
+  Loader2, ArrowLeft, RefreshCw, AlertTriangle, Wallet, CreditCard, Upload,
+  Landmark, Copy, Banknote
 } from 'lucide-react'
 import { supabase, supabaseUrl, supabaseAnonKey } from '../lib/supabase'
 import { ElevateLogo } from '../components/ElevateLogo'
@@ -25,9 +26,14 @@ interface ManagedAppointment {
   payment_status: string
   payment_method?: string
   payment_capture_mode?: string
+  spei_payment_option?: 'deposit' | 'full'
   spei_receipt_url?: string | null
   spei_hold_expires_at?: string | null
   credit_applied_amount?: number
+  final_payment_status?: 'none' | 'requested' | 'cash_selected' | 'spei_submitted' | 'paid'
+  final_payment_method?: 'cash' | 'spei_direct' | null
+  final_spei_receipt_url?: string | null
+  final_amount_paid?: number
   status: 'confirmada' | 'en_curso' | 'completada' | 'cancelada' | 'no_show'
   manage_token: string
   cancellation_reason?: string | null
@@ -36,6 +42,10 @@ interface ManagedAppointment {
   business_address: string
   working_hours?: WorkingHours
   cancellation_window_hours: number
+  spei_bank_name?: string | null
+  spei_beneficiary?: string | null
+  spei_clabe?: string | null
+  spei_hold_minutes?: number
   business_whatsapp?: string | null
   service_name: string
   duration_minutes: number
@@ -115,9 +125,15 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
 
   const [showCancelConfirm, setShowCancelConfirm] = useState(false)
   const [cancelReason, setCancelReason] = useState('')
+  const [copiedClabe, setCopiedClabe] = useState(false)
+  const [finalMethodTab, setFinalMethodTab] = useState<'cash' | 'spei_direct'>('spei_direct')
+  const [finalSpeiFile, setFinalSpeiFile] = useState<File | null>(null)
+  const [finalSpeiPreview, setFinalSpeiPreview] = useState<string | null>(null)
+  const [finalBusy, setFinalBusy] = useState(false)
+  const [changingFinalMethod, setChangingFinalMethod] = useState(false)
 
-  const loadAppointment = async () => {
-    setLoading(true)
+  const loadAppointment = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true)
     setErrorMsg(null)
     const { data, error } = await supabase.rpc('get_appointment_by_token', { p_token: token })
     if (error) {
@@ -129,12 +145,37 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
     } else {
       setAppt(data as ManagedAppointment)
     }
-    setLoading(false)
-  }
+    if (!silent) setLoading(false)
+  }, [token])
 
   useEffect(() => {
     loadAppointment()
-  }, [token])
+  }, [loadAppointment])
+
+  useEffect(() => {
+    if (!appt) return
+    const shouldPoll =
+      appt.status === 'en_curso' ||
+      (appt.status === 'confirmada' && appt.payment_status === 'pending_spei')
+    if (!shouldPoll) return
+    const onFocus = () => loadAppointment(true)
+    window.addEventListener('focus', onFocus)
+    const timer = window.setInterval(() => loadAppointment(true), 10000)
+    return () => {
+      window.removeEventListener('focus', onFocus)
+      window.clearInterval(timer)
+    }
+  }, [appt?.status, appt?.payment_status, loadAppointment])
+
+  useEffect(() => {
+    if (!finalSpeiFile || !finalSpeiFile.type.startsWith('image/')) {
+      setFinalSpeiPreview(null)
+      return
+    }
+    const url = URL.createObjectURL(finalSpeiFile)
+    setFinalSpeiPreview(url)
+    return () => URL.revokeObjectURL(url)
+  }, [finalSpeiFile])
 
   const dateOptions = useMemo(() => buildDateOptions(appt?.working_hours), [appt?.working_hours])
 
@@ -171,6 +212,72 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
       setErrorMsg(translateUserError(err?.message, 'No pudimos subir el comprobante.'))
     } finally {
       setUploadingSpei(false)
+    }
+  }
+
+  const handleCopyClabe = async () => {
+    if (!appt?.spei_clabe) return
+    try {
+      await navigator.clipboard.writeText(appt.spei_clabe)
+      setCopiedClabe(true)
+      setTimeout(() => setCopiedClabe(false), 2500)
+    } catch {
+      window.prompt('Copia la CLABE interbancaria:', appt.spei_clabe)
+    }
+  }
+
+  const handleSubmitFinalCash = async () => {
+    if (!appt) return
+    setFinalBusy(true)
+    setErrorMsg(null)
+    setActionMsg(null)
+    try {
+      const { data, error } = await supabase.rpc('submit_final_payment_by_token', {
+        p_token: token,
+        p_method: 'cash',
+        p_receipt_url: null,
+      })
+      if (error || !data?.ok) throw new Error('No pudimos registrar tu pago en efectivo.')
+      setChangingFinalMethod(false)
+      setActionMsg(`Avisamos a ${appt.business_name} que liquidarás $${Number(appt.remaining_balance).toLocaleString()} MXN en efectivo.`)
+      await loadAppointment(true)
+    } catch (err: any) {
+      setErrorMsg(translateUserError(err?.message, 'No pudimos registrar tu método de pago.'))
+    } finally {
+      setFinalBusy(false)
+    }
+  }
+
+  const handleSubmitFinalSpei = async () => {
+    if (!appt || !finalSpeiFile) {
+      setErrorMsg('Adjunta primero la captura o PDF de tu transferencia SPEI.')
+      return
+    }
+    setFinalBusy(true)
+    setErrorMsg(null)
+    setActionMsg(null)
+    try {
+      const ext = finalSpeiFile.name.split('.').pop()?.toLowerCase() || 'jpg'
+      const path = `spei-receipts/${appt.business_id}/final-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`
+      const { error: upErr } = await supabase.storage
+        .from('elevate-media')
+        .upload(path, finalSpeiFile, { contentType: finalSpeiFile.type || 'image/jpeg', upsert: false })
+      if (upErr) throw upErr
+      const { data: pub } = supabase.storage.from('elevate-media').getPublicUrl(path)
+      const { data, error } = await supabase.rpc('submit_final_payment_by_token', {
+        p_token: token,
+        p_method: 'spei_direct',
+        p_receipt_url: pub.publicUrl,
+      })
+      if (error || !data?.ok) throw new Error('No pudimos enviar tu comprobante final.')
+      setFinalSpeiFile(null)
+      setChangingFinalMethod(false)
+      setActionMsg(`Comprobante enviado por $${Number(appt.remaining_balance).toLocaleString()} MXN. ${appt.business_name} lo confirmará en segundos.`)
+      await loadAppointment(true)
+    } catch (err: any) {
+      setErrorMsg(translateUserError(err?.message, 'No pudimos subir tu comprobante de liquidación.'))
+    } finally {
+      setFinalBusy(false)
     }
   }
 
@@ -323,7 +430,7 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
             )}
             <ElevateLogo variant="light" size="sm" showTagline tagline="TU CITA" />
           </div>
-          <button onClick={loadAppointment} className="p-2 rounded-xl hover:bg-[#0A1628]/[0.05] text-[#5C6D85] cursor-pointer" title="Actualizar">
+          <button onClick={() => loadAppointment()} className="p-2 rounded-xl hover:bg-[#0A1628]/[0.05] text-[#5C6D85] cursor-pointer" title="Actualizar">
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
         </div>
@@ -405,15 +512,234 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
               </div>
 
               {appt.status === 'confirmada' && appt.payment_status === 'pending_spei' && (
-                <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 space-y-2">
-                  <p className="text-xs font-bold text-amber-900">
-                    {appt.spei_receipt_url ? 'Comprobante enviado (en validación)' : 'Sube tu comprobante de transferencia para confirmar tu lugar'}
-                  </p>
-                  <label className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-white border border-amber-300 text-xs font-semibold text-[#0A1628] cursor-pointer">
+                <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-amber-900">
+                      {appt.spei_receipt_url
+                        ? 'Comprobante enviado · Esperando confirmación del estudio'
+                        : `Transfiere $${depositAmountDisplay.toLocaleString()} MXN y sube tu captura`}
+                    </p>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 shrink-0">
+                      {appt.spei_receipt_url ? 'En validación' : `${appt.spei_hold_minutes || 60} min margen`}
+                    </span>
+                  </div>
+
+                  {appt.spei_clabe && (
+                    <div className="bg-white/90 border border-amber-200 rounded-xl p-3 space-y-1.5 text-xs">
+                      <div className="flex justify-between">
+                        <span className="text-[#5C6D85]">Banco</span>
+                        <span className="font-semibold text-[#0A1628]">{appt.spei_bank_name || 'Por confirmar'}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-[#5C6D85]">Beneficiario</span>
+                        <span className="font-semibold text-[#0A1628]">{appt.spei_beneficiary || appt.business_name}</span>
+                      </div>
+                      <div className="flex justify-between items-center gap-2 pt-1 border-t border-amber-200/70">
+                        <div className="min-w-0">
+                          <span className="text-[10px] text-[#5C6D85] block">CLABE interbancaria</span>
+                          <span className="font-mono font-bold text-[#0A1628] tracking-wider break-all">{appt.spei_clabe}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleCopyClabe}
+                          className="px-2.5 py-1.5 rounded-lg bg-[#0A1628] text-white text-[11px] font-semibold flex items-center gap-1 shrink-0 cursor-pointer"
+                        >
+                          <Copy className="w-3 h-3" />
+                          <span>{copiedClabe ? 'Copiada' : 'Copiar'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  <label className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-white border border-amber-300 text-xs font-semibold text-[#0A1628] cursor-pointer hover:border-amber-400 transition">
                     {uploadingSpei ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4 text-[#C89624]" />}
-                    <span>{uploadingSpei ? 'Subiendo...' : (appt.spei_receipt_url ? 'Reemplazar comprobante' : 'Subir comprobante')}</span>
+                    <span>{uploadingSpei ? 'Subiendo...' : (appt.spei_receipt_url ? 'Reemplazar comprobante' : 'Subir captura o PDF del pago')}</span>
                     <input type="file" accept="image/*,.pdf" onChange={handleUploadSpeiReceipt} className="hidden" />
                   </label>
+                </div>
+              )}
+
+              {appt.status === 'en_curso' && (
+                Number(appt.remaining_balance) <= 0 ? (
+                  <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center gap-2.5">
+                    <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                    <div>
+                      <p className="font-bold">Servicio 100% liquidado (${Number(appt.total_price).toLocaleString()} MXN)</p>
+                      <p className="text-emerald-800 mt-0.5">No tienes saldo pendiente al finalizar tu sesión. ¡Disfruta tu visita!</p>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-4 rounded-2xl bg-gradient-to-br from-[#0A1628]/[0.04] to-amber-50/70 border border-[#C89624]/40 space-y-3.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="text-[11px] font-bold text-[#9E7312] uppercase tracking-wider">
+                          {appt.final_payment_status === 'requested'
+                            ? 'Solicitud de cierre de sesión'
+                            : 'Liquidación de saldo restante'}
+                        </p>
+                        <h3 className="text-base font-bold text-[#0A1628] tabular-nums mt-0.5">
+                          Restan ${Number(appt.remaining_balance).toLocaleString()} MXN por pagar
+                        </h3>
+                        <p className="text-[11px] text-[#5C6D85] tabular-nums">
+                          Total ${Number(appt.total_price).toLocaleString()} · Ya abonaste ${depositAmountDisplay.toLocaleString()} MXN
+                        </p>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-[#0A1628] text-[#F4D584] shrink-0">
+                        En atención
+                      </span>
+                    </div>
+
+                    {appt.final_payment_status === 'cash_selected' && !changingFinalMethod ? (
+                      <div className="p-3.5 rounded-xl bg-sky-50 border border-sky-200 space-y-2 text-xs text-sky-900">
+                        <p className="font-bold flex items-center gap-1.5">
+                          <Banknote className="w-4 h-4 text-sky-700" />
+                          <span>Elegiste pagar ${Number(appt.remaining_balance).toLocaleString()} MXN en efectivo</span>
+                        </p>
+                        <p>{appt.business_name} confirmará en la app en cuanto reciba el efectivo para cerrar tu cita.</p>
+                        <button
+                          type="button"
+                          onClick={() => { setChangingFinalMethod(true); setFinalMethodTab('spei_direct') }}
+                          className="text-[11px] font-bold text-[#0A1628] underline cursor-pointer"
+                        >
+                          Prefiero pagar por transferencia SPEI
+                        </button>
+                      </div>
+                    ) : appt.final_payment_status === 'spei_submitted' && !changingFinalMethod ? (
+                      <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 space-y-2 text-xs text-amber-900">
+                        <p className="font-bold flex items-center gap-1.5">
+                          <Landmark className="w-4 h-4 text-amber-700" />
+                          <span>Comprobante SPEI de ${Number(appt.remaining_balance).toLocaleString()} MXN enviado</span>
+                        </p>
+                        <p>Esperando a que {appt.business_name} toque Listo para confirmar y finalizar tu sesión.</p>
+                        <button
+                          type="button"
+                          onClick={() => { setChangingFinalMethod(true); setFinalMethodTab('spei_direct') }}
+                          className="text-[11px] font-bold text-[#0A1628] underline cursor-pointer"
+                        >
+                          Reemplazar captura o cambiar a efectivo
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setFinalMethodTab('spei_direct')}
+                            className={`py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition ${
+                              finalMethodTab === 'spei_direct'
+                                ? 'bg-[#0A1628] text-[#F4D584] border-[#0A1628]'
+                                : 'bg-white text-[#0A1628] border-[#0A1628]/12'
+                            }`}
+                          >
+                            <Landmark className="w-3.5 h-3.5" />
+                            <span>Transferencia SPEI</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setFinalMethodTab('cash')}
+                            className={`py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition ${
+                              finalMethodTab === 'cash'
+                                ? 'bg-[#0A1628] text-[#F4D584] border-[#0A1628]'
+                                : 'bg-white text-[#0A1628] border-[#0A1628]/12'
+                            }`}
+                          >
+                            <Banknote className="w-3.5 h-3.5" />
+                            <span>Efectivo</span>
+                          </button>
+                        </div>
+
+                        {finalMethodTab === 'cash' ? (
+                          <div className="bg-white/85 border border-[#0A1628]/10 rounded-xl p-3.5 space-y-3">
+                            <p className="text-xs text-[#132238] leading-snug">
+                              Entrega <strong className="text-[#0A1628]">${Number(appt.remaining_balance).toLocaleString()} MXN</strong> en efectivo directamente a tu especialista y toca el botón para notificarle.
+                            </p>
+                            <button
+                              type="button"
+                              disabled={finalBusy}
+                              onClick={handleSubmitFinalCash}
+                              className="btn-cta w-full py-3 rounded-xl text-xs flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                            >
+                              {finalBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Banknote className="w-4 h-4" />}
+                              <span>Pagar ${Number(appt.remaining_balance).toLocaleString()} MXN en efectivo</span>
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="bg-white/85 border border-[#0A1628]/10 rounded-xl p-3.5 space-y-3">
+                            {appt.spei_clabe && (
+                              <div className="space-y-1.5 text-xs bg-[#0A1628]/[0.03] rounded-xl p-3 border border-[#0A1628]/8">
+                                <div className="flex justify-between">
+                                  <span className="text-[#5C6D85]">Banco</span>
+                                  <span className="font-semibold text-[#0A1628]">{appt.spei_bank_name || 'Por confirmar'}</span>
+                                </div>
+                                <div className="flex justify-between">
+                                  <span className="text-[#5C6D85]">Beneficiario</span>
+                                  <span className="font-semibold text-[#0A1628]">{appt.spei_beneficiary || appt.business_name}</span>
+                                </div>
+                                <div className="flex justify-between items-center gap-2 pt-1 border-t border-[#0A1628]/8">
+                                  <div className="min-w-0">
+                                    <span className="text-[10px] text-[#5C6D85] block">CLABE</span>
+                                    <span className="font-mono font-bold text-[#0A1628] break-all">{appt.spei_clabe}</span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={handleCopyClabe}
+                                    className="px-2.5 py-1.5 rounded-lg bg-[#0A1628] text-white text-[11px] font-semibold flex items-center gap-1 shrink-0 cursor-pointer"
+                                  >
+                                    <Copy className="w-3 h-3" />
+                                    <span>{copiedClabe ? 'Copiada' : 'Copiar'}</span>
+                                  </button>
+                                </div>
+                                <div className="flex justify-between pt-1 border-t border-[#0A1628]/8 font-bold text-[#9E7312] tabular-nums">
+                                  <span>Monto a transferir</span>
+                                  <span>${Number(appt.remaining_balance).toLocaleString()} MXN</span>
+                                </div>
+                              </div>
+                            )}
+
+                            <label className="flex items-center justify-center gap-2 w-full py-2.5 px-3 rounded-xl border-2 border-dashed border-[#0A1628]/20 bg-white cursor-pointer text-xs font-semibold text-[#0A1628]">
+                              <Upload className="w-4 h-4 text-[#C89624]" />
+                              <span className="truncate">{finalSpeiFile ? finalSpeiFile.name : 'Adjuntar captura o PDF de la transferencia'}</span>
+                              <input
+                                type="file"
+                                accept="image/*,.pdf"
+                                onChange={e => setFinalSpeiFile(e.target.files?.[0] || null)}
+                                className="hidden"
+                              />
+                            </label>
+
+                            {finalSpeiPreview && (
+                              <img src={finalSpeiPreview} alt="Vista previa" className="w-full max-h-40 object-contain rounded-xl border border-[#0A1628]/10 bg-slate-50" />
+                            )}
+
+                            <button
+                              type="button"
+                              disabled={finalBusy || !finalSpeiFile}
+                              onClick={handleSubmitFinalSpei}
+                              className="btn-cta w-full py-3 rounded-xl text-xs flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                            >
+                              {finalBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                              <span>Enviar comprobante SPEI (${Number(appt.remaining_balance).toLocaleString()} MXN)</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )
+              )}
+
+              {appt.status === 'completada' && (
+                <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 space-y-1 tabular-nums">
+                  <p className="font-bold flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                    <span>Sesión completada y 100% liquidada</span>
+                  </p>
+                  {Number(appt.final_amount_paid || 0) > 0 && (
+                    <p>
+                      Liquidación final: <strong>${Number(appt.final_amount_paid).toLocaleString()} MXN</strong> (
+                      {appt.final_payment_method === 'spei_direct' ? 'Transferencia SPEI' : 'Efectivo'}).
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -612,22 +938,24 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                       </div>
                     </button>
 
-                    <button
-                      type="button"
-                      disabled={submitting}
-                      onClick={handleCancelToRefund}
-                      className="w-full p-3.5 rounded-2xl border border-[#0A1628]/12 bg-white/75 text-[#0A1628] text-left flex items-center gap-3 cursor-pointer hover:border-rose-300 transition disabled:opacity-50"
-                    >
-                      <CreditCard className="w-5 h-5 text-[#5C6D85] shrink-0" />
-                      <div>
-                        <p className="text-xs font-bold">3. Solicitar devolución a tu tarjeta</p>
-                        <p className="text-[11px] text-[#5C6D85]">
-                          {appt.payment_status === 'authorized'
-                            ? 'Libera la retención bancaria de inmediato.'
-                            : `Reembolsa $${depositAmountDisplay.toLocaleString()} MXN a tu tarjeta en 5 a 10 días hábiles.`}
-                        </p>
-                      </div>
-                    </button>
+                    {appt.can_cancel_with_refund && (
+                      <button
+                        type="button"
+                        disabled={submitting}
+                        onClick={handleCancelToRefund}
+                        className="w-full p-3.5 rounded-2xl border border-[#0A1628]/12 bg-white/75 text-[#0A1628] text-left flex items-center gap-3 cursor-pointer hover:border-rose-300 transition disabled:opacity-50"
+                      >
+                        <CreditCard className="w-5 h-5 text-[#5C6D85] shrink-0" />
+                        <div>
+                          <p className="text-xs font-bold">3. Solicitar devolución a tu tarjeta</p>
+                          <p className="text-[11px] text-[#5C6D85]">
+                            {appt.payment_status === 'authorized'
+                              ? 'Libera la retención bancaria de inmediato.'
+                              : `Reembolsa $${depositAmountDisplay.toLocaleString()} MXN a tu tarjeta en 5 a 10 días hábiles.`}
+                          </p>
+                        </div>
+                      </button>
+                    )}
                   </>
                 )}
 

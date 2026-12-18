@@ -18,6 +18,8 @@ interface PartnerProfileSectionProps {
     speiBankName: string
     speiBeneficiary: string
     speiClabe: string
+    cardEnabled?: boolean
+    speiHoldMinutes?: number
   }) => Promise<boolean>
   onSaveBookingRules: (rules: {
     minAdvanceBookingHours: number
@@ -57,6 +59,8 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
   const [authUser, setAuthUser] = useState<{ id: string; email?: string; avatarUrl?: string; provider?: string } | null>(null)
 
   const [speiEnabled, setSpeiEnabled] = useState(business?.speiEnabled !== false)
+  const [cardEnabled, setCardEnabled] = useState(business?.cardEnabled !== false)
+  const [speiHoldMinutes, setSpeiHoldMinutes] = useState(String(business?.speiHoldMinutes ?? 60))
   const [bankName, setBankName] = useState(business?.speiBankName || '')
   const [beneficiary, setBeneficiary] = useState(business?.speiBeneficiary || partnerName || '')
   const [clabe, setClabe] = useState(business?.speiClabe || business?.clabePayout || '')
@@ -107,6 +111,8 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
   useEffect(() => {
     if (business) {
       setSpeiEnabled(business.speiEnabled !== false)
+      setCardEnabled(business.cardEnabled !== false)
+      setSpeiHoldMinutes(String(business.speiHoldMinutes ?? 60))
       setBankName(business.speiBankName || '')
       setBeneficiary(business.speiBeneficiary || partnerName || '')
       setClabe(business.speiClabe || business.clabePayout || '')
@@ -134,6 +140,8 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
       speiBankName: bankName,
       speiBeneficiary: beneficiary,
       speiClabe: clabeDigits,
+      cardEnabled,
+      speiHoldMinutes: Number(speiHoldMinutes) || 60,
     })
     if (ok) {
       setBankSaved(true)
@@ -263,21 +271,32 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
               <span>Datos bancarios para transferencias y depósitos</span>
             </h3>
             <p className="text-xs text-[#8B93A7] mt-0.5">
-              Se muestra a tus {personality.clientPlural.toLowerCase()} cuando eligen pagar mediante transferencia directa sin comisiones de tarjeta.
+              Tus {personality.clientPlural.toLowerCase()} pueden transferir el anticipo o el total directo a esta CLABE sin comisiones, y tú confirmas manualmente cada depósito.
             </p>
           </div>
-          <label className="flex items-center gap-2 text-xs font-semibold text-white cursor-pointer">
-            <input
-              type="checkbox"
-              checked={speiEnabled}
-              onChange={e => setSpeiEnabled(e.target.checked)}
-              className="accent-[#D8B25A]"
-            />
-            <span>Aceptar transferencia directa</span>
-          </label>
+          <div className="flex flex-wrap items-center gap-4">
+            <label className="flex items-center gap-2 text-xs font-semibold text-white cursor-pointer">
+              <input
+                type="checkbox"
+                checked={speiEnabled}
+                onChange={e => setSpeiEnabled(e.target.checked)}
+                className="accent-[#D8B25A]"
+              />
+              <span>Aceptar transferencia SPEI</span>
+            </label>
+            <label className="flex items-center gap-2 text-xs font-semibold text-[#C7CFDF] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={cardEnabled}
+                onChange={e => setCardEnabled(e.target.checked)}
+                className="accent-[#D8B25A]"
+              />
+              <span>Aceptar tarjeta en línea</span>
+            </label>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
             <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">Banco receptor</label>
             <input
@@ -297,6 +316,20 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
               onChange={e => setBeneficiary(e.target.value)}
               className="w-full glass-input rounded-xl px-3.5 py-2.5 text-xs"
             />
+          </div>
+          <div>
+            <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">Tiempo límite para subir comprobante</label>
+            <select
+              value={speiHoldMinutes}
+              onChange={e => setSpeiHoldMinutes(e.target.value)}
+              className="w-full glass-input rounded-xl px-3.5 py-2.5 text-xs outline-none"
+            >
+              {[30, 45, 60, 90, 120].map(m => (
+                <option key={m} value={String(m)} className="bg-[#12141A]">
+                  {m} minutos (24h al subir captura)
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 

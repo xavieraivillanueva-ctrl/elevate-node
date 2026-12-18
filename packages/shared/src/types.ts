@@ -27,6 +27,12 @@ export type PaymentMethodType = 'card' | 'spei_direct' | 'credit';
 
 export type PaymentCaptureMode = 'manual' | 'automatic' | 'none';
 
+export type SpeiPaymentOption = 'deposit' | 'full';
+
+export type FinalPaymentStatus = 'none' | 'requested' | 'cash_selected' | 'spei_submitted' | 'paid';
+
+export type FinalPaymentMethod = 'cash' | 'spei_direct';
+
 export type ExtendedPaymentStatus =
   | 'pagado'
   | 'pendiente'
@@ -68,7 +74,10 @@ export type NotificationType =
   | 'reschedule'
   | 'spei_receipt_uploaded'
   | 'spei_confirmed'
-  | 'credit_issued';
+  | 'credit_issued'
+  | 'final_payment_requested'
+  | 'final_payment_submitted'
+  | 'final_payment_confirmed';
 
 export interface AppNotification {
   id: string;
@@ -160,6 +169,8 @@ export interface Business {
   minAdvanceBookingHours?: number;
   maxAdvanceBookingDays?: number;
   noshowGraceMinutes?: number;
+  cardEnabled?: boolean;
+  speiHoldMinutes?: number;
   speiEnabled?: boolean;
   speiBankName?: string | null;
   speiClabe?: string | null;
@@ -282,9 +293,11 @@ export interface BusinessAnalytics {
   total_maintenance_fees?: number;
   total_setup_installments?: number;
   net_business_deposits?: number;
+  final_payments_collected?: number;
   authorized_deposits_pending?: number;
   platform_balance_due?: number;
   pending_spei_count?: number;
+  pending_final_spei_count?: number;
   total_appointments: number;
   today_appointments: number;
   confirmed_count: number;
@@ -331,10 +344,15 @@ export interface Appointment {
   paymentStatus: ExtendedPaymentStatus;
   paymentMethod?: PaymentMethodType;
   paymentCaptureMode?: PaymentCaptureMode;
+  speiPaymentOption?: SpeiPaymentOption;
   stripePaymentIntentId?: string | null;
   speiReceiptUrl?: string | null;
   speiHoldExpiresAt?: string | null;
   creditAppliedAmount?: number;
+  finalPaymentStatus?: FinalPaymentStatus;
+  finalPaymentMethod?: FinalPaymentMethod | null;
+  finalSpeiReceiptUrl?: string | null;
+  finalAmountPaid?: number;
   noshowAutoCapturedAt?: string | null;
   status: 'confirmada' | 'en_curso' | 'completada' | 'cancelada' | 'no_show';
   stripeSessionId?: string | null;

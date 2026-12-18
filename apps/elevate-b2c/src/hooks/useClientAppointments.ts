@@ -1,6 +1,11 @@
-﻿import { useState, useEffect } from 'react'
+﻿import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '../lib/supabase'
-import type { ExtendedPaymentStatus } from '../types'
+import type {
+  ExtendedPaymentStatus,
+  FinalPaymentMethod,
+  FinalPaymentStatus,
+  SpeiPaymentOption,
+} from '../types'
 import { translateUserError } from '../lib/uiUtils'
 
 export interface ClientAppointment {
@@ -16,6 +21,11 @@ export interface ClientAppointment {
   serviceFeeAmount?: number
   remainingBalance: number
   manageToken?: string
+  speiPaymentOption?: SpeiPaymentOption
+  speiReceiptUrl?: string | null
+  finalPaymentStatus?: FinalPaymentStatus
+  finalPaymentMethod?: FinalPaymentMethod | null
+  finalAmountPaid?: number
   paymentStatus: ExtendedPaymentStatus
   status: 'confirmada' | 'en_curso' | 'completada' | 'cancelada' | 'no_show'
   createdAt: string
@@ -26,7 +36,7 @@ export function useClientAppointments() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  const fetchAppointments = async () => {
+  const fetchAppointments = useCallback(async () => {
     setLoading(true)
     setError(null)
 
@@ -44,6 +54,11 @@ export function useClientAppointments() {
           deposit_paid_amount,
           remaining_balance,
           manage_token,
+          spei_payment_option,
+          spei_receipt_url,
+          final_payment_status,
+          final_payment_method,
+          final_amount_paid,
           payment_status,
           status,
           created_at,
@@ -68,6 +83,11 @@ export function useClientAppointments() {
           depositPaidAmount: Number(a.deposit_paid_amount || 0),
           remainingBalance: Number(a.remaining_balance || 0),
           manageToken: a.manage_token || undefined,
+          speiPaymentOption: (a.spei_payment_option || 'deposit') as SpeiPaymentOption,
+          speiReceiptUrl: a.spei_receipt_url || null,
+          finalPaymentStatus: (a.final_payment_status || 'none') as FinalPaymentStatus,
+          finalPaymentMethod: (a.final_payment_method || null) as FinalPaymentMethod | null,
+          finalAmountPaid: Number(a.final_amount_paid || 0),
           paymentStatus: a.payment_status || 'en_local',
           status: a.status || 'confirmada',
           createdAt: a.created_at,
@@ -80,11 +100,31 @@ export function useClientAppointments() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [])
 
   useEffect(() => {
     fetchAppointments()
-  }, [])
+    let channel: ReturnType<typeof supabase.channel> | null = null
+    let mounted = true
+
+    supabase.auth.getUser().then(({ data }) => {
+      const uid = data?.user?.id
+      if (!mounted || !uid) return
+      channel = supabase
+        .channel(`b2c-appts-${uid}`)
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'appointments', filter: `user_id=eq.${uid}` },
+          () => fetchAppointments()
+        )
+        .subscribe()
+    })
+
+    return () => {
+      mounted = false
+      if (channel) supabase.removeChannel(channel)
+    }
+  }, [fetchAppointments])
 
   return {
     appointments,
