@@ -2,14 +2,14 @@ import React, { useState, useMemo, useEffect, useRef } from 'react'
 import {
   ArrowLeft, MapPin, Clock, Star, ChevronRight, Check, Calendar,
   Loader2, Crown, BellRing, CreditCard, Store, AlertTriangle, Copy,
-  Lock, ShieldCheck, Tag, Landmark, Upload, Wallet, Zap, CheckCircle2, Info,
-  Download, Settings2, Navigation
+  Lock, ShieldCheck, Tag, Landmark, Upload, CheckCircle2, Info,
+  Download, Settings2
 } from 'lucide-react'
 import { ElevateLogo } from '../components/ElevateLogo'
 import { CategoryIcon } from '../components/CategoryIcon'
+import { DirectionsButton } from '../components/DirectionsButton'
 import { getReadableTextColor, translateUserError } from '../lib/uiUtils'
-import { openDirections, hasNavigableLocation } from '../lib/navigation'
-import { CATEGORIES, type Business, type PaymentCaptureMode, type SavedCard, type Service, type ServiceEligibility, type StaffMember } from '../types'
+import { CATEGORIES, type Business, type PaymentCaptureMode, type Service, type ServiceEligibility, type StaffMember } from '../types'
 import { useBooking } from '../hooks/useBooking'
 import { useLiveBusiness } from '../hooks/useLiveBusiness'
 import { useAvailability, getDaySchedule, registerWaitlist } from '../hooks/useAvailability'
@@ -202,6 +202,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   })
   const [selectedTime, setSelectedTime] = useState<string | null>(null)
   const [bannerIdx, setBannerIdx] = useState(0)
+  const [homeTab, setHomeTab] = useState<'servicios' | 'promociones'>('servicios')
 
   const [clientName, setClientName] = useState(userName || '')
   const [clientPhone, setClientPhone] = useState(() => {
@@ -212,17 +213,14 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   const [checkingElig, setCheckingElig] = useState(false)
   const [claimExistingSet, setClaimExistingSet] = useState(false)
   const [slotConflictMsg, setSlotConflictMsg] = useState<string | null>(null)
-  const [availableCredit, setAvailableCredit] = useState(0)
-  const [savedCards, setSavedCards] = useState<SavedCard[]>([])
   const [copiedClabe, setCopiedClabe] = useState(false)
   const [speiFile, setSpeiFile] = useState<File | null>(null)
   const [speiPreviewUrl, setSpeiPreviewUrl] = useState<string | null>(null)
   const [speiReceiptUrl, setSpeiReceiptUrl] = useState<string | null>(null)
   const [speiBusy, setSpeiBusy] = useState(false)
   const [speiPlan, setSpeiPlan] = useState<'deposit' | 'full'>('deposit')
-  const [creditBusy, setCreditBusy] = useState(false)
   const [confirmedMethodLabel, setConfirmedMethodLabel] = useState<string>('Confirmado')
-  const [confirmedCreditToken, setConfirmedCreditToken] = useState<string | null>(null)
+  const [confirmedCreditToken] = useState<string | null>(null)
 
   const [showWaitlistForm, setShowWaitlistForm] = useState(false)
   const [wlName, setWlName] = useState(userName || '')
@@ -271,54 +269,28 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   }, [speiFile])
 
   useEffect(() => {
-    if (!userId) {
-      setSavedCards([])
-      return
-    }
-    let active = true
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
-      if (!active || !session?.access_token) return
-      try {
-        const res = await fetch(`${supabaseUrl}/functions/v1/manage-payment-methods`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'apikey': supabaseAnonKey,
-            'Authorization': `Bearer ${session.access_token}`,
-          },
-          body: JSON.stringify({ action: 'list' }),
-        })
-        const json = await res.json()
-        if (active && json?.ok && Array.isArray(json.paymentMethods)) {
-          setSavedCards(json.paymentMethods)
-        }
-      } catch {
-        // Silent when offline
-      }
-    })
-    return () => { active = false }
-  }, [userId])
-
-  useEffect(() => {
     const clean = clientPhone.replace(/\D/g, '')
     if (clean.length >= 7) {
       try { localStorage.setItem('elevate_b2c_phone', clean) } catch {}
     }
-    if (clean.length < 7 || !UUID_REGEX.test(biz.id)) {
-      setAvailableCredit(0)
-      return
+  }, [clientPhone])
+
+  const activePromotions = useMemo(() => {
+    const list = biz.promotions || []
+    const nowMx = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Monterrey',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date())
+    return list.filter(p => p.isActive !== false && (!p.validUntil || p.validUntil >= nowMx))
+  }, [biz.promotions])
+
+  useEffect(() => {
+    if (activePromotions.length === 0 && homeTab === 'promociones') {
+      setHomeTab('servicios')
     }
-    let cancelled = false
-    supabase
-      .rpc('get_client_available_credit', { p_business_id: biz.id, p_client_phone: clean })
-      .then(({ data, error }) => {
-        if (cancelled) return
-        if (!error && data) {
-          setAvailableCredit(Number((data as any).available_amount ?? 0))
-        }
-      })
-    return () => { cancelled = true }
-  }, [clientPhone, biz.id])
+  }, [activePromotions.length, homeTab])
 
   const retouchModuleEnabled = biz.enabledModules?.retouchCycles !== false
   const hasAnyRetouches = useMemo(
@@ -618,63 +590,6 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
       setSlotConflictMsg(translateUserError(err?.message, 'No pudimos apartar tu cita por transferencia.'))
     } finally {
       setSpeiBusy(false)
-    }
-  }
-
-  const handleUseAvailableCredit = async () => {
-    if (!selectedService || !selectedStaff || !selectedTime) return
-    if (!clientName.trim() || !clientPhone.trim()) {
-      setSlotConflictMsg('Ingresa tu nombre y teléfono antes de aplicar tu saldo a favor.')
-      return
-    }
-    setCreditBusy(true)
-    setSlotConflictMsg(null)
-    try {
-      const stillFree = await verifySlotStillAvailable(selectedTime)
-      if (!stillFree) {
-        setSlotConflictMsg('Este horario acaba de ser apartado. Elige otro disponible.')
-        setSelectedTime(null)
-        setStep('step3')
-        return
-      }
-      const { data: sessionData } = await supabase.auth.getSession()
-      const bearer = sessionData?.session?.access_token || supabaseAnonKey
-
-      const res = await fetch(`${supabaseUrl}/functions/v1/create-payment-intent`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'apikey': supabaseAnonKey,
-          'Authorization': `Bearer ${bearer}`,
-        },
-        body: JSON.stringify({
-          useCredit: true,
-          appointmentDetails: {
-            businessId: biz.id,
-            serviceId: selectedService.id,
-            specialistId: selectedStaff.id,
-            clientId: userId,
-            clientName: clientName.trim(),
-            clientPhone: clientPhone.trim(),
-            clientEmail: clientEmail.trim(),
-            appointmentDate: selectedSlot.fullDateStr,
-            timeSlot: selectedTime,
-          },
-        }),
-      })
-      const json = await res.json()
-      if (!res.ok || !json?.paidWithCredit) {
-        throw new Error(translateUserError(json?.error, 'No se pudo aplicar tu saldo a favor.'))
-      }
-      setConfirmedCreditToken(json.manageToken || null)
-      setPayMode('credit')
-      setConfirmedMethodLabel(`Pagado con saldo a favor ($${Number(json.creditApplied || depositAmount).toLocaleString()} MXN)`)
-      setAvailableCredit(prev => Math.max(0, prev - Number(json.creditApplied || depositAmount)))
-      setStep('step5')
-    } catch (err: any) {
-      setSlotConflictMsg(translateUserError(err?.message, 'No se pudo usar tu saldo a favor.'))
-    } finally {
-      setCreditBusy(false)
     }
   }
 
@@ -1332,32 +1247,6 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                 />
               </div>
 
-              {availableCredit >= depositAmount && depositAmount > 0 && (
-                <div className="bg-gradient-to-r from-emerald-50 to-amber-50 border border-emerald-300 rounded-2xl p-4 space-y-2.5 shadow-sm">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <Wallet className="w-5 h-5 text-emerald-700 shrink-0" />
-                      <div>
-                        <p className="text-xs font-bold text-emerald-900">Saldo a favor disponible</p>
-                        <p className="text-sm font-bold text-[#0A1628] tabular-nums">
-                          ${availableCredit.toLocaleString()} MXN listos para usar
-                        </p>
-                      </div>
-                    </div>
-                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-600 text-white">$0 hoy</span>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={creditBusy || !clientName.trim() || !clientPhone.trim()}
-                    onClick={handleUseAvailableCredit}
-                    className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-2 transition disabled:opacity-50 cursor-pointer"
-                  >
-                    {creditBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
-                    <span>Usar mi saldo a favor de ${depositAmount.toLocaleString()} MXN</span>
-                  </button>
-                </div>
-              )}
-
               {!cardEnabled && speiEnabled && !allowVenue ? (
                 <div className="flex items-center justify-between gap-2 px-4 py-3 rounded-2xl border border-[#0A1628]/15 bg-white/80">
                   <div className="flex items-center gap-2.5">
@@ -1392,7 +1281,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                     >
                       <CreditCard className="w-4 h-4" style={{ color: accentCol }} />
                       <span className="text-xs font-bold leading-tight">
-                        {savedCards.length > 0 ? 'Tarjeta guardada' : 'Pago con tarjeta'}
+                        Pago con tarjeta
                       </span>
                       <span className="text-[10px] opacity-80 tabular-nums">
                         ${totalChargeToday.toLocaleString()} {captureModePreview === 'manual' ? '· Respaldo' : '· Anticipo'}
@@ -1601,8 +1490,6 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                     clientName={clientName}
                     clientEmail={clientEmail}
                     captureModePreview={captureModePreview}
-                    savedCards={savedCards}
-                    isAuthenticated={Boolean(userId)}
                     appointmentDetails={{
                       businessId: biz.id,
                       serviceId: selectedService.id,
@@ -1768,47 +1655,18 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                   Tu cita ya quedó guardada dentro de la app. Puedes reprogramar o cancelar (hasta {cancelWindowHours}h antes) directo desde la pestaña <strong className="text-[#0A1628]">Citas</strong>.
                 </p>
 
-                {hasNavigableLocation({
-                  name: biz.name,
-                  address: biz.address,
-                  city: biz.city,
-                  latitude: biz.latitude,
-                  longitude: biz.longitude,
-                  mapsUrl: biz.mapsUrl,
-                }) && (
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => openDirections({
-                        name: biz.name,
-                        address: biz.address,
-                        city: biz.city,
-                        latitude: biz.latitude,
-                        longitude: biz.longitude,
-                        mapsUrl: biz.mapsUrl,
-                      }, 'google')}
-                      className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <Navigation className="w-3.5 h-3.5" />
-                      <span>Cómo llegar (Google Maps)</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openDirections({
-                        name: biz.name,
-                        address: biz.address,
-                        city: biz.city,
-                        latitude: biz.latitude,
-                        longitude: biz.longitude,
-                        mapsUrl: biz.mapsUrl,
-                      }, 'waze')}
-                      className="py-2.5 px-3 rounded-xl bg-[#0A1628]/[0.07] text-[#0A1628] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <Navigation className="w-3.5 h-3.5 text-sky-600" />
-                      <span>Waze</span>
-                    </button>
-                  </div>
-                )}
+                <DirectionsButton
+                  destination={{
+                    name: biz.name,
+                    address: biz.address,
+                    city: biz.city,
+                    latitude: biz.latitude,
+                    longitude: biz.longitude,
+                    mapsUrl: biz.mapsUrl,
+                  }}
+                  label="Cómo llegar"
+                  className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                />
 
                 <div className="flex flex-col sm:flex-row gap-2">
                   {(confirmedCreditToken || manageToken) && onManageAppointment && (
@@ -2013,47 +1871,18 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
               <span className="font-medium leading-snug">{locationText}</span>
             </div>
             <div className="flex items-center justify-between sm:justify-end gap-2 flex-wrap">
-              {hasNavigableLocation({
-                name: biz.name,
-                address: biz.address,
-                city: biz.city,
-                latitude: biz.latitude,
-                longitude: biz.longitude,
-                mapsUrl: biz.mapsUrl,
-              }) && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => openDirections({
-                      name: biz.name,
-                      address: biz.address,
-                      city: biz.city,
-                      latitude: biz.latitude,
-                      longitude: biz.longitude,
-                      mapsUrl: biz.mapsUrl,
-                    }, 'google')}
-                    className="px-3 py-1.5 rounded-lg bg-[#0A1628] text-[#F4D584] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Navigation className="w-3.5 h-3.5" />
-                    <span>Cómo llegar</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openDirections({
-                      name: biz.name,
-                      address: biz.address,
-                      city: biz.city,
-                      latitude: biz.latitude,
-                      longitude: biz.longitude,
-                      mapsUrl: biz.mapsUrl,
-                    }, 'waze')}
-                    className="px-3 py-1.5 rounded-lg bg-[#0A1628]/[0.07] text-[#0A1628] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Navigation className="w-3.5 h-3.5 text-sky-600" />
-                    <span>Waze</span>
-                  </button>
-                </>
-              )}
+              <DirectionsButton
+                destination={{
+                  name: biz.name,
+                  address: biz.address,
+                  city: biz.city,
+                  latitude: biz.latitude,
+                  longitude: biz.longitude,
+                  mapsUrl: biz.mapsUrl,
+                }}
+                label="Cómo llegar"
+                className="px-3 py-1.5 rounded-lg bg-[#0A1628] text-[#F4D584] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              />
             </div>
             <div className="flex items-center gap-2.5 text-[#132238]">
               <Clock className="w-4 h-4 shrink-0" style={{ color: accentCol }} />
@@ -2071,25 +1900,55 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
           </div>
         </section>
 
-        {/* Promociones Activas */}
-        {biz.promotions && biz.promotions.length > 0 && (
+        {/* Selector de pestaña: Servicios vs Promociones activas (solo si hay promos vigentes) */}
+        {activePromotions.length > 0 && (
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#0A1628]/[0.06] border border-[#0A1628]/8">
+            <button
+              type="button"
+              onClick={() => setHomeTab('servicios')}
+              className={`py-2.5 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                homeTab === 'servicios'
+                  ? 'bg-white text-[#0A1628] shadow-sm'
+                  : 'text-[#5C6D85] hover:text-[#0A1628]'
+              }`}
+            >
+              <Calendar className="w-3.5 h-3.5" />
+              <span>Servicios</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setHomeTab('promociones')}
+              className={`py-2.5 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                homeTab === 'promociones'
+                  ? 'bg-white text-[#0A1628] shadow-sm'
+                  : 'text-[#5C6D85] hover:text-[#0A1628]'
+              }`}
+            >
+              <Tag className="w-3.5 h-3.5 text-[#C89624]" />
+              <span>Promociones activas ({activePromotions.length})</span>
+            </button>
+          </div>
+        )}
+
+        {/* Pestaña dedicada: Promociones activas */}
+        {activePromotions.length > 0 && homeTab === 'promociones' && (
           <section className="glass-card-light rounded-3xl p-5 space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-bold text-[#0A1628] uppercase tracking-wider flex items-center gap-1.5">
                 <Tag className="w-3.5 h-3.5 text-[#C89624]" />
-                <span>Promociones vigentes</span>
+                <span>Promociones activas</span>
               </h3>
-              <span className="text-xs font-semibold text-[#9E7312]">{biz.promotions.length} activas</span>
+              <span className="text-xs font-semibold text-[#9E7312]">{activePromotions.length} vigente{activePromotions.length === 1 ? '' : 's'}</span>
             </div>
-            <div className="flex gap-3 overflow-x-auto pb-1 scrollbar-none snap-x">
-              {biz.promotions.map(promo => (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {activePromotions.map(promo => (
                 <div
                   key={promo.id}
                   onClick={() => setStep('step1')}
-                  className="snap-start shrink-0 w-64 rounded-2xl border border-[#0A1628]/10 bg-white/80 overflow-hidden cursor-pointer hover:border-[#0A1628]/30 transition"
+                  className="rounded-2xl border border-[#0A1628]/10 bg-white/85 overflow-hidden cursor-pointer hover:border-[#0A1628]/30 transition shadow-sm"
                 >
                   {promo.mediaUrl && (
-                    <div className="h-28 w-full overflow-hidden bg-slate-900">
+                    <div className="h-36 w-full overflow-hidden bg-slate-900">
                       {promo.mediaType === 'video' ? (
                         <video src={promo.mediaUrl} autoPlay muted loop playsInline controls={false} className="w-full h-full object-cover" />
                       ) : (
@@ -2097,26 +1956,30 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                       )}
                     </div>
                   )}
-                  <div className="p-3.5 space-y-1">
+                  <div className="p-3.5 space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-bold text-[#0A1628] truncate">{promo.title}</p>
+                      <p className="text-sm font-bold text-[#0A1628] truncate">{promo.title}</p>
                       {promo.discountLabel && (
                         <span
-                          className="px-2 py-0.5 rounded-full text-[9px] font-bold shrink-0"
+                          className="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0"
                           style={{ backgroundColor: accentCol, color: accentTextCol }}
                         >
                           {promo.discountLabel}
                         </span>
                       )}
                     </div>
-                    {promo.description && <p className="text-[11px] text-[#5C6D85] line-clamp-2">{promo.description}</p>}
-                    <div className="flex items-center justify-between pt-1 tabular-nums">
+                    {promo.description && <p className="text-xs text-[#5C6D85] line-clamp-2">{promo.description}</p>}
+                    <div className="flex items-center justify-between pt-1.5 border-t border-[#0A1628]/6 tabular-nums">
                       {promo.promoPrice !== null && promo.promoPrice !== undefined ? (
                         <span className="text-sm font-bold text-[#9E7312]">${promo.promoPrice.toLocaleString()} MXN</span>
                       ) : (
                         <span className="text-[11px] font-semibold text-[#9E7312]">Promoción especial</span>
                       )}
-                      {promo.validUntil && <span className="text-[10px] text-[#7D8DA3]">Hasta {promo.validUntil}</span>}
+                      {promo.validUntil ? (
+                        <span className="text-[10px] text-[#7D8DA3]">Vence {promo.validUntil}</span>
+                      ) : (
+                        <span className="text-[10px] text-emerald-700 font-semibold">Vigente</span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -2126,6 +1989,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
         )}
 
         {/* Servicios */}
+        {(activePromotions.length === 0 || homeTab === 'servicios') && (
         <section className="glass-card-light rounded-3xl p-5 space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-bold text-[#0A1628] uppercase tracking-wider">Servicios disponibles</h3>
@@ -2198,6 +2062,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
             })}
           </div>
         </section>
+        )}
 
         {/* Equipo */}
         {biz.staff.length > 0 && (

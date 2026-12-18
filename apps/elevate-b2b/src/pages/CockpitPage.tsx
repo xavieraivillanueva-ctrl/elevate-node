@@ -7,8 +7,9 @@ import {
   Smartphone, Pencil, Upload, Plus, Globe, PauseCircle, Rocket, Camera, X,
   Palette, Image as ImageIcon, MousePointerClick, Copy, Crown, Menu, Landmark,
   TrendingUp, Activity, Building2, ArrowRight, Lock, Unlock, QrCode, Navigation,
-  Trash2, ShieldCheck
+  Trash2, ShieldCheck, Sparkles
 } from 'lucide-react'
+import { extractPaletteFromFile, extractPaletteFromUrl, type ExtractedPalette } from '../lib/colorExtractor'
 import { QRCodeCanvas } from 'qrcode.react'
 import { getVerticalPersonality, VERTICAL_LIST, MODULE_META } from '../data/verticalPersonalities'
 import { CATEGORY_PRESETS } from '../data/categoryPresets'
@@ -88,6 +89,7 @@ const statusConfig = {
 
 interface CockpitProps {
   partnerName: string
+  partnerAvatarUrl?: string | null
   onLogout: () => void
   initialSection?: Section
   isDemoMode?: boolean
@@ -95,6 +97,7 @@ interface CockpitProps {
 
 export const CockpitPage: React.FC<CockpitProps> = ({
   partnerName,
+  partnerAvatarUrl,
   onLogout,
   initialSection = 'cockpit',
   isDemoMode = false,
@@ -201,6 +204,18 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   const [storefrontBanners, setStorefrontBanners] = useState<PromoBanner[]>([])
   const [storefrontSaved, setStorefrontSaved] = useState(false)
   const [storefrontTab, setStorefrontTab] = useState<'marca' | 'portada' | 'promociones'>('marca')
+  const [logoPalette, setLogoPalette] = useState<ExtractedPalette | null>(null)
+  const [paletteAppliedMsg, setPaletteAppliedMsg] = useState(false)
+
+  useEffect(() => {
+    if (storefrontTab === 'marca' && storefrontLogoUrl && !logoPalette) {
+      let active = true
+      extractPaletteFromUrl(storefrontLogoUrl).then(p => {
+        if (active && p) setLogoPalette(p)
+      })
+      return () => { active = false }
+    }
+  }, [storefrontTab, storefrontLogoUrl, logoPalette])
 
   const [showAddBanner, setShowAddBanner] = useState(false)
   const [newBannerTitle, setNewBannerTitle] = useState('')
@@ -370,13 +385,33 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     if (guardDemo()) return
     const file = e.target.files?.[0]
     if (!file) return
-    const publicUrl = await uploadMedia(file, 'banners')
+    const [extracted, publicUrl] = await Promise.all([
+      extractPaletteFromFile(file),
+      uploadMedia(file, 'banners'),
+    ])
+    if (extracted) {
+      setLogoPalette(extracted)
+    }
     if (publicUrl) {
       setStorefrontLogoUrl(publicUrl)
       await updateStorefrontConfig({ logoUrl: publicUrl })
       setLogoSuccess(true)
       setTimeout(() => setLogoSuccess(false), 3000)
     }
+  }
+
+  const handleApplyLogoPalette = async () => {
+    if (!logoPalette) return
+    setStorefrontPrimaryColor(logoPalette.primaryColor)
+    setStorefrontAccentColor(logoPalette.accentColor)
+    if (!isDemoMode) {
+      await updateStorefrontConfig({
+        primaryColor: logoPalette.primaryColor,
+        accentColor: logoPalette.accentColor,
+      })
+    }
+    setPaletteAppliedMsg(true)
+    setTimeout(() => setPaletteAppliedMsg(false), 3500)
   }
 
   const handleAddCustomBanner = () => {
@@ -1001,13 +1036,23 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 }`}
                 title="Mi perfil y pagos"
               >
-                <div className={`w-8 h-8 rounded-full glass-subcard flex items-center justify-center text-xs font-bold uppercase transition ${
-                  section === 'perfil'
-                    ? 'border-[#D8B25A] bg-[#D8B25A]/20 text-[#F4D584]'
-                    : 'border-[#D8B25A]/40 text-[#E8C875]'
-                }`}>
-                  {partnerName[0]}
-                </div>
+                {partnerAvatarUrl ? (
+                  <img
+                    src={partnerAvatarUrl}
+                    alt={partnerName}
+                    className={`w-8 h-8 rounded-full object-cover border transition ${
+                      section === 'perfil' ? 'border-[#D8B25A]' : 'border-[#D8B25A]/50'
+                    }`}
+                  />
+                ) : (
+                  <div className={`w-8 h-8 rounded-full glass-subcard flex items-center justify-center text-xs font-bold uppercase transition ${
+                    section === 'perfil'
+                      ? 'border-[#D8B25A] bg-[#D8B25A]/20 text-[#F4D584]'
+                      : 'border-[#D8B25A]/40 text-[#E8C875]'
+                  }`}>
+                    {partnerName[0]}
+                  </div>
+                )}
                 <span className={`text-xs font-medium hidden xl:block ${section === 'perfil' ? 'text-[#E8C875]' : 'text-[#F1F5F9]'}`}>{partnerName}</span>
               </button>
             </div>
@@ -1056,6 +1101,8 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 businessSlug={business?.slug || ''}
                 staff={dbStaff}
                 personality={personality}
+                workingHours={business?.workingHours}
+                maxAdvanceBookingDays={business?.maxAdvanceBookingDays}
                 isDemoMode={isDemoMode}
                 onOpenClient={(phone) => {
                   setSelectedClientPhone(phone)
@@ -1543,14 +1590,108 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
             {storefrontTab === 'marca' && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-              {/* Identidad Visual */}
+              {/* 1. Logotipo y paleta inteligente (PRIMERO) */}
+              <div className="glass-card rounded-2xl p-5 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-[#D8B25A]" />
+                    <h3 className="text-sm font-bold text-white">1. Logotipo y paleta inteligente</h3>
+                  </div>
+                  <span className="text-[11px] text-[#8B93A7] font-medium">{personality.label}</span>
+                </div>
+
+                <p className="text-xs text-[#9AA3B8] leading-relaxed">
+                  Sube el logotipo de tu negocio para identificar ambas aplicaciones (clientes y panel). El sistema detectará automáticamente los colores de tu logotipo para que puedas <strong className="text-white">copiar su paleta y aplicarla en un toque</strong>, o ajustarlos manualmente a la derecha.
+                </p>
+
+                <div className="flex items-center gap-4">
+                  <div className="w-20 h-20 rounded-2xl glass-subcard border border-white/10 flex items-center justify-center overflow-hidden shrink-0">
+                    {storefrontLogoUrl ? (
+                      <img src={storefrontLogoUrl} alt="Logotipo" className="w-full h-full object-contain p-1.5" />
+                    ) : (
+                      <Store className="w-8 h-8 text-[#8B93A7]" />
+                    )}
+                  </div>
+
+                  <div className="space-y-2 min-w-0">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      ref={logoFileRef}
+                      onChange={handleLogoUpload}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => logoFileRef.current?.click()}
+                      disabled={uploadingMedia}
+                      className="px-4 py-2.5 rounded-xl btn-gold text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      {uploadingMedia ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                      <span>{storefrontLogoUrl ? 'Cambiar logotipo' : 'Subir logotipo'}</span>
+                    </button>
+                    {logoSuccess && <p className="text-xs text-emerald-400 font-semibold">Logotipo actualizado en ambas apps</p>}
+                  </div>
+                </div>
+
+                {logoPalette ? (
+                  <div className="glass-subcard rounded-2xl p-4 space-y-3 border border-[#D8B25A]/25">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-bold text-white">Paleta detectada de tu logotipo</p>
+                      <div className="flex items-center gap-1.5">
+                        {logoPalette.swatches.map(hex => (
+                          <span
+                            key={hex}
+                            title={hex}
+                            className="w-5 h-5 rounded-full border border-white/25 shadow-sm"
+                            style={{ backgroundColor: hex }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#C7CFDF]">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 font-mono">
+                        <span className="w-3 h-3 rounded-full" style={{ backgroundColor: logoPalette.primaryColor }} />
+                        Principal: {logoPalette.primaryColor}
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 font-mono">
+                        <span className="w-3 h-3 rounded-full" style={{ backgroundColor: logoPalette.accentColor }} />
+                        Secundario: {logoPalette.accentColor}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleApplyLogoPalette}
+                      className="w-full py-2.5 px-4 rounded-xl btn-gold text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>Copiar paleta del logotipo y aplicar</span>
+                    </button>
+                    {paletteAppliedMsg && (
+                      <p className="text-xs text-emerald-400 font-semibold text-center flex items-center justify-center gap-1">
+                        <Check className="w-3.5 h-3.5" /> Paleta aplicada en tu página pública
+                      </p>
+                    )}
+                  </div>
+                ) : storefrontLogoUrl ? (
+                  <button
+                    type="button"
+                    onClick={() => extractPaletteFromUrl(storefrontLogoUrl).then(p => { if (p) setLogoPalette(p) })}
+                    className="px-3.5 py-2 rounded-xl btn-glass text-xs text-[#E8C875] font-semibold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Analizar colores del logotipo</span>
+                  </button>
+                ) : null}
+              </div>
+
+              {/* 2. Colores manuales y botón principal */}
               <div className="glass-card rounded-2xl p-5 space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Palette className="w-4 h-4 text-[#D8B25A]" />
-                    <h3 className="text-sm font-bold text-white">Colores de tu marca</h3>
+                    <h3 className="text-sm font-bold text-white">2. Colores manuales y botón principal</h3>
                   </div>
-                  <span className="text-[11px] text-[#8B93A7] font-medium">{personality.label}</span>
                 </div>
 
                 <div className="space-y-3">
@@ -1605,17 +1746,12 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                     </button>
                   </div>
                 </div>
-              </div>
 
-              {/* Logotipo y botón */}
-              <div className="glass-card rounded-2xl p-5 space-y-4">
-                <div className="flex items-center gap-2">
-                  <MousePointerClick className="w-4 h-4 text-[#D8B25A]" />
-                  <h3 className="text-sm font-bold text-white">Botón principal y logotipo</h3>
-                </div>
-
-                <div>
-                  <label className="text-xs font-medium text-[#C7CFDF] block mb-1.5">Texto del botón para agendar</label>
+                <div className="pt-3 border-t border-white/[0.08]">
+                  <label className="text-xs font-medium text-[#C7CFDF] flex items-center gap-1.5 mb-1.5">
+                    <MousePointerClick className="w-3.5 h-3.5 text-[#D8B25A]" />
+                    <span>Texto del botón para agendar</span>
+                  </label>
                   <input
                     type="text"
                     value={storefrontCtaText}
@@ -1623,37 +1759,6 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                     placeholder={`ej. ${personality.defaultCtaText}`}
                     className="w-full glass-input rounded-xl px-3.5 py-2.5 text-xs"
                   />
-                </div>
-
-                <div className="pt-2 border-t border-white/[0.08]">
-                  <label className="text-xs font-medium text-[#C7CFDF] block mb-2">Logotipo de tu negocio</label>
-                  <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-xl glass-subcard flex items-center justify-center overflow-hidden shrink-0">
-                      {storefrontLogoUrl ? (
-                        <img src={storefrontLogoUrl} alt="Logotipo" className="w-full h-full object-contain" />
-                      ) : (
-                        <Store className="w-5 h-5 text-[#8B93A7]" />
-                      )}
-                    </div>
-
-                    <input
-                      type="file"
-                      accept="image/*"
-                      ref={logoFileRef}
-                      onChange={handleLogoUpload}
-                      className="hidden"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => logoFileRef.current?.click()}
-                      disabled={uploadingMedia}
-                      className="px-3.5 py-2 rounded-xl btn-glass text-xs font-semibold text-[#E8C875] flex items-center gap-1.5 cursor-pointer"
-                    >
-                      {uploadingMedia ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-                      <span>{storefrontLogoUrl ? 'Cambiar logotipo' : 'Subir logotipo'}</span>
-                    </button>
-                    {logoSuccess && <span className="text-xs text-emerald-400 font-semibold">Actualizado</span>}
-                  </div>
                 </div>
               </div>
             </div>

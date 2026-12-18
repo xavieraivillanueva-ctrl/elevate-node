@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react'
+import React, { useState, useMemo, useEffect } from 'react'
 import {
   Calendar, Clock, Ban, BellRing, Check, Play, XCircle,
   Trash2, Plus, RefreshCw, Loader2, User, Copy, CheckCircle2, FileText,
@@ -9,6 +9,7 @@ import { supabase } from '../lib/supabase'
 import { useManageAgenda, type B2BAppointment } from '../hooks/useManageAgenda'
 import type { StaffSpecialist } from '../hooks/useManageStaff'
 import type { VerticalPersonality } from '../data/verticalPersonalities'
+import { DEFAULT_WORKING_HOURS, type DayKey, type WorkingHours } from '../types'
 
 interface AgendaSectionProps {
   businessId?: string
@@ -16,6 +17,8 @@ interface AgendaSectionProps {
   businessSlug: string
   staff: StaffSpecialist[]
   personality: VerticalPersonality
+  workingHours?: WorkingHours
+  maxAdvanceBookingDays?: number
   isDemoMode?: boolean
   onOpenClient?: (clientPhone: string) => void
 }
@@ -65,12 +68,37 @@ function getPlusDaysStr(days: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
+const UUID_REGEX_AGENDA = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const DAY_KEYS_ORDER: DayKey[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
+const DAYS_SHORT_ES = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
+const MONTHS_SHORT_ES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
+
+function parseHHMM(hhmm: string): number {
+  const [h, m] = hhmm.split(':').map(Number)
+  return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0)
+}
+
+function formatHHMM(totalMin: number): string {
+  const h = Math.floor(totalMin / 60)
+  const m = totalMin % 60
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
+}
+
+function getDaySchedB2B(dateStr: string, workingHours?: WorkingHours) {
+  const hours = workingHours || DEFAULT_WORKING_HOURS
+  const [y, m, d] = dateStr.split('-').map(Number)
+  const key = DAY_KEYS_ORDER[new Date(y, (m || 1) - 1, d || 1).getDay()]
+  return hours[key] || DEFAULT_WORKING_HOURS[key]
+}
+
 export const AgendaSection: React.FC<AgendaSectionProps> = ({
   businessId,
   businessName,
   businessSlug,
   staff,
   personality,
+  workingHours,
+  maxAdvanceBookingDays = 30,
   isDemoMode = false,
   onOpenClient,
 }) => {
@@ -103,7 +131,124 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
 
   const [rescheduleTarget, setRescheduleTarget] = useState<B2BAppointment | null>(null)
   const [reschedDate, setReschedDate] = useState<string>(getTodayStr())
-  const [reschedTime, setReschedTime] = useState<string>('12:00')
+  const [reschedTime, setReschedTime] = useState<string>('')
+  const [reschedSlotsLoading, setReschedSlotsLoading] = useState(false)
+  const [reschedBusyIntervals, setReschedBusyIntervals] = useState<Array<{ start: number; end: number }>>([])
+
+  const reschedDateOptions = useMemo(() => {
+    const count = Math.min(Math.max(maxAdvanceBookingDays || 30, 7), 30)
+    const today = new Date()
+    const out = []
+    for (let i = 0; i < count; i++) {
+      const d = new Date(today)
+      d.setDate(today.getDate() + i)
+      const yyyy = d.getFullYear()
+      const mm = String(d.getMonth() + 1).padStart(2, '0')
+      const dd = String(d.getDate()).padStart(2, '0')
+      const fullDateStr = `${yyyy}-${mm}-${dd}`
+      const sched = getDaySchedB2B(fullDateStr, workingHours)
+      out.push({
+        fullDateStr,
+        dayName: i === 0 ? 'Hoy' : i === 1 ? 'Mañ' : DAYS_SHORT_ES[d.getDay()],
+        dayNumber: d.getDate(),
+        monthName: MONTHS_SHORT_ES[d.getMonth()],
+        isActive: sched.active,
+      })
+    }
+    return out
+  }, [workingHours, maxAdvanceBookingDays])
+
+  useEffect(() => {
+    if (!rescheduleTarget || !reschedDate) {
+      setReschedBusyIntervals([])
+      return
+    }
+    if (!businessId || !UUID_REGEX_AGENDA.test(businessId)) {
+      setReschedBusyIntervals([])
+      return
+    }
+    let cancelled = false
+    setReschedSlotsLoading(true)
+    const specId = rescheduleTarget.specialistId && UUID_REGEX_AGENDA.test(rescheduleTarget.specialistId)
+      ? rescheduleTarget.specialistId
+      : null
+    supabase
+      .rpc('get_busy_slots', {
+        p_business_id: businessId,
+        p_date: reschedDate,
+        p_specialist_id: specId,
+      })
+      .then(({ data, error: rpcErr }) => {
+        if (cancelled) return
+        const intervals: Array<{ start: number; end: number }> = []
+        if (!rpcErr && Array.isArray(data)) {
+          for (const row of data) {
+            const slotStr = String(row.time_slot || '').slice(0, 5)
+            if (!slotStr) continue
+            if (
+              reschedDate === rescheduleTarget.appointmentDate &&
+              slotStr === rescheduleTarget.timeSlot.slice(0, 5)
+            ) {
+              continue
+            }
+            const sMin = parseHHMM(slotStr)
+            const dur = Number(row.duration_minutes ?? 45)
+            const buf = Number(row.buffer_minutes ?? 15)
+            intervals.push({ start: sMin, end: sMin + dur + buf })
+          }
+        }
+        setReschedBusyIntervals(intervals)
+        setReschedSlotsLoading(false)
+      })
+    return () => { cancelled = true }
+  }, [rescheduleTarget, reschedDate, businessId])
+
+  const reschedTimeOptions = useMemo(() => {
+    if (!rescheduleTarget || !reschedDate) return []
+    const sched = getDaySchedB2B(reschedDate, workingHours)
+    if (!sched.active) return []
+    const startMin = parseHHMM(sched.start)
+    const endMin = parseHHMM(sched.end)
+    const [y, m, d] = reschedDate.split('-').map(Number)
+    const dayStartMs = new Date(y, (m || 1) - 1, d || 1, 0, 0, 0, 0).getTime()
+    const dayEndMs = new Date(y, (m || 1) - 1, d || 1, 23, 59, 59, 999).getTime()
+    const specId = rescheduleTarget.specialistId || null
+
+    const blockIntervals: Array<{ start: number; end: number }> = []
+    for (const b of blockedSlots) {
+      if (b.specialistId && specId && b.specialistId !== specId) continue
+      const bStart = new Date(b.startAt).getTime()
+      const bEnd = new Date(b.endAt).getTime()
+      if (bEnd <= dayStartMs || bStart >= dayEndMs) continue
+      const relStart = Math.max(0, Math.floor((bStart - dayStartMs) / 60000))
+      const relEnd = Math.min(24 * 60, Math.ceil((bEnd - dayStartMs) / 60000))
+      blockIntervals.push({ start: relStart, end: relEnd })
+    }
+
+    const now = new Date()
+    const isToday = reschedDate === getTodayStr()
+    const nowMin = now.getHours() * 60 + now.getMinutes()
+    const out: Array<{ time: string; available: boolean; reason?: string }> = []
+    for (let t = startMin; t + 30 <= endMin; t += 30) {
+      const timeStr = formatHHMM(t)
+      const isCurrent = reschedDate === rescheduleTarget.appointmentDate && timeStr === rescheduleTarget.timeSlot.slice(0, 5)
+      const overlapsBusy = reschedBusyIntervals.some(iv => t < iv.end && iv.start < t + 45)
+      const overlapsBlock = blockIntervals.some(iv => t < iv.end && iv.start < t + 30)
+      const isPast = isToday && t <= nowMin
+      if (isCurrent) {
+        out.push({ time: timeStr, available: true, reason: 'Actual' })
+      } else if (overlapsBusy) {
+        out.push({ time: timeStr, available: false, reason: 'Ocupado' })
+      } else if (overlapsBlock) {
+        out.push({ time: timeStr, available: false, reason: 'Bloqueado' })
+      } else if (isPast) {
+        out.push({ time: timeStr, available: false, reason: 'Pasado' })
+      } else {
+        out.push({ time: timeStr, available: true })
+      }
+    }
+    return out
+  }, [rescheduleTarget, reschedDate, workingHours, reschedBusyIntervals, blockedSlots])
 
   const [blockDate, setBlockDate] = useState<string>(getTodayStr())
   const [blockStart, setBlockStart] = useState<string>('14:00')
@@ -337,52 +482,104 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
         </div>
       )}
 
-      {/* Modal rápido Reagendar */}
+      {/* Modal visual Ver calendario / Reagendar */}
       {rescheduleTarget && (
-        <form onSubmit={handleConfirmReschedule} className="glass-card-gold rounded-2xl p-4 sm:p-5 space-y-3">
-          <div className="flex items-center justify-between">
+        <form onSubmit={handleConfirmReschedule} className="glass-card-gold rounded-2xl p-4 sm:p-5 space-y-4">
+          <div className="flex items-start justify-between gap-2">
             <div>
-              <p className="text-[11px] font-semibold text-[#D8B25A] uppercase tracking-wider">Reprogramar cita</p>
-              <p className="text-sm font-bold text-white">{rescheduleTarget.clientName} · {rescheduleTarget.serviceName}</p>
+              <p className="text-[11px] font-semibold text-[#D8B25A] uppercase tracking-wider flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5" />
+                <span>Ver calendario · Reprogramar cita</span>
+              </p>
+              <p className="text-sm font-bold text-white mt-0.5">
+                {rescheduleTarget.clientName} · {rescheduleTarget.serviceName}
+              </p>
+              <p className="text-[11px] text-[#9AA3B8] mt-0.5">
+                Horario actual: <strong className="text-white">{rescheduleTarget.appointmentDate} · {rescheduleTarget.timeSlot.slice(0, 5)} hrs</strong> · El cliente recibirá aviso en tiempo real en la app.
+              </p>
             </div>
             <button type="button" onClick={() => setRescheduleTarget(null)} className="p-1.5 rounded-lg btn-glass text-[#8B93A7] hover:text-white cursor-pointer">
               <X className="w-4 h-4" />
             </button>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">Nueva fecha</label>
-              <input
-                type="date"
-                value={reschedDate}
-                onChange={e => setReschedDate(e.target.value)}
-                required
-                className="w-full glass-input rounded-xl px-3 py-2 text-xs"
-              />
-            </div>
-            <div>
-              <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">Nueva hora</label>
-              <input
-                type="time"
-                value={reschedTime}
-                onChange={e => setReschedTime(e.target.value)}
-                required
-                className="w-full glass-input rounded-xl px-3 py-2 text-xs"
-              />
+
+          <div className="space-y-2">
+            <label className="text-[11px] font-semibold text-[#C7CFDF] block">1. Toca la nueva fecha</label>
+            <div className="flex gap-2 overflow-x-auto pb-1.5 scrollbar-none">
+              {reschedDateOptions.map(opt => (
+                <button
+                  key={opt.fullDateStr}
+                  type="button"
+                  disabled={!opt.isActive}
+                  onClick={() => { setReschedDate(opt.fullDateStr); setReschedTime('') }}
+                  className={`shrink-0 w-16 py-2.5 rounded-2xl border text-center flex flex-col items-center transition ${
+                    !opt.isActive
+                      ? 'bg-white/[0.03] border-white/5 text-[#5A6274] opacity-50 cursor-not-allowed'
+                      : reschedDate === opt.fullDateStr
+                        ? 'bg-[#D8B25A] text-[#0B0C10] border-[#D8B25A] shadow-md cursor-pointer'
+                        : 'glass-subcard text-white border-white/10 hover:border-[#D8B25A]/50 cursor-pointer'
+                  }`}
+                >
+                  <span className="text-[10px] font-bold uppercase">{opt.dayName}</span>
+                  <span className="text-sm font-bold leading-tight">{opt.dayNumber}</span>
+                  <span className="text-[9px] opacity-80">{opt.monthName}</span>
+                </button>
+              ))}
             </div>
           </div>
-          <div className="flex gap-2">
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="text-[11px] font-semibold text-[#C7CFDF]">2. Toca la nueva hora disponible</label>
+              {reschedSlotsLoading && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#D8B25A]" />}
+            </div>
+            {reschedTimeOptions.length === 0 ? (
+              <p className="text-xs text-[#9AA3B8] py-3 text-center glass-subcard rounded-xl">
+                Día cerrado según tu horario laboral. Elige otra fecha arriba.
+              </p>
+            ) : (
+              <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 max-h-48 overflow-y-auto pr-1">
+                {reschedTimeOptions.map(s => (
+                  <button
+                    key={s.time}
+                    type="button"
+                    disabled={!s.available}
+                    onClick={() => s.available && setReschedTime(s.time)}
+                    title={s.reason || 'Disponible'}
+                    className={`py-2 px-1 rounded-xl text-xs font-semibold border transition tabular-nums ${
+                      !s.available
+                        ? 'bg-white/[0.03] text-[#555E70] border-white/5 line-through cursor-not-allowed'
+                        : reschedTime === s.time
+                          ? 'bg-[#D8B25A] text-[#0B0C10] border-[#D8B25A] shadow-sm cursor-pointer'
+                          : 'glass-subcard text-white border-white/10 hover:border-[#D8B25A]/50 cursor-pointer'
+                    }`}
+                  >
+                    {s.time}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 pt-1">
             <button
               type="submit"
-              disabled={saving}
-              className="px-4 py-2 rounded-xl btn-gold text-xs cursor-pointer disabled:opacity-50"
+              disabled={!reschedDate || !reschedTime || saving}
+              className="px-4 py-2.5 rounded-xl btn-gold text-xs cursor-pointer disabled:opacity-40 flex items-center gap-1.5"
             >
-              {saving ? 'Actualizando...' : 'Confirmar nuevo horario'}
+              {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+              <span>
+                {saving
+                  ? 'Actualizando...'
+                  : reschedTime
+                    ? `Confirmar: ${reschedDate} · ${reschedTime} hrs`
+                    : 'Selecciona una hora'}
+              </span>
             </button>
             <button
               type="button"
               onClick={() => setRescheduleTarget(null)}
-              className="px-4 py-2 rounded-xl btn-glass text-[#C7CFDF] text-xs font-semibold cursor-pointer"
+              className="px-4 py-2.5 rounded-xl btn-glass text-[#C7CFDF] text-xs font-semibold cursor-pointer"
             >
               Cancelar
             </button>
@@ -780,20 +977,28 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                         </button>
                       )}
 
-                      {(appt.status === 'confirmada' || appt.status === 'cancelada') && (
+                      {(appt.status === 'confirmada' || appt.status === 'cancelada') && appt.paymentStatus !== 'pending_spei' && (
                         <button
                           type="button"
                           disabled={saving}
+                          title="Ver calendario · Reprogramar cita"
                           onClick={() => {
                             setRescheduleTarget(appt)
                             setReschedDate(appt.appointmentDate)
-                            setReschedTime(appt.timeSlot)
+                            setReschedTime('')
                           }}
                           className="px-3 py-2 rounded-xl btn-glass text-white text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer"
                         >
                           <CalendarClock className="w-3.5 h-3.5 text-[#D8B25A]" />
-                          <span>Reprogramar</span>
+                          <span>Ver calendario / Reprogramar</span>
                         </button>
+                      )}
+
+                      {appt.status === 'confirmada' && appt.paymentStatus === 'pending_spei' && (
+                        <span className="px-2.5 py-1.5 rounded-xl bg-amber-500/12 border border-amber-400/25 text-amber-300 text-[10px] font-semibold flex items-center gap-1">
+                          <Lock className="w-3 h-3 shrink-0" />
+                          <span>Valida el SPEI para reprogramar</span>
+                        </span>
                       )}
 
                       {(appt.status === 'confirmada' || appt.status === 'en_curso') && (

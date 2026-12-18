@@ -397,7 +397,9 @@ export function useManageAgenda(businessId?: string) {
         const msg =
           data?.error === 'slot_unavailable'
             ? 'Ese horario choca con otra cita o bloqueo activo.'
-            : 'No se pudo reagendar la cita.'
+            : data?.error === 'spei_not_confirmed'
+              ? 'Primero confirma o rechaza el comprobante de transferencia SPEI antes de reprogramar.'
+              : 'No se pudo reagendar la cita.'
         setError(msg)
         return false
       }

@@ -1,14 +1,14 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import {
   Calendar, Clock, MapPin, User, CheckCircle2, XCircle,
-  Loader2, ArrowLeft, RefreshCw, AlertTriangle, Wallet, CreditCard, Upload,
-  Landmark, Copy, Banknote, Navigation
+  Loader2, ArrowLeft, RefreshCw, AlertTriangle, Upload,
+  Landmark, Copy, Banknote
 } from 'lucide-react'
-import { supabase, supabaseUrl, supabaseAnonKey } from '../lib/supabase'
+import { supabase } from '../lib/supabase'
 import { ElevateLogo } from '../components/ElevateLogo'
+import { DirectionsButton } from '../components/DirectionsButton'
 import { useAvailability, getDaySchedule } from '../hooks/useAvailability'
 import { translateUserError } from '../lib/uiUtils'
-import { openDirections, hasNavigableLocation } from '../lib/navigation'
 import type { WorkingHours } from '../types'
 
 interface ManagedAppointment {
@@ -159,19 +159,29 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
   }, [loadAppointment])
 
   useEffect(() => {
-    if (!appt) return
-    const shouldPoll =
-      appt.status === 'en_curso' ||
-      (appt.status === 'confirmada' && appt.payment_status === 'pending_spei')
-    if (!shouldPoll) return
+    if (!appt?.id) return
+    const shouldSync = appt.status === 'confirmada' || appt.status === 'en_curso'
+    if (!shouldSync) return
+
     const onFocus = () => loadAppointment(true)
     window.addEventListener('focus', onFocus)
-    const timer = window.setInterval(() => loadAppointment(true), 10000)
+
+    const channel = supabase
+      .channel(`appt-live-${appt.id}`)
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'appointments', filter: `id=eq.${appt.id}` },
+        () => { loadAppointment(true) }
+      )
+      .subscribe()
+
+    const timer = window.setInterval(() => loadAppointment(true), 4000)
     return () => {
       window.removeEventListener('focus', onFocus)
       window.clearInterval(timer)
+      supabase.removeChannel(channel)
     }
-  }, [appt?.status, appt?.payment_status, loadAppointment])
+  }, [appt?.id, appt?.status, loadAppointment])
 
   useEffect(() => {
     if (!finalSpeiFile || !finalSpeiFile.type.startsWith('image/')) {
@@ -229,28 +239,6 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
       setTimeout(() => setCopiedClabe(false), 2500)
     } catch {
       window.prompt('Copia la CLABE interbancaria:', appt.spei_clabe)
-    }
-  }
-
-  const handleSubmitFinalCash = async () => {
-    if (!appt) return
-    setFinalBusy(true)
-    setErrorMsg(null)
-    setActionMsg(null)
-    try {
-      const { data, error } = await supabase.rpc('submit_final_payment_by_token', {
-        p_token: token,
-        p_method: 'cash',
-        p_receipt_url: null,
-      })
-      if (error || !data?.ok) throw new Error('No pudimos registrar tu pago en efectivo.')
-      setChangingFinalMethod(false)
-      setActionMsg(`Avisamos a ${appt.business_name} que liquidarás $${Number(appt.remaining_balance).toLocaleString()} MXN en efectivo.`)
-      await loadAppointment(true)
-    } catch (err: any) {
-      setErrorMsg(translateUserError(err?.message, 'No pudimos registrar tu método de pago.'))
-    } finally {
-      setFinalBusy(false)
     }
   }
 
@@ -318,67 +306,6 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
     setShowReschedule(false)
     setNewTime(null)
     await loadAppointment()
-  }
-
-  const handleCancelToCredit = async () => {
-    setSubmitting(true)
-    setErrorMsg(null)
-    setActionMsg(null)
-
-    const { data, error } = await supabase.rpc('manage_appointment_by_token', {
-      p_token: token,
-      p_action: 'cancel_to_credit',
-      p_new_date: null,
-      p_new_time: null,
-      p_reason: cancelReason.trim() || null,
-    })
-
-    setSubmitting(false)
-    if (error || !data?.ok) {
-      setErrorMsg('No se pudo guardar tu anticipo como saldo a favor.')
-      return
-    }
-
-    const amt = Number(data.credit_amount ?? appt?.deposit_paid_amount ?? 0)
-    setActionMsg(`Listo. Guardamos $${amt.toLocaleString()} MXN como saldo a favor por 60 días sin comisiones.`)
-    setShowCancelConfirm(false)
-    await loadAppointment()
-  }
-
-  const handleCancelToRefund = async () => {
-    setSubmitting(true)
-    setErrorMsg(null)
-    setActionMsg(null)
-    try {
-      const res = await fetch(`${supabaseUrl}/functions/v1/capture-or-refund-payment`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'apikey': supabaseAnonKey,
-          'Authorization': `Bearer ${supabaseAnonKey}`,
-        },
-        body: JSON.stringify({
-          action: 'refund_or_release',
-          manageToken: token,
-        }),
-      })
-      const json = await res.json()
-      if (!res.ok || !json?.ok) {
-        throw new Error(translateUserError(json?.error, 'No se pudo procesar la devolución a tu tarjeta.'))
-      }
-      const amt = Number(appt?.deposit_paid_amount || 0)
-      setActionMsg(
-        json.releaseMode === 'hold_cancelled'
-          ? 'Cita cancelada y retención bancaria liberada al instante sin comisiones.'
-          : `Cita cancelada y devolución de $${amt.toLocaleString()} MXN enviada a tu tarjeta (5 a 10 días hábiles).`
-      )
-      setShowCancelConfirm(false)
-      await loadAppointment()
-    } catch (err: any) {
-      setErrorMsg(translateUserError(err?.message, 'No se pudo solicitar la devolución a tarjeta.'))
-    } finally {
-      setSubmitting(false)
-    }
   }
 
   const handleCancel = async () => {
@@ -531,47 +458,18 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                     <MapPin className="w-4 h-4 text-[#C89624] shrink-0 mt-0.5" />
                     <span className="leading-snug">{appt.business_address}{appt.business_city && !appt.business_address?.toLowerCase().includes(appt.business_city.toLowerCase()) ? ` · ${appt.business_city}` : ''}</span>
                   </div>
-                  {hasNavigableLocation({
-                    name: appt.business_name,
-                    address: appt.business_address,
-                    city: appt.business_city,
-                    latitude: appt.business_latitude,
-                    longitude: appt.business_longitude,
-                    mapsUrl: appt.business_maps_url,
-                  }) && (
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => openDirections({
-                          name: appt.business_name,
-                          address: appt.business_address,
-                          city: appt.business_city,
-                          latitude: appt.business_latitude,
-                          longitude: appt.business_longitude,
-                          mapsUrl: appt.business_maps_url,
-                        }, 'google')}
-                        className="px-2.5 py-1.5 rounded-lg bg-[#0A1628] text-[#F4D584] text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <Navigation className="w-3 h-3" />
-                        <span>Google Maps</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openDirections({
-                          name: appt.business_name,
-                          address: appt.business_address,
-                          city: appt.business_city,
-                          latitude: appt.business_latitude,
-                          longitude: appt.business_longitude,
-                          mapsUrl: appt.business_maps_url,
-                        }, 'waze')}
-                        className="px-2.5 py-1.5 rounded-lg bg-[#0A1628]/[0.07] text-[#0A1628] text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <Navigation className="w-3 h-3 text-sky-600" />
-                        <span>Waze</span>
-                      </button>
-                    </div>
-                  )}
+                  <DirectionsButton
+                    destination={{
+                      name: appt.business_name,
+                      address: appt.business_address,
+                      city: appt.business_city,
+                      latitude: appt.business_latitude,
+                      longitude: appt.business_longitude,
+                      mapsUrl: appt.business_maps_url,
+                    }}
+                    label="Cómo llegar"
+                    className="px-2.5 py-1.5 rounded-lg bg-[#0A1628] text-[#F4D584] text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                  />
                 </div>
               </div>
 
@@ -713,19 +611,14 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                         </div>
 
                         {finalMethodTab === 'cash' ? (
-                          <div className="bg-white/85 border border-[#0A1628]/10 rounded-xl p-3.5 space-y-3">
-                            <p className="text-xs text-[#132238] leading-snug">
-                              Entrega <strong className="text-[#0A1628]">${Number(appt.remaining_balance).toLocaleString()} MXN</strong> en efectivo directamente a tu especialista y toca el botón para notificarle.
+                          <div className="bg-sky-50/85 border border-sky-200 rounded-xl p-3.5 space-y-2">
+                            <p className="text-xs font-bold text-sky-950 flex items-center gap-1.5">
+                              <Banknote className="w-4 h-4 text-sky-700 shrink-0" />
+                              <span>Pago en efectivo directo en el estudio</span>
                             </p>
-                            <button
-                              type="button"
-                              disabled={finalBusy}
-                              onClick={handleSubmitFinalCash}
-                              className="btn-cta w-full py-3 rounded-xl text-xs flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
-                            >
-                              {finalBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Banknote className="w-4 h-4" />}
-                              <span>Pagar ${Number(appt.remaining_balance).toLocaleString()} MXN en efectivo</span>
-                            </button>
+                            <p className="text-xs text-sky-900 leading-snug">
+                              Entrega <strong className="text-[#0A1628]">${Number(appt.remaining_balance).toLocaleString()} MXN</strong> en efectivo directamente a tu especialista. El negocio confirmará el cobro y cerrará tu sesión desde su panel en cuanto reciba el dinero.
+                            </p>
                           </div>
                         ) : (
                           <div className="bg-white/85 border border-[#0A1628]/10 rounded-xl p-3.5 space-y-3">
@@ -855,7 +748,7 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                     </button>
                   </div>
                   <p className="text-[11px] text-center text-[#5C6D85]">
-                    Con más de {appt.cancellation_window_hours}h de anticipación puedes cambiar horario, guardar saldo a favor o pedir reembolso.
+                    Con más de {appt.cancellation_window_hours}h de anticipación puedes cambiar tu horario sin costo o cancelar tu cita.
                   </p>
                 </div>
               ) : canCancel ? (
@@ -964,9 +857,9 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
 
             {showCancelConfirm && canCancel && !isLateWindow && (
               <div className="glass-card-light rounded-3xl p-5 space-y-3">
-                <h3 className="text-sm font-bold text-[#0A1628]">¿Qué prefieres hacer con tu anticipo?</h3>
+                <h3 className="text-sm font-bold text-[#0A1628]">¿Deseas cambiar de horario o cancelar?</h3>
                 <p className="text-xs text-[#5C6D85]">
-                  Estás dentro de las {appt.cancellation_window_hours}h de anticipación. Elige una opción:
+                  Estás dentro de las {appt.cancellation_window_hours}h de anticipación. Puedes cambiar tu fecha conservando tu lugar o liberar tu horario.
                 </p>
 
                 <button
@@ -976,77 +869,50 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                 >
                   <Calendar className="w-5 h-5 text-[#F4D584] shrink-0" />
                   <div>
-                    <p className="text-xs font-bold">1. Cambiar de fecha ahora</p>
+                    <p className="text-xs font-bold">Cambiar horario</p>
                     <p className="text-[11px] opacity-85">
                       {depositAmountDisplay > 0
-                        ? `Conserva tu anticipo de $${depositAmountDisplay.toLocaleString()} MXN intacto.`
-                        : 'Elige un nuevo horario sin costo.'}
+                        ? `Conserva tu anticipo de $${depositAmountDisplay.toLocaleString()} MXN eligiendo otra fecha.`
+                        : 'Elige una nueva fecha y hora sin costo.'}
                     </p>
                   </div>
                 </button>
 
-                {depositAmountDisplay > 0 && (
-                  <>
-                    <button
-                      type="button"
-                      disabled={submitting}
-                      onClick={handleCancelToCredit}
-                      className="w-full p-3.5 rounded-2xl border border-emerald-400 bg-emerald-50 text-[#0A1628] text-left flex items-center gap-3 cursor-pointer hover:bg-emerald-100/70 transition disabled:opacity-50"
-                    >
-                      <Wallet className="w-5 h-5 text-emerald-700 shrink-0" />
-                      <div>
-                        <p className="text-xs font-bold text-emerald-950">
-                          2. Guardar ${depositAmountDisplay.toLocaleString()} MXN como saldo a favor
-                        </p>
-                        <p className="text-[11px] text-emerald-800">Disponible de inmediato durante 60 días para tu próxima cita.</p>
-                      </div>
-                    </button>
+                <input
+                  type="text"
+                  placeholder="Motivo de cancelación (opcional)"
+                  value={cancelReason}
+                  onChange={e => setCancelReason(e.target.value)}
+                  className="w-full glass-input-light rounded-xl px-3.5 py-2.5 text-xs text-[#0A1628] outline-none"
+                />
 
-                    {appt.can_cancel_with_refund && (
-                      <button
-                        type="button"
-                        disabled={submitting}
-                        onClick={handleCancelToRefund}
-                        className="w-full p-3.5 rounded-2xl border border-[#0A1628]/12 bg-white/75 text-[#0A1628] text-left flex items-center gap-3 cursor-pointer hover:border-rose-300 transition disabled:opacity-50"
-                      >
-                        <CreditCard className="w-5 h-5 text-[#5C6D85] shrink-0" />
-                        <div>
-                          <p className="text-xs font-bold">3. Solicitar devolución a tu tarjeta</p>
-                          <p className="text-[11px] text-[#5C6D85]">
-                            {appt.payment_status === 'authorized'
-                              ? 'Libera la retención bancaria de inmediato.'
-                              : `Reembolsa $${depositAmountDisplay.toLocaleString()} MXN a tu tarjeta en 5 a 10 días hábiles.`}
-                          </p>
-                        </div>
-                      </button>
-                    )}
-                  </>
-                )}
-
-                {depositAmountDisplay === 0 && (
+                <div className="flex gap-2">
                   <button
                     type="button"
                     disabled={submitting}
                     onClick={handleCancel}
-                    className="w-full p-3.5 rounded-2xl border border-rose-200 bg-rose-50 text-rose-700 text-left flex items-center gap-3 cursor-pointer"
+                    className="flex-1 py-3 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 transition cursor-pointer disabled:opacity-50"
                   >
-                    <XCircle className="w-5 h-5 shrink-0" />
-                    <div>
-                      <p className="text-xs font-bold">2. Cancelar cita</p>
-                      <p className="text-[11px]">Libera tu espacio en la agenda.</p>
-                    </div>
+                    {submitting ? 'Cancelando...' : 'Sí, cancelar cita'}
                   </button>
-                )}
+                  <button
+                    type="button"
+                    onClick={() => setShowCancelConfirm(false)}
+                    className="px-4 py-3 rounded-xl bg-[#0A1628]/[0.06] text-[#0A1628] text-xs font-semibold cursor-pointer"
+                  >
+                    Volver
+                  </button>
+                </div>
               </div>
             )}
 
             {showCancelConfirm && canCancel && isLateWindow && (
               <div className="glass-card-light border-rose-200 rounded-3xl p-5 space-y-3">
-                <h3 className="text-sm font-bold text-rose-600">¿Confirmas cancelar tu cita?</h3>
+                <h3 className="text-sm font-bold text-rose-600">Aviso: anticipo no reembolsable</h3>
                 <p className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-3 font-medium flex items-start gap-2">
                   <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>
-                    Faltan menos de {appt.cancellation_window_hours}h para tu cita. Al confirmar se liberará tu lugar en la agenda, pero el anticipo no es reembolsable.
+                    Ya se superó el plazo límite de {appt.cancellation_window_hours}h para cambios. Si cancelas ahora, tu espacio quedará libre y <strong>el anticipo no es reembolsable</strong>.
                   </span>
                 </p>
                 <input
@@ -1061,9 +927,9 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                     type="button"
                     disabled={submitting}
                     onClick={handleCancel}
-                    className="flex-1 py-3 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 transition cursor-pointer"
+                    className="flex-1 py-3 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 transition cursor-pointer disabled:opacity-50"
                   >
-                    {submitting ? 'Cancelando...' : 'Sí, cancelar cita'}
+                    {submitting ? 'Cancelando...' : 'Aceptar y cancelar'}
                   </button>
                   <button
                     type="button"

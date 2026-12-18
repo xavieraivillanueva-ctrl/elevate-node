@@ -15,7 +15,7 @@ const NotificationCenter = lazy(() => import('./components/NotificationCenter').
 type View = 'login' | 'lobby' | 'business'
 type BottomTab = 'inicio' | 'citas' | 'alertas' | 'perfil'
 
-interface AuthUser { id?: string; email: string; fullName?: string; isGuest?: boolean }
+interface AuthUser { id?: string; email: string; fullName?: string; avatarUrl?: string; isGuest?: boolean }
 
 function getManageTokenFromUrl(): string | null {
   try {
@@ -128,6 +128,7 @@ export default function App() {
           id: session.user.id,
           email: session.user.email || '',
           fullName: session.user.user_metadata?.full_name || session.user.user_metadata?.name || '',
+          avatarUrl: session.user.user_metadata?.avatar_url || session.user.user_metadata?.picture || '',
           isGuest: false,
         })
         if (!directBiz) setView('lobby')
@@ -157,6 +158,7 @@ export default function App() {
           id: session.user.id,
           email: session.user.email || '',
           fullName: session.user.user_metadata?.full_name || session.user.user_metadata?.name || '',
+          avatarUrl: session.user.user_metadata?.avatar_url || session.user.user_metadata?.picture || '',
           isGuest: false,
         })
         setView(prev => (prev === 'login' ? 'lobby' : prev))

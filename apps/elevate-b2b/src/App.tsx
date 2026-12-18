@@ -168,6 +168,13 @@ export default function App() {
          session?.user?.email?.split('@')[0] ||
          'Socio')
 
+  const partnerAvatarUrl: string | null =
+    isDemoMode
+      ? null
+      : (session?.user?.user_metadata?.avatar_url ||
+         session?.user?.user_metadata?.picture ||
+         null)
+
   return (
     <Suspense
       fallback={
@@ -181,6 +188,7 @@ export default function App() {
     >
       <CockpitPage
         partnerName={partnerName}
+        partnerAvatarUrl={partnerAvatarUrl}
         initialSection={initialSection}
         isDemoMode={isDemoMode && !session}
         onLogout={async () => {

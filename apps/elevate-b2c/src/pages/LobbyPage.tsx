@@ -1,7 +1,7 @@
-import React, { useState, useMemo } from 'react'
+import React, { useState, useMemo, useRef, useEffect } from 'react'
 import { ElevateLogo } from '../components/ElevateLogo'
 import { CategoryIcon } from '../components/CategoryIcon'
-import { Search, MapPin, Star, Clock, ChevronRight, Store } from 'lucide-react'
+import { Search, MapPin, Star, Clock, ChevronRight, Store, X } from 'lucide-react'
 import { CATEGORIES } from '../data/businesses'
 import { useLiveBusinesses } from '../hooks/useLiveBusinesses'
 import type { VerticalKey } from '../types'
@@ -21,7 +21,19 @@ function formatLocation(address?: string, city?: string): string {
 export const LobbyPage: React.FC<LobbyPageProps> = ({ onSelectBusiness }) => {
   const [activeCategory, setActiveCategory] = useState<VerticalKey | 'all'>('all')
   const [search, setSearch] = useState('')
+  const [searchOpen, setSearchOpen] = useState(false)
+  const searchBoxRef = useRef<HTMLDivElement>(null)
   const { businesses, loading } = useLiveBusinesses()
+
+  useEffect(() => {
+    const onOutside = (e: MouseEvent) => {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
+        setSearchOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', onOutside)
+    return () => document.removeEventListener('mousedown', onOutside)
+  }, [])
 
   const visibleCategories = useMemo(() => {
     const present = new Set(businesses.map(b => b.verticalKey || b.category))
@@ -47,6 +59,23 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({ onSelectBusiness }) => {
     return matchCat && matchSearch
   })
 
+  const suggestions = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    if (!q) return []
+    return businesses
+      .map(b => {
+        const matchedService = (b.services || []).find(
+          s => (s.name || '').toLowerCase().includes(q) || (s.category || '').toLowerCase().includes(q)
+        )
+        const nameHit = b.name.toLowerCase().includes(q)
+        const locHit = (b.address || '').toLowerCase().includes(q) || (b.city || '').toLowerCase().includes(q)
+        if (!nameHit && !locHit && !matchedService) return null
+        return { biz: b, matchedService: !nameHit ? matchedService?.name : undefined }
+      })
+      .filter((x): x is { biz: typeof businesses[number]; matchedService: string | undefined } => Boolean(x))
+      .slice(0, 6)
+  }, [businesses, search])
+
   return (
     <div className="min-h-screen pearl-bg flex flex-col">
       {/* Header Glass */}
@@ -55,15 +84,78 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({ onSelectBusiness }) => {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <ElevateLogo variant="light" size="md" showTagline tagline="RESERVA EN TUS NEGOCIOS FAVORITOS" />
 
-            <div className="flex items-center gap-2.5 glass-input-light rounded-2xl px-4 py-2.5 w-full sm:max-w-xs">
-              <Search className="w-4 h-4 text-[#5C6D85] shrink-0" />
-              <input
-                type="text"
-                placeholder="Buscar negocio, servicio o zona..."
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                className="bg-transparent text-sm text-[#0A1628] outline-none w-full placeholder:text-[#8E9DB3]"
-              />
+            <div ref={searchBoxRef} className="relative w-full sm:max-w-xs">
+              <div className="flex items-center gap-2.5 glass-input-light rounded-2xl px-4 py-2.5 w-full">
+                <Search className="w-4 h-4 text-[#5C6D85] shrink-0" />
+                <input
+                  type="text"
+                  placeholder="Buscar negocio, servicio o zona..."
+                  value={search}
+                  onFocus={() => setSearchOpen(true)}
+                  onChange={e => {
+                    setSearch(e.target.value)
+                    setSearchOpen(true)
+                  }}
+                  className="bg-transparent text-sm text-[#0A1628] outline-none w-full placeholder:text-[#8E9DB3]"
+                />
+                {search && (
+                  <button
+                    type="button"
+                    onClick={() => setSearch('')}
+                    className="text-[#8E9DB3] hover:text-[#0A1628] cursor-pointer shrink-0"
+                    aria-label="Limpiar búsqueda"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              {searchOpen && search.trim().length > 0 && (
+                <div className="absolute left-0 right-0 mt-2 bg-white/95 backdrop-blur-xl border border-[#0A1628]/12 rounded-2xl shadow-2xl overflow-hidden z-50">
+                  {suggestions.length === 0 ? (
+                    <div className="px-4 py-3 text-xs text-[#5C6D85]">
+                      Sin coincidencias para "{search.trim()}"
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-[#0A1628]/[0.06] max-h-72 overflow-y-auto">
+                      {suggestions.map(({ biz, matchedService }) => {
+                        const cat = CATEGORIES.find(c => c.id === (biz.verticalKey || biz.category) || c.dbCategory === biz.category)
+                        return (
+                          <button
+                            key={biz.id}
+                            type="button"
+                            onClick={() => {
+                              setSearchOpen(false)
+                              onSelectBusiness(biz.id)
+                            }}
+                            className="w-full px-3.5 py-2.5 text-left hover:bg-[#0A1628]/[0.04] flex items-center gap-3 transition cursor-pointer"
+                          >
+                            <div className="w-9 h-9 rounded-xl bg-[#0A1628]/[0.06] overflow-hidden flex items-center justify-center shrink-0">
+                              {biz.logoUrl ? (
+                                <img src={biz.logoUrl} alt={biz.name} className="w-full h-full object-cover" />
+                              ) : (
+                                <CategoryIcon iconKey={cat?.iconKey || 'store'} className="w-4 h-4 text-[#0A1628]" />
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-bold text-[#0A1628] truncate">{biz.name}</p>
+                              <p className="text-[10px] text-[#5C6D85] truncate">
+                                {formatLocation(biz.address, biz.city)}
+                              </p>
+                              {matchedService && (
+                                <span className="inline-block mt-0.5 text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                                  Servicio: {matchedService}
+                                </span>
+                              )}
+                            </div>
+                            <ChevronRight className="w-3.5 h-3.5 text-[#8E9DB3] shrink-0" />
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>

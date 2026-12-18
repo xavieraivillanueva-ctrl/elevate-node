@@ -1,5 +1,5 @@
-import React, { useState, useRef } from 'react'
-import { Tag, Plus, Trash2, Upload, Loader2, Film, Image as ImageIcon, AlertTriangle } from 'lucide-react'
+import React, { useState, useRef, useMemo } from 'react'
+import { Tag, Plus, Trash2, Upload, Loader2, Film, Image as ImageIcon, AlertTriangle, Calendar } from 'lucide-react'
 import { useManagePromotions } from '../hooks/useManagePromotions'
 import { useStorageUpload } from '../hooks/useStorageUpload'
 import type { MediaType } from '../types'
@@ -9,6 +9,23 @@ interface PromotionsSectionProps {
   businessId?: string
   personality: VerticalPersonality
   isDemoMode?: boolean
+}
+
+type DurationPreset = '7d' | '15d' | '30d' | 'custom' | 'none'
+
+function addDaysIso(days: number): string {
+  const d = new Date()
+  d.setDate(d.getDate() + days)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+function getTodayMxIso(): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Monterrey',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date())
 }
 
 export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
@@ -25,11 +42,21 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
   const [description, setDescription] = useState('')
   const [promoPrice, setPromoPrice] = useState('')
   const [discountLabel, setDiscountLabel] = useState('')
-  const [validUntil, setValidUntil] = useState('')
+  const [durationPreset, setDurationPreset] = useState<DurationPreset>('15d')
+  const [validUntil, setValidUntil] = useState(() => addDaysIso(15))
   const [mediaUrl, setMediaUrl] = useState('')
   const [mediaType, setMediaType] = useState<MediaType>('image')
   const [demoNotice, setDemoNotice] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  const todayMx = useMemo(() => getTodayMxIso(), [])
+
+  const applyDurationPreset = (preset: DurationPreset) => {
+    setDurationPreset(preset)
+    if (preset === '7d') setValidUntil(addDaysIso(7))
+    else if (preset === '15d') setValidUntil(addDaysIso(15))
+    else if (preset === '30d') setValidUntil(addDaysIso(30))
+    else if (preset === 'none') setValidUntil('')
+  }
 
   const guardDemo = () => {
     if (!isDemoMode) return false
@@ -66,7 +93,8 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
       setDescription('')
       setPromoPrice('')
       setDiscountLabel('')
-      setValidUntil('')
+      setDurationPreset('15d')
+      setValidUntil(addDaysIso(15))
       setMediaUrl('')
       setMediaType('image')
       setShowForm(false)
@@ -82,7 +110,7 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
             <span>Promociones activas</span>
           </h3>
           <p className="text-xs text-[#8B93A7] mt-0.5">
-            Se muestran automáticamente en tu página de reservas antes de tu catálogo de servicios.
+            Se muestran en una pestaña dedicada de <strong>Promociones activas</strong> en tu app de clientes (separada de tu portada). Si no tienes promociones vigentes, esa pestaña se oculta automáticamente.
           </p>
         </div>
         <button
@@ -128,13 +156,51 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
               onChange={e => setPromoPrice(e.target.value)}
               className="glass-input rounded-xl px-3 py-2 text-xs"
             />
-            <input
-              type="date"
-              value={validUntil}
-              onChange={e => setValidUntil(e.target.value)}
-              title="Vigencia"
-              className="glass-input rounded-xl px-3 py-2 text-xs"
-            />
+            <div className="space-y-1.5 sm:col-span-2">
+              <label className="text-[11px] font-medium text-[#C7CFDF] flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5 text-[#D8B25A]" />
+                <span>Duración de la promoción</span>
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {([
+                  { id: '7d', label: '7 días' },
+                  { id: '15d', label: '15 días' },
+                  { id: '30d', label: '30 días' },
+                  { id: 'custom', label: 'Fecha exacta' },
+                  { id: 'none', label: 'Sin vencimiento' },
+                ] as { id: DurationPreset; label: string }[]).map(opt => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => applyDurationPreset(opt.id)}
+                    className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold border transition cursor-pointer ${
+                      durationPreset === opt.id
+                        ? 'bg-[#D8B25A] text-[#0B0C10] border-[#D8B25A]'
+                        : 'btn-glass text-[#C7CFDF] border-white/10 hover:text-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              {durationPreset !== 'none' && (
+                <div className="flex items-center gap-2 pt-1">
+                  <input
+                    type="date"
+                    value={validUntil}
+                    onChange={e => {
+                      setDurationPreset('custom')
+                      setValidUntil(e.target.value)
+                    }}
+                    title="Fecha de vencimiento"
+                    className="glass-input rounded-xl px-3 py-2 text-xs"
+                  />
+                  <span className="text-[11px] text-[#8B93A7]">
+                    {validUntil ? `Vigente hasta el ${validUntil}` : 'Selecciona la fecha de término'}
+                  </span>
+                </div>
+              )}
+            </div>
           </div>
 
           <textarea
@@ -224,6 +290,17 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
                 {p.promoPrice !== null && p.promoPrice !== undefined && (
                   <p className="text-xs font-bold text-[#E8C875] mt-1 tabular-nums">${p.promoPrice.toLocaleString()} MXN</p>
                 )}
+                <p className="text-[10px] mt-1 font-medium">
+                  {p.validUntil ? (
+                    p.validUntil < todayMx ? (
+                      <span className="text-rose-400">Vencida el {p.validUntil} (oculta en app de clientes)</span>
+                    ) : (
+                      <span className="text-[#9AA3B8]">Vigente hasta el {p.validUntil}</span>
+                    )
+                  ) : (
+                    <span className="text-emerald-400/90">Sin vencimiento</span>
+                  )}
+                </p>
                 <div className="flex items-center gap-2 mt-2">
                   <button
                     type="button"

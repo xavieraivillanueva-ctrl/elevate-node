@@ -1,20 +1,15 @@
 ﻿import React, { useState, useEffect, useRef } from 'react'
 import {
-  User, Mail, Phone, Camera, CreditCard, Wallet, Bell, Smartphone,
-  Shield, LogOut, Trash2, Plus, Loader2, Check, AlertTriangle, Download, LogIn
+  User, Mail, Phone, Camera, Bell, Smartphone,
+  LogOut, Loader2, Download, LogIn, Check
 } from 'lucide-react'
-import { loadStripe } from '@stripe/stripe-js'
-import { Elements, CardElement, useStripe, useElements } from '@stripe/react-stripe-js'
-import { supabase, supabaseUrl, supabaseAnonKey } from '../lib/supabase'
+import { supabase } from '../lib/supabase'
 import { ElevateLogo } from '../components/ElevateLogo'
 import { translateUserError } from '../lib/uiUtils'
-import type { ClientCredit, SavedCard } from '../types'
 
-const stripeKey = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY as string | undefined
-const stripePromise = stripeKey && stripeKey.startsWith('pk_') ? loadStripe(stripeKey) : null
 const vapidPublicKey = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined
 
-type ProfileTab = 'datos' | 'pagos' | 'saldo' | 'app'
+type ProfileTab = 'datos' | 'app'
 
 interface ProfilePageProps {
   userId?: string
@@ -32,64 +27,6 @@ function urlBase64ToUint8Array(base64String: string) {
   const outputArray = new Uint8Array(rawData.length)
   for (let i = 0; i < rawData.length; ++i) outputArray[i] = rawData.charCodeAt(i)
   return outputArray
-}
-
-const AddCardSetupForm: React.FC<{ accessToken: string; onSaved: () => void }> = ({ accessToken, onSaved }) => {
-  const stripe = useStripe()
-  const elements = useElements()
-  const [saving, setSaving] = useState(false)
-  const [err, setErr] = useState<string | null>(null)
-
-  const handleAddCard = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!stripe || !elements) return
-    setSaving(true)
-    setErr(null)
-    try {
-      const res = await fetch(`${supabaseUrl}/functions/v1/manage-payment-methods`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'apikey': supabaseAnonKey,
-          'Authorization': `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({ action: 'create_setup_intent' }),
-      })
-      const json = await res.json()
-      if (!res.ok || !json?.clientSecret) {
-        throw new Error(translateUserError(json?.error, 'No se pudo iniciar el registro de tu tarjeta.'))
-      }
-      const cardEl = elements.getElement(CardElement)
-      if (!cardEl) throw new Error('Ingresa los datos de tu tarjeta.')
-      const { error: stripeErr } = await stripe.confirmCardSetup(json.clientSecret, {
-        payment_method: { card: cardEl },
-      })
-      if (stripeErr) throw new Error(translateUserError(stripeErr.message, 'No se pudo guardar la tarjeta.'))
-      onSaved()
-    } catch (e: any) {
-      setErr(translateUserError(e?.message, 'No pudimos guardar tu tarjeta.'))
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return (
-    <form onSubmit={handleAddCard} className="bg-[#0A1628]/[0.03] border border-[#0A1628]/10 rounded-2xl p-4 space-y-3">
-      <p className="text-xs font-bold text-[#0A1628]">Agregar nueva tarjeta</p>
-      <div className="bg-white border border-[#0A1628]/10 rounded-xl p-3">
-        <CardElement options={{ style: { base: { fontSize: '14px', color: '#0A1628' } } }} />
-      </div>
-      {err && <p className="text-xs text-rose-600 font-semibold">{err}</p>}
-      <button
-        type="submit"
-        disabled={!stripe || saving}
-        className="btn-cta w-full py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
-      >
-        {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
-        <span>{saving ? 'Guardando tarjeta...' : 'Guardar tarjeta'}</span>
-      </button>
-    </form>
-  )
 }
 
 export const ProfilePage: React.FC<ProfilePageProps> = ({
@@ -111,16 +48,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [profileSavedMsg, setProfileSavedMsg] = useState<string | null>(null)
   const avatarInputRef = useRef<HTMLInputElement>(null)
 
-  const [accessToken, setAccessToken] = useState<string | null>(null)
-  const [cards, setCards] = useState<SavedCard[]>([])
-  const [loadingCards, setLoadingCards] = useState(false)
-  const [cardsError, setCardsError] = useState<string | null>(null)
-  const [showAddCard, setShowAddCard] = useState(false)
-
-  const [credits, setCredits] = useState<ClientCredit[]>([])
-  const [totalCredit, setTotalCredit] = useState(0)
-  const [loadingCredits, setLoadingCredits] = useState(false)
-
   const [installPrompt, setInstallPrompt] = useState<any>(() =>
     typeof window !== 'undefined' ? (window as any).__elevateInstallPrompt || null : null
   )
@@ -132,11 +59,11 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session?.access_token) setAccessToken(session.access_token)
       const meta = session?.user?.user_metadata || {}
       if (meta.full_name) setFullName(meta.full_name)
+      else if (meta.name) setFullName(meta.name)
       if (meta.phone) setPhone(meta.phone)
-      if (meta.avatar_url) setAvatarUrl(meta.avatar_url)
+      if (meta.avatar_url || meta.picture) setAvatarUrl(meta.avatar_url || meta.picture)
     })
 
     const syncPrompt = () => setInstallPrompt((window as any).__elevateInstallPrompt || null)
@@ -152,74 +79,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       window.removeEventListener('elevate-install-available', syncPrompt)
     }
   }, [])
-
-  const loadCards = async (tokenOverride?: string) => {
-    const tk = tokenOverride || accessToken
-    if (!tk) return
-    setLoadingCards(true)
-    setCardsError(null)
-    try {
-      const res = await fetch(`${supabaseUrl}/functions/v1/manage-payment-methods`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'apikey': supabaseAnonKey,
-          'Authorization': `Bearer ${tk}`,
-        },
-        body: JSON.stringify({ action: 'list' }),
-      })
-      const json = await res.json()
-      if (!res.ok || !json?.ok) {
-        setCardsError('No fue posible consultar tus tarjetas guardadas por el momento.')
-      } else {
-        setCards(json.paymentMethods || [])
-      }
-    } catch {
-      setCardsError('No pudimos consultar tus tarjetas.')
-    } finally {
-      setLoadingCards(false)
-    }
-  }
-
-  const loadCredits = async () => {
-    setLoadingCredits(true)
-    try {
-      const cleanPhone = phone.replace(/\D/g, '')
-      if (userId) {
-        const { data } = await supabase
-          .from('client_credits')
-          .select('*')
-          .eq('client_user_id', userId)
-          .eq('status', 'active')
-        const list = (data || []) as ClientCredit[]
-        setCredits(list)
-        setTotalCredit(list.reduce((s, c) => s + Number(c.remaining_amount || 0), 0))
-      } else if (cleanPhone.length >= 7) {
-        let lastBizId = ''
-        try { lastBizId = localStorage.getItem('elevate_last_business_id') || '' } catch {}
-        if (lastBizId) {
-          const { data } = await supabase.rpc('get_client_available_credit', {
-            p_business_id: lastBizId,
-            p_client_phone: cleanPhone,
-          })
-          if (data) {
-            setTotalCredit(Number((data as any).available_amount ?? 0))
-            setCredits(Array.isArray((data as any).credits) ? (data as any).credits : [])
-          }
-        } else {
-          setCredits([])
-          setTotalCredit(0)
-        }
-      }
-    } finally {
-      setLoadingCredits(false)
-    }
-  }
-
-  useEffect(() => {
-    if (activeTab === 'pagos' && accessToken) loadCards(accessToken)
-    if (activeTab === 'saldo') loadCredits()
-  }, [activeTab, accessToken])
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -261,21 +120,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       setAvatarUrl(data.publicUrl)
       await supabase.auth.updateUser({ data: { avatar_url: data.publicUrl } })
     }
-  }
-
-  const handleDetachCard = async (pmId: string) => {
-    if (!accessToken) return
-    setLoadingCards(true)
-    await fetch(`${supabaseUrl}/functions/v1/manage-payment-methods`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'apikey': supabaseAnonKey,
-        'Authorization': `Bearer ${accessToken}`,
-      },
-      body: JSON.stringify({ action: 'detach', paymentMethodId: pmId }),
-    })
-    await loadCards()
   }
 
   const handleEnableNotifications = async () => {
@@ -391,12 +235,10 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           </div>
         </div>
 
-        {/* Sub-pestañas */}
-        <div className="grid grid-cols-4 gap-1.5 glass-card-light p-1.5 rounded-2xl">
+        {/* Sub-pestañas (Tarjetas guardadas y Saldo suspendidos por privacidad/cumplimiento) */}
+        <div className="grid grid-cols-2 gap-1.5 glass-card-light p-1.5 rounded-2xl">
           {[
             { id: 'datos', label: 'Mis datos', icon: <User className="w-3.5 h-3.5" /> },
-            { id: 'pagos', label: 'Tarjetas', icon: <CreditCard className="w-3.5 h-3.5" /> },
-            { id: 'saldo', label: 'Saldo', icon: <Wallet className="w-3.5 h-3.5" /> },
             { id: 'app',   label: 'Avisos y app', icon: <Smartphone className="w-3.5 h-3.5" /> },
           ].map(t => (
             <button
@@ -443,7 +285,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                   className="w-full glass-input-light rounded-xl pl-10 pr-3.5 py-2.5 text-sm text-[#0A1628] outline-none"
                 />
               </div>
-              <p className="text-[11px] text-[#5C6D85] mt-1">Se utiliza para confirmar tus citas y consultar tu saldo a favor.</p>
+              <p className="text-[11px] text-[#5C6D85] mt-1">Se utiliza para confirmar tus citas y permitir que el negocio te contacte si lo necesita.</p>
             </div>
             {userId && (
               <div>
@@ -472,158 +314,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           </form>
         )}
 
-        {/* TAB 2: MÉTODOS DE PAGO */}
-        {activeTab === 'pagos' && (
-          <div className="glass-card-light rounded-3xl p-5 space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-bold text-[#0A1628]">Métodos de pago</h3>
-                <p className="text-xs text-[#5C6D85]">Tus tarjetas se almacenan de forma cifrada y segura</p>
-              </div>
-              {accessToken && stripePromise && (
-                <button
-                  type="button"
-                  onClick={() => setShowAddCard(v => !v)}
-                  className="px-3 py-2 rounded-xl bg-[#0A1628] text-[#F4D584] text-xs font-semibold flex items-center gap-1 cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>{showAddCard ? 'Cerrar' : 'Agregar tarjeta'}</span>
-                </button>
-              )}
-            </div>
-
-            {!accessToken ? (
-              <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-3">
-                <p className="font-bold">Inicia sesión para guardar y administrar tus tarjetas</p>
-                <p>Con tu cuenta podrás pagar más rápido en tus próximas reservas.</p>
-                {onRequestLogin && (
-                  <button
-                    type="button"
-                    onClick={onRequestLogin}
-                    className="btn-cta px-4 py-2 rounded-xl text-xs inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <LogIn className="w-3.5 h-3.5" />
-                    <span>Iniciar sesión o registrarme</span>
-                  </button>
-                )}
-              </div>
-            ) : (
-              <>
-                {showAddCard && stripePromise && (
-                  <Elements stripe={stripePromise}>
-                    <AddCardSetupForm
-                      accessToken={accessToken}
-                      onSaved={() => {
-                        setShowAddCard(false)
-                        loadCards()
-                      }}
-                    />
-                  </Elements>
-                )}
-
-                {cardsError && (
-                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-center gap-2">
-                    <AlertTriangle className="w-4 h-4 shrink-0" />
-                    <span>{cardsError}</span>
-                  </div>
-                )}
-
-                {loadingCards ? (
-                  <div className="py-8 flex justify-center">
-                    <Loader2 className="w-6 h-6 animate-spin text-[#0A1628]" />
-                  </div>
-                ) : cards.length === 0 ? (
-                  <div className="p-6 rounded-2xl bg-[#0A1628]/[0.03] border border-[#0A1628]/8 text-center space-y-1">
-                    <CreditCard className="w-8 h-8 text-[#9AB0CA] mx-auto" />
-                    <p className="text-xs font-bold text-[#0A1628]">Sin tarjetas guardadas</p>
-                    <p className="text-[11px] text-[#5C6D85]">Agrega una tarjeta para reservar tus próximas citas en un toque.</p>
-                  </div>
-                ) : (
-                  <div className="space-y-2.5">
-                    {cards.map(c => (
-                      <div key={c.id} className="p-3.5 rounded-2xl border border-[#0A1628]/10 bg-white/70 flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                          <CreditCard className="w-5 h-5 text-[#C89624]" />
-                          <div>
-                            <p className="text-xs font-bold text-[#0A1628] uppercase">
-                              {c.brand} •••• {c.last4}
-                            </p>
-                            <p className="text-[11px] text-[#5C6D85]">
-                              Vence {String(c.expMonth).padStart(2, '0')}/{c.expYear}
-                            </p>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleDetachCard(c.id)}
-                          className="p-2 rounded-xl text-rose-500 hover:bg-rose-50 transition cursor-pointer"
-                          title="Eliminar tarjeta"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </>
-            )}
-
-            <div className="pt-2 border-t border-[#0A1628]/8 flex items-center justify-between text-xs text-[#5C6D85]">
-              <span className="flex items-center gap-1.5"><Shield className="w-4 h-4 text-emerald-600" /> Pagos protegidos con cifrado bancario</span>
-              <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">Conexión segura</span>
-            </div>
-          </div>
-        )}
-
-        {/* TAB 3: MI SALDO A FAVOR */}
-        {activeTab === 'saldo' && (
-          <div className="glass-card-light rounded-3xl p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-bold text-[#0A1628]">Mi saldo a favor</h3>
-                <p className="text-xs text-[#5C6D85]">Créditos vigentes por cancelaciones anticipadas (60 días de vigencia)</p>
-              </div>
-              <div className="text-right tabular-nums">
-                <p className="text-[10px] font-semibold text-[#5C6D85] uppercase">Disponible</p>
-                <p className="text-xl font-bold text-emerald-600">${totalCredit.toLocaleString()} MXN</p>
-              </div>
-            </div>
-
-            {phone.replace(/\D/g, '').length < 7 && !userId && (
-              <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
-                Guarda tu teléfono en <strong>Mis datos</strong> o inicia sesión para consultar tu saldo disponible.
-              </div>
-            )}
-
-            {loadingCredits ? (
-              <div className="py-6 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-[#0A1628]" /></div>
-            ) : credits.length === 0 ? (
-              <div className="p-6 rounded-2xl bg-[#0A1628]/[0.03] border border-[#0A1628]/8 text-center space-y-1">
-                <Wallet className="w-8 h-8 text-[#9AB0CA] mx-auto" />
-                <p className="text-xs font-bold text-[#0A1628]">Sin saldo a favor activo</p>
-                <p className="text-[11px] text-[#5C6D85]">Cuando canceles con anticipación y elijas guardar saldo a favor, aparecerá aquí.</p>
-              </div>
-            ) : (
-              <div className="space-y-2.5">
-                {credits.map(cr => (
-                  <div key={cr.id} className="p-3.5 rounded-2xl border border-emerald-200 bg-emerald-50/75 flex items-center justify-between gap-2">
-                    <div>
-                      <p className="text-xs font-bold text-emerald-950 tabular-nums">${Number(cr.remaining_amount).toLocaleString()} MXN disponibles</p>
-                      <p className="text-[11px] text-emerald-800">
-                        Vence el {new Date(cr.expires_at).toLocaleDateString('es-MX', { dateStyle: 'medium' })}
-                      </p>
-                    </div>
-                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-600 text-white">
-                      Activo
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* TAB 4: AVISOS Y APP */}
+        {/* TAB 2: AVISOS Y APP */}
         {activeTab === 'app' && (
           <div className="glass-card-light rounded-3xl p-5 space-y-4">
             <h3 className="text-sm font-bold text-[#0A1628]">Notificaciones e instalación rápida</h3>

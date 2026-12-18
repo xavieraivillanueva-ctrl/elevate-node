@@ -1,10 +1,10 @@
 ﻿import React, { useState, useEffect } from 'react'
-import { Calendar, Clock, User, CheckCircle2, AlertCircle, ArrowRight, Loader2, Settings2, RefreshCw, Navigation } from 'lucide-react'
+import { Calendar, Clock, User, CheckCircle2, AlertCircle, ArrowRight, Loader2, Settings2, RefreshCw } from 'lucide-react'
 import { useClientAppointments } from '../hooks/useClientAppointments'
 import { ElevateLogo } from '../components/ElevateLogo'
+import { DirectionsButton } from '../components/DirectionsButton'
 import { translateUserError } from '../lib/uiUtils'
 import { supabase } from '../lib/supabase'
-import { openDirections, hasNavigableLocation } from '../lib/navigation'
 
 interface AppointmentsPageProps {
   onExplore: () => void
@@ -245,29 +245,20 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({ onExplore, o
                     </div>
 
                     <div className="flex items-center gap-2 flex-wrap">
-                      {!isCancelled && hasNavigableLocation({
-                        name: appt.businessName,
-                        address: appt.businessAddress,
-                        city: appt.businessCity,
-                        latitude: appt.businessLatitude,
-                        longitude: appt.businessLongitude,
-                        mapsUrl: appt.businessMapsUrl,
-                      }) && (
-                        <button
-                          type="button"
-                          onClick={() => openDirections({
+                      {!isCancelled && (
+                        <DirectionsButton
+                          destination={{
                             name: appt.businessName,
                             address: appt.businessAddress,
                             city: appt.businessCity,
                             latitude: appt.businessLatitude,
                             longitude: appt.businessLongitude,
                             mapsUrl: appt.businessMapsUrl,
-                          }, 'google')}
+                          }}
+                          label="Cómo llegar"
                           className="px-3 py-2 rounded-xl bg-[#0A1628]/[0.06] hover:bg-[#0A1628]/[0.11] text-[#0A1628] text-[11px] font-bold flex items-center gap-1.5 transition cursor-pointer"
-                        >
-                          <Navigation className="w-3.5 h-3.5 text-[#C89624]" />
-                          <span>Cómo llegar</span>
-                        </button>
+                          showSwitchHint={false}
+                        />
                       )}
                       {appt.manageToken && !isCancelled && onManageAppointment && (
                         <button

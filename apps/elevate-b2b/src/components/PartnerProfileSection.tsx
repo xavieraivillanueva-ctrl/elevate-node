@@ -87,7 +87,7 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
           setAuthUser({
             id: data.user.id,
             email: data.user.email || undefined,
-            avatarUrl: data.user.user_metadata?.avatar_url || undefined,
+            avatarUrl: data.user.user_metadata?.avatar_url || data.user.user_metadata?.picture || undefined,
             provider: data.user.app_metadata?.provider || 'email',
           })
         }
