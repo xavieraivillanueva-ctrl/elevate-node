@@ -8,6 +8,10 @@ import {
 import { ElevateLogo } from '../components/ElevateLogo'
 import { CategoryIcon } from '../components/CategoryIcon'
 import { DirectionsButton } from '../components/DirectionsButton'
+import { IOSPushGuide } from '../components/IOSPushGuide'
+import { useIOSInstallState } from '../hooks/useIOSInstallState'
+import { downloadAppointmentICS } from '../lib/calendarIcs'
+import { subscribeClientWebPush } from '../lib/pushSubscription'
 import { getReadableTextColor, translateUserError } from '../lib/uiUtils'
 import { CATEGORIES, type Business, type PaymentCaptureMode, type Service, type ServiceEligibility, type StaffMember } from '../types'
 import { useBooking } from '../hooks/useBooking'
@@ -176,6 +180,9 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
     typeof window !== 'undefined' ? (window as any).__elevateInstallPrompt || null : null
   )
   const [installHint, setInstallHint] = useState<string | null>(null)
+  const [showIOSModal, setShowIOSModal] = useState(false)
+  const [iosPushBusy, setIosPushBusy] = useState(false)
+  const iosState = useIOSInstallState('elevate_b2c_ios_pwa_dismissed')
 
   useEffect(() => {
     onBookingFlowChange?.(step !== 'home')
@@ -606,6 +613,10 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   }
 
   const handleInstallAppFromReceipt = async () => {
+    if (iosState.needsIOSInstallForPush) {
+      setShowIOSModal(true)
+      return
+    }
     const deferred = installPrompt || (window as any).__elevateInstallPrompt
     if (deferred) {
       deferred.prompt()
@@ -615,6 +626,25 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
       setInstallHint(null)
     } else {
       setInstallHint('En Chrome/Edge toca el menú (⋮) → "Instalar aplicación". En iPhone Safari toca Compartir → "Agregar a inicio".')
+    }
+  }
+
+  const handleEnablePushPostBooking = async () => {
+    setIosPushBusy(true)
+    const res = await subscribeClientWebPush(userId)
+    setIosPushBusy(false)
+    setInstallHint(res.message)
+    iosState.refreshPermission()
+  }
+
+  const handleGoogleLoginPostBooking = async () => {
+    try {
+      await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: window.location.href },
+      })
+    } catch {
+      // ignore
     }
   }
 
@@ -1655,6 +1685,39 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                   Tu cita ya quedó guardada dentro de la app. Puedes reprogramar o cancelar (hasta {cancelWindowHours}h antes) directo desde la pestaña <strong className="text-[#0A1628]">Citas</strong>.
                 </p>
 
+                <IOSPushGuide
+                  variant="post-booking"
+                  businessName={biz.name}
+                  cancelWindowHours={cancelWindowHours}
+                  userId={userId}
+                  onRequestGoogleLogin={handleGoogleLoginPostBooking}
+                  onEnablePush={handleEnablePushPostBooking}
+                  busy={iosPushBusy}
+                />
+
+                {selectedService && selectedTime && (
+                  <button
+                    type="button"
+                    onClick={() => downloadAppointmentICS({
+                      businessName: biz.name,
+                      serviceName: selectedService.name,
+                      specialistName: selectedStaff?.name,
+                      dateStr: selectedSlot.fullDateStr,
+                      timeSlot: selectedTime,
+                      durationMinutes: selectedService.durationMinutes,
+                      address: biz.address,
+                      city: biz.city,
+                      manageUrl: (confirmedCreditToken || manageToken)
+                        ? `${window.location.origin}/?manage=${confirmedCreditToken || manageToken}`
+                        : window.location.href,
+                    })}
+                    className="w-full py-2.5 px-3 rounded-xl border border-[#0A1628]/15 bg-white hover:bg-[#0A1628]/[0.03] text-[#0A1628] text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer"
+                  >
+                    <Calendar className="w-4 h-4 text-[#C89624]" />
+                    <span>Agregar a mi Calendario (Apple / Google)</span>
+                  </button>
+                )}
+
                 <DirectionsButton
                   destination={{
                     name: biz.name,
@@ -1694,6 +1757,15 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                   <p className="text-[11px] text-[#5C6D85] font-medium pt-0.5">{installHint}</p>
                 )}
               </div>
+
+              {showIOSModal && (
+                <IOSPushGuide
+                  forceOpenModal
+                  businessName={biz.name}
+                  cancelWindowHours={cancelWindowHours}
+                  onCloseModal={() => setShowIOSModal(false)}
+                />
+              )}
 
               <button
                 onClick={resetBooking}

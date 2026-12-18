@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { Bell, CheckCheck, X, Calendar, Landmark, AlertTriangle, Trash2 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { IOSPushGuide } from './IOSPushGuide'
 import type { AppNotification } from '../types'
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -262,6 +263,7 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
             </div>
 
             <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
+              <IOSPushGuide compact />
               {visibleItems.length === 0 ? (
                 <div className="py-16 text-center space-y-2">
                   <Bell className="w-10 h-10 text-white/15 mx-auto" />

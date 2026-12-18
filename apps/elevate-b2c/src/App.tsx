@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useRef, Suspense, lazy } from 'react'
 import './index.css'
-import { Home, Calendar, Bell, User } from 'lucide-react'
+import { Home, Calendar, Bell, User, BellRing, LogIn, X, Loader2 } from 'lucide-react'
 import { LoginPage } from './pages/LoginPage'
 import { LobbyPage } from './pages/LobbyPage'
 import { supabase } from './lib/supabase'
 import { translateUserError, consumeAuthUrlError } from './lib/uiUtils'
+import { useIOSInstallState } from './hooks/useIOSInstallState'
+import { subscribeClientWebPush } from './lib/pushSubscription'
 
 const BusinessPage = lazy(() => import('./pages/BusinessPage').then(m => ({ default: m.BusinessPage })))
 const AppointmentsPage = lazy(() => import('./pages/AppointmentsPage').then(m => ({ default: m.AppointmentsPage })))
@@ -79,6 +81,33 @@ export default function App() {
   const businessStepBackRef = useRef<(() => boolean) | null>(null)
   const navSnapshotRef = useRef({ manageToken: null as string | null, view: 'login' as View, tab: 'inicio' as BottomTab })
   navSnapshotRef.current = { manageToken, view, tab }
+  const iosState = useIOSInstallState('elevate_b2c_standalone_prompt')
+  const [standalonePromptDismissed, setStandalonePromptDismissed] = useState(false)
+  const [standalonePushBusy, setStandalonePushBusy] = useState(false)
+  const [standalonePushMsg, setStandalonePushMsg] = useState<string | null>(null)
+
+  const handleStandaloneGoogleLogin = async () => {
+    try {
+      await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: window.location.href },
+      })
+    } catch {
+      // ignore
+    }
+  }
+
+  const handleStandaloneEnablePush = async () => {
+    if (!user?.id || user.isGuest) return
+    setStandalonePushBusy(true)
+    const res = await subscribeClientWebPush(user.id)
+    setStandalonePushBusy(false)
+    setStandalonePushMsg(res.message)
+    iosState.refreshPermission()
+    if (res.ok) {
+      setTimeout(() => setStandalonePromptDismissed(true), 1200)
+    }
+  }
 
   useEffect(() => {
     const onPopState = () => {
@@ -417,6 +446,78 @@ export default function App() {
           </div>
         )
       })()}
+      {/* Modal de bienvenida en iPhone PWA instalada (resuelve aislamiento de sesión y dispara permiso push en 1 toque) */}
+      {iosState.isStandalone &&
+        !loading &&
+        !inBookingFlow &&
+        !standalonePromptDismissed &&
+        ((!user || user.isGuest) || iosState.needsPushPrompt) && (
+          <div
+            className="fixed inset-0 z-[85] bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-4"
+            onClick={() => setStandalonePromptDismissed(true)}
+          >
+            <div
+              className="w-full max-w-sm bg-[#F8FAFD] rounded-3xl p-5 shadow-2xl border border-[#0A1628]/10 space-y-4 text-left"
+              onClick={e => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-base font-bold text-[#0A1628]">
+                    {!user || user.isGuest ? '¡Bienvenido a tu app!' : 'Activa las alertas de tu cita'}
+                  </h3>
+                  <p className="text-xs text-[#5C6D85] mt-1 leading-snug">
+                    {!user || user.isGuest
+                      ? 'Conecta tu cuenta en 1 toque para ver tu cita guardada y recibir recordatorios.'
+                      : 'Recibe al instante tu confirmación de pago y tu recordatorio 24h antes.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setStandalonePromptDismissed(true)}
+                  className="p-1 text-[#8E9DB3] hover:text-[#0A1628] cursor-pointer"
+                  aria-label="Cerrar"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {standalonePushMsg && (
+                <p className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl p-2.5">
+                  {standalonePushMsg}
+                </p>
+              )}
+
+              {!user || user.isGuest ? (
+                <button
+                  type="button"
+                  onClick={handleStandaloneGoogleLogin}
+                  className="w-full py-3.5 rounded-2xl bg-[#0A1628] text-[#F4D584] text-sm font-bold flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <LogIn className="w-4 h-4" />
+                  <span>Iniciar con Google</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={standalonePushBusy}
+                  onClick={handleStandaloneEnablePush}
+                  className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  {standalonePushBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <BellRing className="w-4 h-4" />}
+                  <span>Activar alertas de mi cita</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setStandalonePromptDismissed(true)}
+                className="w-full text-xs font-semibold text-[#5C6D85] hover:text-[#0A1628] cursor-pointer"
+              >
+                Ahora no
+              </button>
+            </div>
+          </div>
+        )}
     </div>
   )
 }

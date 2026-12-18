@@ -5,6 +5,8 @@ import {
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { ElevateLogo } from '../components/ElevateLogo'
+import { IOSPushGuide } from '../components/IOSPushGuide'
+import { useIOSInstallState } from '../hooks/useIOSInstallState'
 import { translateUserError } from '../lib/uiUtils'
 
 const vapidPublicKey = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined
@@ -56,6 +58,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     return Notification.permission as any
   })
   const [pushMsg, setPushMsg] = useState<string | null>(null)
+  const [showIOSGuideModal, setShowIOSGuideModal] = useState(false)
+  const iosState = useIOSInstallState('elevate_b2c_ios_pwa_dismissed')
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -123,12 +127,18 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   }
 
   const handleEnableNotifications = async () => {
+    if (iosState.needsIOSInstallForPush) {
+      setShowIOSGuideModal(true)
+      setPushMsg('En iPhone primero guarda Elevate Node en tu pantalla de inicio (2 pasos) para activar alertas push.')
+      return
+    }
     if (typeof Notification === 'undefined') {
       setPushMsg('Este navegador no permite activar notificaciones externas.')
       return
     }
     const perm = await Notification.requestPermission()
     setPushStatus(perm as any)
+    iosState.refreshPermission()
     if (perm !== 'granted') {
       setPushMsg('Permiso denegado. Puedes activarlo desde la configuración de tu navegador.')
       return
@@ -160,6 +170,10 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   }
 
   const handleInstallApp = async () => {
+    if (iosState.needsIOSInstallForPush) {
+      setShowIOSGuideModal(true)
+      return
+    }
     const deferred = installPrompt || (window as any).__elevateInstallPrompt
     if (deferred) {
       deferred.prompt()
@@ -358,10 +372,24 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               </button>
             </div>
 
+            {iosState.isIOS && (
+              <IOSPushGuide
+                variant="settings"
+                onEnablePush={handleEnableNotifications}
+              />
+            )}
+
             {pushMsg && (
               <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-900 font-medium">
                 {pushMsg}
               </div>
+            )}
+
+            {showIOSGuideModal && (
+              <IOSPushGuide
+                forceOpenModal
+                onCloseModal={() => setShowIOSGuideModal(false)}
+              />
             )}
           </div>
         )}

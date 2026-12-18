@@ -3,6 +3,8 @@ import {
   User, Landmark, ShieldCheck, Bell, Download, Check, Loader2, Save, Clock, AlertTriangle, Mail
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { IOSPushGuide } from './IOSPushGuide'
+import { useIOSInstallState } from '../hooks/useIOSInstallState'
 import type { BusinessConfig } from '../hooks/useBusinessConfig'
 import type { VerticalPersonality } from '../data/verticalPersonalities'
 
@@ -76,6 +78,8 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
     typeof window !== 'undefined' ? (window as any).__elevateInstallPrompt || null : null
   )
   const [pushMsg, setPushMsg] = useState<string | null>(null)
+  const [showIOSGuideModal, setShowIOSGuideModal] = useState(false)
+  const iosState = useIOSInstallState('elevate_b2b_ios_pwa_dismissed')
   const [pushStatus, setPushStatus] = useState<string>(() =>
     typeof Notification === 'undefined' ? 'unsupported' : Notification.permission
   )
@@ -167,12 +171,18 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
   }
 
   const handleEnablePush = async () => {
+    if (iosState.needsIOSInstallForPush) {
+      setShowIOSGuideModal(true)
+      setPushMsg('En iPhone primero guarda Elevate B2B en tu pantalla de inicio (2 pasos) para activar alertas push.')
+      return
+    }
     if (typeof Notification === 'undefined') {
       setPushMsg('Este navegador no permite notificaciones del sistema.')
       return
     }
     const perm = await Notification.requestPermission()
     setPushStatus(perm)
+    iosState.refreshPermission()
     if (perm !== 'granted') {
       setPushMsg('Permiso denegado en el navegador. Puedes habilitarlo desde la configuración del sitio.')
       return
@@ -205,6 +215,10 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
   }
 
   const handleInstallApp = async () => {
+    if (iosState.needsIOSInstallForPush) {
+      setShowIOSGuideModal(true)
+      return
+    }
     const deferred = installPrompt || (window as any).__elevateInstallPrompt
     if (deferred) {
       deferred.prompt()
@@ -779,32 +793,45 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
       </div>
 
       {/* Card 5: Notificaciones y Acceso Rápido */}
-      <div className="glass-card rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <p className="text-sm font-bold text-white flex items-center gap-2">
-            <Bell className="w-4 h-4 text-[#D8B25A]" /> Notificaciones y acceso directo
-          </p>
-          <p className="text-xs text-[#8B93A7] mt-0.5">
-            Estado de notificaciones: <strong className="text-white">{getReadablePushStatus(pushStatus)}</strong> · Instala este panel en tu pantalla de inicio.
-          </p>
-          {pushMsg && <p className="text-xs text-[#E8C875] font-medium mt-1.5">{pushMsg}</p>}
+      <div className="glass-card rounded-2xl p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-bold text-white flex items-center gap-2">
+              <Bell className="w-4 h-4 text-[#D8B25A]" /> Notificaciones y acceso directo
+            </p>
+            <p className="text-xs text-[#8B93A7] mt-0.5">
+              Estado de notificaciones: <strong className="text-white">{getReadablePushStatus(pushStatus)}</strong> · Instala este panel en tu pantalla de inicio.
+            </p>
+            {pushMsg && <p className="text-xs text-[#E8C875] font-medium mt-1.5">{pushMsg}</p>}
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleEnablePush}
+              className="px-3.5 py-2 rounded-xl btn-glass text-[#E8C875] text-xs font-semibold cursor-pointer"
+            >
+              Activar alertas
+            </button>
+            <button
+              type="button"
+              onClick={handleInstallApp}
+              className="px-3.5 py-2 rounded-xl btn-gold text-xs flex items-center gap-1.5 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" /> Instalar app
+            </button>
+          </div>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={handleEnablePush}
-            className="px-3.5 py-2 rounded-xl btn-glass text-[#E8C875] text-xs font-semibold cursor-pointer"
-          >
-            Activar alertas
-          </button>
-          <button
-            type="button"
-            onClick={handleInstallApp}
-            className="px-3.5 py-2 rounded-xl btn-gold text-xs flex items-center gap-1.5 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" /> Instalar app
-          </button>
-        </div>
+
+        {iosState.isIOS && (
+          <IOSPushGuide onEnablePush={handleEnablePush} />
+        )}
+
+        {showIOSGuideModal && (
+          <IOSPushGuide
+            forceOpenModal
+            onCloseModal={() => setShowIOSGuideModal(false)}
+          />
+        )}
       </div>
     </div>
   )

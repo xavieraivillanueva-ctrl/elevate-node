@@ -7,6 +7,9 @@ import {
 import { supabase } from '../lib/supabase'
 import { ElevateLogo } from '../components/ElevateLogo'
 import { DirectionsButton } from '../components/DirectionsButton'
+import { IOSPushGuide } from '../components/IOSPushGuide'
+import { downloadAppointmentICS } from '../lib/calendarIcs'
+import { subscribeClientWebPush } from '../lib/pushSubscription'
 import { useAvailability, getDaySchedule } from '../hooks/useAvailability'
 import { translateUserError } from '../lib/uiUtils'
 import type { WorkingHours } from '../types'
@@ -137,6 +140,14 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
   const [finalSpeiPreview, setFinalSpeiPreview] = useState<string | null>(null)
   const [finalBusy, setFinalBusy] = useState(false)
   const [changingFinalMethod, setChangingFinalMethod] = useState(false)
+  const [iosPushBusy, setIosPushBusy] = useState(false)
+  const [manageUserId, setManageUserId] = useState<string | undefined>(undefined)
+
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data }) => {
+      if (data?.user?.id) setManageUserId(data.user.id)
+    })
+  }, [])
 
   const loadAppointment = useCallback(async (silent = false) => {
     if (!silent) setLoading(true)
@@ -472,6 +483,48 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                   />
                 </div>
               </div>
+
+              {appt.status === 'confirmada' && (
+                <div className="space-y-2.5 pt-1">
+                  <IOSPushGuide
+                    variant="post-booking"
+                    businessName={appt.business_name}
+                    cancelWindowHours={appt.cancellation_window_hours}
+                    userId={manageUserId}
+                    busy={iosPushBusy}
+                    onRequestGoogleLogin={() => {
+                      supabase.auth.signInWithOAuth({
+                        provider: 'google',
+                        options: { redirectTo: window.location.href },
+                      })
+                    }}
+                    onEnablePush={async () => {
+                      setIosPushBusy(true)
+                      const res = await subscribeClientWebPush(manageUserId)
+                      setIosPushBusy(false)
+                      setActionMsg(res.message)
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => downloadAppointmentICS({
+                      businessName: appt.business_name,
+                      serviceName: appt.service_name,
+                      specialistName: appt.specialist_name,
+                      dateStr: appt.appointment_date,
+                      timeSlot: appt.time_slot,
+                      durationMinutes: appt.duration_minutes,
+                      address: appt.business_address,
+                      city: appt.business_city,
+                      manageUrl: window.location.href,
+                    })}
+                    className="w-full py-2.5 px-3 rounded-xl border border-[#0A1628]/15 bg-white hover:bg-[#0A1628]/[0.03] text-[#0A1628] text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer"
+                  >
+                    <Calendar className="w-4 h-4 text-[#C89624]" />
+                    <span>Agregar a mi Calendario (Apple / Google)</span>
+                  </button>
+                </div>
+              )}
 
               {appt.status === 'confirmada' && appt.payment_status === 'pending_spei' && (
                 <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 space-y-3">

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { Bell, CheckCheck, X, Calendar, CreditCard, AlertTriangle, Clock, Trash2, Sparkles, Package } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { ElevateLogo } from './ElevateLogo'
+import { IOSPushGuide } from './IOSPushGuide'
 import type { AppNotification } from '../types'
 
 interface NotificationCenterProps {
@@ -295,6 +296,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
       </header>
 
       <main className="flex-1 max-w-3xl mx-auto w-full px-5 py-6 space-y-3">
+        <IOSPushGuide variant="compact" />
         {loading ? (
           <div className="glass-card-light rounded-3xl p-10 text-center text-xs text-[#5C6D85]">
             Cargando avisos...
@@ -304,7 +306,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
             <Bell className="w-10 h-10 text-[#9AB0CA] mx-auto" />
             <p className="text-sm font-bold text-[#0A1628]">Todo al día</p>
             <p className="text-xs text-[#5C6D85]">
-              Aquí verás tus recordatorios de citas, confirmaciones de pago y saldo a favor disponible.
+              Aquí verás tus recordatorios de citas y confirmaciones de pago al instante.
             </p>
           </div>
         ) : (
