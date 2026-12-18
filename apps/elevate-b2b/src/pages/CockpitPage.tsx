@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, Suspense, lazy } from 'react'
+import { supabase } from '../lib/supabase'
 import { ElevateLogo } from '../components/ElevateLogo'
 import { CategoryIcon } from '../components/CategoryIcon'
 import {
@@ -114,6 +115,8 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     try { return localStorage.getItem('elevate_b2b_team_lock') === '1' } catch { return false }
   })
   const [pinModalOpen, setPinModalOpen] = useState(false)
+  const [pinModalMode, setPinModalMode] = useState<'auto' | 'setup' | 'verify'>('auto')
+  const [pendingTeamLock, setPendingTeamLock] = useState(false)
   const [pendingSection, setPendingSection] = useState<Section | null>(null)
   const [qrModalStaff, setQrModalStaff] = useState<StaffSpecialist | null>(null)
   const [qrCopied, setQrCopied] = useState(false)
@@ -505,19 +508,33 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   const navigateToSection = (target: Section) => {
     if (teamLockEnabled && !isDemoMode && OWNER_PROTECTED_SECTIONS.includes(target)) {
       setPendingSection(target)
+      setPendingTeamLock(false)
+      setPinModalMode('auto')
       setPinModalOpen(true)
       return
     }
     setSection(target)
   }
 
-  const toggleTeamLock = () => {
+  const toggleTeamLock = async () => {
     if (!teamLockEnabled) {
+      if (!isDemoMode && business?.id) {
+        const { data } = await supabase.rpc('get_owner_pin_status', { p_business_id: business.id })
+        if (data?.ok && data.is_owner !== false && !data.is_configured) {
+          setPendingSection(null)
+          setPendingTeamLock(true)
+          setPinModalMode('setup')
+          setPinModalOpen(true)
+          return
+        }
+      }
       setTeamLockEnabled(true)
       try { localStorage.setItem('elevate_b2b_team_lock', '1') } catch {}
       if (OWNER_PROTECTED_SECTIONS.includes(section)) setSection('agenda')
     } else {
       setPendingSection(null)
+      setPendingTeamLock(false)
+      setPinModalMode('auto')
       setPinModalOpen(true)
     }
   }
@@ -3262,6 +3279,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               name: editName || business?.name || 'Mi negocio',
               subtitle: editSubtitle || business?.subtitle,
               address: editAddress || business?.address || '',
+              city: editCity || business?.city || undefined,
               schedule: business?.schedule || 'Lun a Sáb: 10:00 – 20:00',
               isOpen: isBusinessOpen,
               bannerUrl: business?.bannerUrl,
@@ -3271,6 +3289,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               primaryColor: storefrontPrimaryColor,
               accentColor: storefrontAccentColor,
               ctaText: storefrontCtaText,
+              retouchCyclesEnabled: business?.enabledModules?.retouchCycles !== false,
               promoBanners: storefrontBanners,
             }}
             promotions={promotions}
@@ -3285,14 +3304,29 @@ export const CockpitPage: React.FC<CockpitProps> = ({
           isOpen={pinModalOpen}
           businessId={business?.id || ''}
           businessName={business?.name}
-          targetLabel={pendingSection ? `sección protegida (${pendingSection})` : 'desbloquear Modo Equipo'}
+          initialMode={pinModalMode}
+          targetLabel={
+            pendingSection
+              ? `sección protegida (${pendingSection})`
+              : pendingTeamLock
+                ? 'activar Modo Equipo'
+                : 'desbloquear Modo Equipo'
+          }
           onClose={() => {
             setPinModalOpen(false)
             setPendingSection(null)
+            setPendingTeamLock(false)
+            setPinModalMode('auto')
           }}
           onUnlocked={() => {
             setPinModalOpen(false)
-            if (pendingSection) {
+            setPinModalMode('auto')
+            if (pendingTeamLock) {
+              setPendingTeamLock(false)
+              setTeamLockEnabled(true)
+              try { localStorage.setItem('elevate_b2b_team_lock', '1') } catch {}
+              if (OWNER_PROTECTED_SECTIONS.includes(section)) setSection('agenda')
+            } else if (pendingSection) {
               setSection(pendingSection)
               setPendingSection(null)
             } else {

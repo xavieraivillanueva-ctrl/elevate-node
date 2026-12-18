@@ -216,10 +216,74 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
     }
   }
 
+  const [pinConfigured, setPinConfigured] = useState<boolean | null>(null)
+  const [pinIsOwner, setPinIsOwner] = useState<boolean>(true)
+  const [pinStatusLoading, setPinStatusLoading] = useState<boolean>(false)
+  const [pinMode, setPinMode] = useState<'default' | 'recover'>('default')
   const [pinCurrent, setPinCurrent] = useState('')
   const [pinNew, setPinNew] = useState('')
+  const [pinConfirm, setPinConfirm] = useState('')
+  const [recoverEmail, setRecoverEmail] = useState('')
+  const [recoverPassword, setRecoverPassword] = useState('')
   const [pinBusy, setPinBusy] = useState(false)
   const [pinMsg, setPinMsg] = useState<{ ok: boolean; text: string } | null>(null)
+
+  useEffect(() => {
+    if (isDemoMode || !business?.id) {
+      setPinConfigured(null)
+      return
+    }
+    let active = true
+    setPinStatusLoading(true)
+    supabase
+      .rpc('get_owner_pin_status', { p_business_id: business.id })
+      .then(({ data, error }) => {
+        if (!active) return
+        if (!error && data?.ok) {
+          setPinConfigured(Boolean(data.is_configured))
+          setPinIsOwner(data.is_owner !== false)
+        } else {
+          setPinConfigured(false)
+        }
+        setPinStatusLoading(false)
+      })
+    return () => { active = false }
+  }, [isDemoMode, business?.id])
+
+  const handleSetupInitialPin = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (isDemoMode || !business?.id) return
+    if (!/^\d{4}$/.test(pinNew)) {
+      setPinMsg({ ok: false, text: 'Tu PIN debe tener exactamente 4 dígitos numéricos.' })
+      return
+    }
+    if (pinNew !== pinConfirm) {
+      setPinMsg({ ok: false, text: 'Los dos PIN ingresados no coinciden.' })
+      return
+    }
+    setPinBusy(true)
+    setPinMsg(null)
+    const { data, error } = await supabase.rpc('setup_initial_owner_pin', {
+      p_business_id: business.id,
+      p_new_pin: pinNew,
+    })
+    setPinBusy(false)
+    if (error || !data?.ok) {
+      setPinMsg({
+        ok: false,
+        text: data?.error === 'already_configured'
+          ? 'Ya existe un PIN registrado. Usa "Cambiar PIN" o la opción de recuperación.'
+          : (data?.error || error?.message || 'No se pudo registrar tu PIN.'),
+      })
+      if (data?.error === 'already_configured') setPinConfigured(true)
+      return
+    }
+    setPinNew('')
+    setPinConfirm('')
+    setPinConfigured(true)
+    setPinMode('default')
+    setPinMsg({ ok: true, text: 'PIN de propietario registrado correctamente. Ya puedes proteger tu Modo Equipo.' })
+  }
 
   const handleUpdateOwnerPin = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -242,7 +306,64 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
     }
     setPinCurrent('')
     setPinNew('')
+    setPinConfigured(true)
     setPinMsg({ ok: true, text: 'PIN de propietario actualizado correctamente.' })
+  }
+
+  const handleRecoverOwnerPin = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (isDemoMode || !business?.id) return
+    const cleanEmail = recoverEmail.trim().toLowerCase()
+    if (!cleanEmail) {
+      setPinMsg({ ok: false, text: 'Ingresa el correo electrónico de tu cuenta titular.' })
+      return
+    }
+    if (!/^\d{4}$/.test(pinNew)) {
+      setPinMsg({ ok: false, text: 'El nuevo PIN debe tener exactamente 4 dígitos numéricos.' })
+      return
+    }
+    if (pinNew !== pinConfirm) {
+      setPinMsg({ ok: false, text: 'Los dos PIN ingresados no coinciden.' })
+      return
+    }
+    setPinBusy(true)
+    setPinMsg(null)
+    try {
+      if (authUser?.provider === 'email') {
+        if (!recoverPassword) {
+          setPinMsg({ ok: false, text: 'Ingresa tu contraseña de inicio de sesión para confirmar tu identidad.' })
+          setPinBusy(false)
+          return
+        }
+        const { error: authErr } = await supabase.auth.signInWithPassword({
+          email: cleanEmail,
+          password: recoverPassword,
+        })
+        if (authErr) {
+          setPinMsg({ ok: false, text: 'Correo o contraseña incorrectos. Verifica tus datos de acceso.' })
+          setPinBusy(false)
+          return
+        }
+      }
+      const { data, error } = await supabase.rpc('reset_owner_pin_authenticated', {
+        p_business_id: business.id,
+        p_confirm_email: cleanEmail,
+        p_new_pin: pinNew,
+      })
+      if (error || !data?.ok) {
+        setPinMsg({ ok: false, text: data?.error || error?.message || 'No se pudo restablecer tu PIN.' })
+        return
+      }
+      setRecoverEmail('')
+      setRecoverPassword('')
+      setPinNew('')
+      setPinConfirm('')
+      setPinConfigured(true)
+      setPinMode('default')
+      setPinMsg({ ok: true, text: 'PIN restablecido correctamente desde tu cuenta verificada.' })
+    } finally {
+      setPinBusy(false)
+    }
   }
 
   return (
@@ -468,49 +589,194 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
         </div>
       </form>
 
-      {/* Card 4: PIN de Propietario (Modo Equipo) */}
-      <form onSubmit={handleUpdateOwnerPin} className="glass-card rounded-2xl p-5 space-y-3">
-        <div>
-          <p className="text-sm font-bold text-white flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-[#D8B25A]" /> PIN de Propietario (Modo Equipo)
-          </p>
-          <p className="text-xs text-[#8B93A7] mt-0.5">
-            Protege Finanzas, Clientes, Sucursales y Ajustes cuando activas el Modo Equipo en el mostrador. PIN inicial por defecto: <strong>1234</strong>.
-          </p>
+      {/* Card 4: PIN de Propietario (Registro inicial, cambio y recuperación) */}
+      <div className="glass-card rounded-2xl p-5 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <p className="text-sm font-bold text-white flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-[#D8B25A]" /> PIN de Propietario (Modo Equipo)
+            </p>
+            <p className="text-xs text-[#8B93A7] mt-0.5">
+              Protege Finanzas, Clientes, Sucursales y Ajustes cuando activas el Modo Equipo en el mostrador.
+            </p>
+          </div>
+          {!isDemoMode && !pinStatusLoading && pinConfigured !== null && (
+            <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border shrink-0 ${
+              pinConfigured
+                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30'
+                : 'bg-amber-500/15 text-amber-300 border-amber-400/30'
+            }`}>
+              {pinConfigured ? 'PIN activo' : 'Sin PIN registrado'}
+            </span>
+          )}
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <input
-            type="password"
-            inputMode="numeric"
-            maxLength={4}
-            placeholder="PIN actual (4 dígitos)"
-            value={pinCurrent}
-            onChange={e => setPinCurrent(e.target.value.replace(/\D/g, '').slice(0, 4))}
-            className="glass-input rounded-xl px-3.5 py-2.5 text-sm"
-          />
-          <input
-            type="password"
-            inputMode="numeric"
-            maxLength={4}
-            placeholder="Nuevo PIN (4 dígitos)"
-            value={pinNew}
-            onChange={e => setPinNew(e.target.value.replace(/\D/g, '').slice(0, 4))}
-            className="glass-input rounded-xl px-3.5 py-2.5 text-sm"
-          />
-          <button
-            type="submit"
-            disabled={pinBusy || isDemoMode}
-            className="py-2.5 px-4 rounded-xl btn-gold text-xs cursor-pointer disabled:opacity-50"
-          >
-            {pinBusy ? 'Actualizando...' : 'Cambiar PIN'}
-          </button>
-        </div>
+
+        {isDemoMode ? (
+          <p className="text-xs text-[#9AA3B8]">
+            Inicia sesión con tu cuenta real para registrar o administrar tu PIN de propietario.
+          </p>
+        ) : pinStatusLoading ? (
+          <div className="flex items-center gap-2 text-xs text-[#9AA3B8]">
+            <Loader2 className="w-4 h-4 animate-spin text-[#D8B25A]" />
+            <span>Consultando estado de seguridad...</span>
+          </div>
+        ) : !pinIsOwner ? (
+          <p className="text-xs text-[#9AA3B8]">
+            Solo la cuenta titular del negocio puede registrar, cambiar o recuperar el PIN de propietario.
+          </p>
+        ) : pinMode === 'recover' ? (
+          <form onSubmit={handleRecoverOwnerPin} className="space-y-3">
+            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-400/25 text-xs text-amber-200 leading-relaxed">
+              Confirma el correo electrónico de tu cuenta titular
+              {authUser?.provider === 'email' ? ' y tu contraseña de acceso' : ' (sesión Google verificada)'}{' '}
+              para restablecer tu PIN de 4 dígitos. Se enviará un aviso de seguridad a tu centro de notificaciones.
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <input
+                type="email"
+                required
+                placeholder={authUser?.email ? `Ej. ${authUser.email}` : 'Correo electrónico titular'}
+                value={recoverEmail}
+                onChange={e => setRecoverEmail(e.target.value)}
+                className="glass-input rounded-xl px-3.5 py-2.5 text-xs"
+              />
+              {authUser?.provider === 'email' && (
+                <input
+                  type="password"
+                  required
+                  placeholder="Tu contraseña de inicio de sesión"
+                  value={recoverPassword}
+                  onChange={e => setRecoverPassword(e.target.value)}
+                  className="glass-input rounded-xl px-3.5 py-2.5 text-xs"
+                />
+              )}
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={4}
+                required
+                placeholder="Nuevo PIN (4 dígitos)"
+                value={pinNew}
+                onChange={e => setPinNew(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                className="glass-input rounded-xl px-3.5 py-2.5 text-sm"
+              />
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={4}
+                required
+                placeholder="Confirmar nuevo PIN"
+                value={pinConfirm}
+                onChange={e => setPinConfirm(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                className="glass-input rounded-xl px-3.5 py-2.5 text-sm"
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="submit"
+                disabled={pinBusy}
+                className="py-2.5 px-4 rounded-xl btn-gold text-xs cursor-pointer disabled:opacity-50"
+              >
+                {pinBusy ? 'Restableciendo...' : 'Restablecer PIN'}
+              </button>
+              <button
+                type="button"
+                onClick={() => { setPinMode('default'); setPinMsg(null) }}
+                className="py-2.5 px-4 rounded-xl btn-glass text-xs text-[#C7CFDF] cursor-pointer"
+              >
+                Cancelar
+              </button>
+            </div>
+          </form>
+        ) : pinConfigured === false ? (
+          <form onSubmit={handleSetupInitialPin} className="space-y-3">
+            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-400/25 text-xs text-amber-200 leading-relaxed">
+              Aún no has registrado tu PIN personal de propietario. Crea un código de 4 dígitos fácil de recordar para ti y privado ante tu equipo.
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={4}
+                required
+                placeholder="Crea tu PIN (4 dígitos)"
+                value={pinNew}
+                onChange={e => setPinNew(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                className="glass-input rounded-xl px-3.5 py-2.5 text-sm"
+              />
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={4}
+                required
+                placeholder="Confirma tu PIN (4 dígitos)"
+                value={pinConfirm}
+                onChange={e => setPinConfirm(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                className="glass-input rounded-xl px-3.5 py-2.5 text-sm"
+              />
+              <button
+                type="submit"
+                disabled={pinBusy}
+                className="py-2.5 px-4 rounded-xl btn-gold text-xs cursor-pointer disabled:opacity-50"
+              >
+                {pinBusy ? 'Registrando...' : 'Registrar PIN por primera vez'}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <form onSubmit={handleUpdateOwnerPin} className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={4}
+                placeholder="PIN actual (4 dígitos)"
+                value={pinCurrent}
+                onChange={e => setPinCurrent(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                className="glass-input rounded-xl px-3.5 py-2.5 text-sm"
+              />
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={4}
+                placeholder="Nuevo PIN (4 dígitos)"
+                value={pinNew}
+                onChange={e => setPinNew(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                className="glass-input rounded-xl px-3.5 py-2.5 text-sm"
+              />
+              <button
+                type="submit"
+                disabled={pinBusy}
+                className="py-2.5 px-4 rounded-xl btn-gold text-xs cursor-pointer disabled:opacity-50"
+              >
+                {pinBusy ? 'Actualizando...' : 'Cambiar PIN'}
+              </button>
+            </div>
+            <div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPinMode('recover')
+                  setPinMsg(null)
+                  setPinNew('')
+                  setPinConfirm('')
+                  setRecoverPassword('')
+                  setRecoverEmail(authUser?.email || '')
+                }}
+                className="text-xs font-semibold text-[#E8C875] hover:underline cursor-pointer"
+              >
+                ¿Olvidaste tu PIN? Recuperar con mi cuenta
+              </button>
+            </div>
+          </form>
+        )}
+
         {pinMsg && (
           <p className={`text-xs font-semibold ${pinMsg.ok ? 'text-emerald-400' : 'text-rose-400'}`}>
             {pinMsg.text}
           </p>
         )}
-      </form>
+      </div>
 
       {/* Card 5: Notificaciones y Acceso Rápido */}
       <div className="glass-card rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
