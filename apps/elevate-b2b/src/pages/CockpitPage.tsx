@@ -200,6 +200,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   const [storefrontLogoUrl, setStorefrontLogoUrl] = useState('')
   const [storefrontBanners, setStorefrontBanners] = useState<PromoBanner[]>([])
   const [storefrontSaved, setStorefrontSaved] = useState(false)
+  const [storefrontTab, setStorefrontTab] = useState<'marca' | 'portada' | 'promociones'>('marca')
 
   const [showAddBanner, setShowAddBanner] = useState(false)
   const [newBannerTitle, setNewBannerTitle] = useState('')
@@ -1517,6 +1518,30 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               </div>
             )}
 
+            {/* Sub-pestañas de Página Pública */}
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                { id: 'marca' as const, label: 'Marca y logotipo', icon: Palette },
+                { id: 'portada' as const, label: `Avisos en portada (${storefrontBanners.length})`, icon: ImageIcon },
+                { id: 'promociones' as const, label: `Promociones (${promotions.length})`, icon: Crown },
+              ].map(t => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setStorefrontTab(t.id)}
+                  className={`py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border transition cursor-pointer ${
+                    storefrontTab === t.id
+                      ? 'bg-[#D8B25A]/15 text-[#F4D584] border-[#D8B25A]/45'
+                      : 'bg-white/[0.03] text-[#8B93A7] border-white/[0.08] hover:text-white'
+                  }`}
+                >
+                  <t.icon className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{t.label}</span>
+                </button>
+              ))}
+            </div>
+
+            {storefrontTab === 'marca' && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
               {/* Identidad Visual */}
               <div className="glass-card rounded-2xl p-5 space-y-4">
@@ -1632,8 +1657,10 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 </div>
               </div>
             </div>
+            )}
 
             {/* Banners en portada */}
+            {storefrontTab === 'portada' && (
             <div className="glass-card rounded-2xl p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -1777,10 +1804,23 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 </div>
               )}
             </div>
+            )}
 
-            <Suspense fallback={<div className="p-6 text-center text-xs text-[#8B93A7]">Cargando promociones...</div>}>
-              <PromotionsSection businessId={business?.id} personality={personality} isDemoMode={isDemoMode} />
-            </Suspense>
+            {storefrontTab === 'promociones' && (
+              activeModules.promotions ? (
+                <Suspense fallback={<div className="p-6 text-center text-xs text-[#8B93A7]">Cargando promociones...</div>}>
+                  <PromotionsSection businessId={business?.id} personality={personality} isDemoMode={isDemoMode} />
+                </Suspense>
+              ) : (
+                <div className="glass-card rounded-2xl p-8 text-center space-y-2">
+                  <Crown className="w-8 h-8 text-[#6E778B] mx-auto" />
+                  <p className="text-sm font-bold text-white">Módulo de promociones desactivado</p>
+                  <p className="text-xs text-[#8B93A7]">
+                    Puedes volver a activarlo cuando quieras desde <strong>Ajustes → Módulos activos</strong>.
+                  </p>
+                </div>
+              )
+            )}
           </main>
         )}
 

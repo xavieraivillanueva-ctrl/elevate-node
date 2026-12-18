@@ -894,7 +894,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                           )}
                           {children.length > 0 && (
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#0A1628]/[0.06] text-[#132238]">
-                              Incluye retoques
+                              Opciones de retoque
                             </span>
                           )}
                         </div>
@@ -2179,7 +2179,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                       )}
                       {hasRetouches && (
                         <span className="px-2 py-0.5 rounded-full text-[9px] font-semibold bg-[#0A1628]/[0.06] text-[#5C6D85]">
-                          Incluye retoques
+                          Opciones de retoque
                         </span>
                       )}
                     </div>
