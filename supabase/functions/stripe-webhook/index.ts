@@ -22,6 +22,10 @@ async function upsertAppointmentFromPaymentIntent(
 ) {
   const meta = paymentIntent.metadata || {}
   if (!meta.businessId || !UUID_REGEX.test(meta.businessId)) return
+  if (String(paymentIntent.currency || '').toLowerCase() !== 'mxn') {
+    console.warn('⚠️ PaymentIntent ignorado por moneda no MXN:', paymentIntent.id, paymentIntent.currency)
+    return
+  }
 
   const supabaseAdmin = createClient(
     Deno.env.get('SUPABASE_URL') ?? '',
@@ -64,16 +68,20 @@ async function upsertAppointmentFromPaymentIntent(
 
   const { data: existing } = await supabaseAdmin
     .from('appointments')
-    .select('id')
+    .select('id, status')
     .or(`stripe_payment_intent_id.eq.${paymentIntent.id},stripe_session_id.eq.${paymentIntent.id}`)
     .maybeSingle()
 
   let targetAppointmentId: string | null = existing?.id || null
 
   if (targetAppointmentId) {
+    const patchToApply = { ...financialPatch }
+    if (existing?.status && ['en_curso', 'completada', 'no_show'].includes(existing.status)) {
+      delete patchToApply.status
+    }
     const { error: updateError } = await supabaseAdmin
       .from('appointments')
-      .update(financialPatch)
+      .update(patchToApply)
       .eq('id', targetAppointmentId)
 
     if (updateError) {

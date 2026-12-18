@@ -47,7 +47,7 @@ serve(async (req) => {
 
   try {
     const body = await req.json()
-    const currency = (body?.currency || 'mxn').toLowerCase()
+    const currency = 'mxn'
     const appointmentDetails = body?.appointmentDetails || {}
 
     const businessId = appointmentDetails.businessId || body?.businessId
@@ -78,7 +78,7 @@ serve(async (req) => {
       supabaseAdmin
         .from('businesses')
         .select(
-          'id, deposit_type, deposit_value, booking_fee_amount, booking_fee_payer, ' +
+          'id, is_open, card_enabled, archived_at, deposit_type, deposit_value, booking_fee_amount, booking_fee_payer, ' +
           'maintenance_plan, maintenance_fee_per_booking, ' +
           'setup_total_amount, setup_paid_amount, setup_installment_per_booking, platform_balance_due'
         )
@@ -86,10 +86,24 @@ serve(async (req) => {
         .single(),
     ])
 
-    if (serviceError || !service || businessError || !business) {
+    if (serviceError || !service || businessError || !business || business.archived_at) {
       return new Response(
         JSON.stringify({ error: 'Servicio o negocio no encontrado/inactivo' }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 404 }
+      )
+    }
+
+    if (!body?.quoteOnly && business.is_open === false) {
+      return new Response(
+        JSON.stringify({ error: 'El negocio está temporalmente pausado y no acepta reservas.' }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
+      )
+    }
+
+    if (!body?.quoteOnly && body?.useCredit !== true && business.card_enabled === false) {
+      return new Response(
+        JSON.stringify({ error: 'El pago con tarjeta no está habilitado para este negocio.' }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
       )
     }
 
@@ -167,13 +181,28 @@ serve(async (req) => {
       )
     }
 
+    // Validar sesión JWT real para operaciones sensibles (guardar tarjeta, usar tarjeta guardada, redimir saldo)
+    const authHeader = req.headers.get('authorization') ?? ''
+    const bearer = authHeader.replace(/^Bearer\s+/i, '').trim()
+    let authedUser: any = null
+    if (bearer) {
+      const { data: userRes } = await supabaseAdmin.auth.getUser(bearer)
+      if (userRes?.user?.id) authedUser = userRes.user
+    }
+
     // Flujo de redención de Saldo a Favor (client_credits) sin cobro en Stripe
     if (body?.useCredit === true) {
+      if (!authedUser) {
+        return new Response(
+          JSON.stringify({ error: 'Inicia sesión para usar tu saldo a favor.' }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 }
+        )
+      }
       const clientPhone = String(appointmentDetails?.clientPhone || body?.clientPhone || '').trim()
       const clientName = String(appointmentDetails?.clientName || body?.clientName || '').trim()
       if (!clientPhone || !clientName || !appointmentDate || !timeSlot) {
         return new Response(
-          JSON.stringify({ error: 'Nombre, WhatsApp, fecha y hora son obligatorios para redimir saldo a favor' }),
+          JSON.stringify({ error: 'Nombre, teléfono, fecha y hora son obligatorios para redimir saldo a favor' }),
           { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
         )
       }
@@ -197,9 +226,7 @@ serve(async (req) => {
       const validSpecialistId = appointmentDetails?.specialistId && UUID_REGEX.test(appointmentDetails.specialistId)
         ? appointmentDetails.specialistId
         : null
-      const validClientId = appointmentDetails?.clientId && UUID_REGEX.test(appointmentDetails.clientId)
-        ? appointmentDetails.clientId
-        : null
+      const validClientId = authedUser.id
 
       const { data: insertedAppt, error: insertErr } = await supabaseAdmin
         .from('appointments')
@@ -266,57 +293,38 @@ serve(async (req) => {
     const savedPaymentMethodId = typeof body?.savedPaymentMethodId === 'string' && body.savedPaymentMethodId.startsWith('pm_')
       ? body.savedPaymentMethodId
       : null
-    const validClientId = appointmentDetails?.clientId && UUID_REGEX.test(appointmentDetails.clientId)
-      ? appointmentDetails.clientId
-      : null
+
+    if ((saveCard || savedPaymentMethodId) && !authedUser) {
+      return new Response(
+        JSON.stringify({ error: 'Inicia sesión para guardar o usar una tarjeta guardada.' }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 }
+      )
+    }
+
+    const validClientId = authedUser?.id || null
 
     let stripeCustomerId: string | undefined
     if (saveCard || savedPaymentMethodId) {
       if (validClientId) {
-        const { data: userRes } = await supabaseAdmin.auth.admin.getUserById(validClientId)
-        const existingCid = userRes?.user?.user_metadata?.stripe_customer_id
+        const existingCid = authedUser?.app_metadata?.stripe_customer_id || authedUser?.user_metadata?.stripe_customer_id
         if (typeof existingCid === 'string' && existingCid.startsWith('cus_')) {
           stripeCustomerId = existingCid
+          if (!authedUser?.app_metadata?.stripe_customer_id) {
+            await supabaseAdmin.auth.admin.updateUserById(validClientId, {
+              app_metadata: { ...(authedUser?.app_metadata || {}), stripe_customer_id: stripeCustomerId },
+            })
+          }
         } else {
           const customer = await stripe.customers.create({
-            email: appointmentDetails?.clientEmail || userRes?.user?.email || undefined,
+            email: appointmentDetails?.clientEmail || authedUser?.email || undefined,
             name: appointmentDetails?.clientName || undefined,
             phone: appointmentDetails?.clientPhone || undefined,
             metadata: { userId: validClientId },
           })
           stripeCustomerId = customer.id
           await supabaseAdmin.auth.admin.updateUserById(validClientId, {
-            user_metadata: { ...(userRes?.user?.user_metadata || {}), stripe_customer_id: stripeCustomerId },
+            app_metadata: { ...(authedUser?.app_metadata || {}), stripe_customer_id: stripeCustomerId },
           })
-        }
-      }
-
-      if (!stripeCustomerId && appointmentDetails?.clientPhone) {
-        const cleanDigits = String(appointmentDetails.clientPhone).replace(/\D/g, '').slice(-10)
-        if (cleanDigits.length >= 7) {
-          const { data: profiles } = await supabaseAdmin
-            .from('client_profiles')
-            .select('id, stripe_customer_id, client_phone')
-            .eq('business_id', businessId)
-          const match = (profiles || []).find((p: any) =>
-            String(p.client_phone || '').replace(/\D/g, '').slice(-10) === cleanDigits
-          )
-          if (match?.stripe_customer_id) {
-            stripeCustomerId = match.stripe_customer_id
-          } else {
-            const customer = await stripe.customers.create({
-              email: appointmentDetails?.clientEmail || undefined,
-              name: appointmentDetails?.clientName || undefined,
-              phone: appointmentDetails?.clientPhone || undefined,
-            })
-            stripeCustomerId = customer.id
-            if (match?.id) {
-              await supabaseAdmin
-                .from('client_profiles')
-                .update({ stripe_customer_id: stripeCustomerId })
-                .eq('id', match.id)
-            }
-          }
         }
       }
     }
@@ -340,7 +348,7 @@ serve(async (req) => {
         businessId: String(businessId),
         serviceId: String(serviceId),
         specialistId: String(appointmentDetails?.specialistId || ''),
-        clientId: String(appointmentDetails?.clientId || ''),
+        clientId: String(validClientId || ''),
         clientName: String(appointmentDetails?.clientName || ''),
         clientPhone: String(appointmentDetails?.clientPhone || ''),
         clientEmail: String(appointmentDetails?.clientEmail || ''),

@@ -6,20 +6,22 @@ import {
   Wallet, User, Settings, LogOut, Bell, AlertTriangle, Check, Save, Loader2,
   Smartphone, Pencil, Upload, Plus, Globe, PauseCircle, Rocket, Camera, X,
   Palette, Image as ImageIcon, MousePointerClick, Copy, Crown, Menu, Landmark,
-  TrendingUp, Activity, Building2, ArrowRight
+  TrendingUp, Activity, Building2, ArrowRight, Lock, Unlock, QrCode, Navigation,
+  Trash2, ShieldCheck
 } from 'lucide-react'
-import { getVerticalPersonality, VERTICAL_LIST } from '../data/verticalPersonalities'
+import { QRCodeCanvas } from 'qrcode.react'
+import { getVerticalPersonality, VERTICAL_LIST, MODULE_META } from '../data/verticalPersonalities'
 import { CATEGORY_PRESETS } from '../data/categoryPresets'
 import { useRealtimeStaff } from '../hooks/useRealtimeStaff'
 import { useBusinessConfig, PromoBanner } from '../hooks/useBusinessConfig'
-import { useManageStaff } from '../hooks/useManageStaff'
+import { useManageStaff, type StaffSpecialist } from '../hooks/useManageStaff'
 import { useManageServices } from '../hooks/useManageServices'
 import { useStorageUpload } from '../hooks/useStorageUpload'
 import { useBusinessAnalytics } from '../hooks/useBusinessAnalytics'
 import { useManageInventory } from '../hooks/useManageInventory'
 import { useManageClients, isClientDueForRetouch } from '../hooks/useManageClients'
 import { useManagePromotions } from '../hooks/useManagePromotions'
-import { DEFAULT_WORKING_HOURS, type DayKey, type DepositType, type MediaType, type ServiceKind, type VerticalKey, type WorkingHours } from '../types'
+import { DEFAULT_WORKING_HOURS, getDefaultVerticalModules, type DayKey, type DepositType, type MediaType, type ServiceKind, type VerticalKey, type VerticalModulesConfig, type WorkingHours } from '../types'
 
 const AppPreviewModal = lazy(() => import('../components/AppPreviewModal').then(m => ({ default: m.AppPreviewModal })))
 const AgendaSection = lazy(() => import('../components/AgendaSection').then(m => ({ default: m.AgendaSection })))
@@ -28,8 +30,18 @@ const ClientsSection = lazy(() => import('../components/ClientsSection').then(m 
 const PromotionsSection = lazy(() => import('../components/PromotionsSection').then(m => ({ default: m.PromotionsSection })))
 const PartnerProfileSection = lazy(() => import('../components/PartnerProfileSection').then(m => ({ default: m.PartnerProfileSection })))
 const B2BNotificationCenter = lazy(() => import('../components/B2BNotificationCenter').then(m => ({ default: m.B2BNotificationCenter })))
+const BranchesSection = lazy(() => import('../components/BranchesSection').then(m => ({ default: m.BranchesSection })))
+const OwnerPinModal = lazy(() => import('../components/OwnerPinModal').then(m => ({ default: m.OwnerPinModal })))
 
-type Section = 'cockpit' | 'agenda' | 'clientas' | 'escaparate' | 'servicios' | 'staff' | 'contabilidad' | 'inventario' | 'perfil' | 'ajustes'
+type Section = 'cockpit' | 'agenda' | 'clientas' | 'escaparate' | 'servicios' | 'staff' | 'contabilidad' | 'inventario' | 'sucursales' | 'perfil' | 'ajustes'
+
+const OWNER_PROTECTED_SECTIONS: Section[] = ['contabilidad', 'clientas', 'sucursales', 'ajustes', 'perfil']
+
+function getStaffInitials(name?: string | null): string {
+  const parts = (name || '').trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return 'ES'
+  return parts.slice(0, 2).map(p => p[0]?.toUpperCase() || '').join('')
+}
 
 const AnimatedNumber: React.FC<{ value: number; prefix?: string; suffix?: string }> = ({
   value,
@@ -95,6 +107,19 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   const [notifUnread, setNotifUnread] = useState(0)
   const [periodDays, setPeriodDays] = useState<7 | 30 | 90>(30)
   const [demoNotice, setDemoNotice] = useState<string | null>(null)
+  const [teamLockEnabled, setTeamLockEnabled] = useState<boolean>(() => {
+    try { return localStorage.getItem('elevate_b2b_team_lock') === '1' } catch { return false }
+  })
+  const [pinModalOpen, setPinModalOpen] = useState(false)
+  const [pendingSection, setPendingSection] = useState<Section | null>(null)
+  const [qrModalStaff, setQrModalStaff] = useState<StaffSpecialist | null>(null)
+  const [qrCopied, setQrCopied] = useState(false)
+  const [editingStaffId, setEditingStaffId] = useState<string | null>(null)
+  const [editStaffName, setEditStaffName] = useState('')
+  const [editStaffRole, setEditStaffRole] = useState('')
+  const [editStaffPin, setEditStaffPin] = useState('')
+  const [newStaffPin, setNewStaffPin] = useState('1234')
+  const newStaffFileRef = useRef<HTMLInputElement>(null)
 
   const prevSectionRef = useRef<Section>(initialSection)
   const b2bSnapRef = useRef({ section: initialSection, showPreviewModal: false, mobileMoreOpen: false, notifOpen: false })
@@ -145,6 +170,10 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     selectBusiness,
     needsSetup,
     createInitialBusiness,
+    createBranch,
+    archiveBranch,
+    updateEnabledModules,
+    updateLocationDetails,
     loading: loadingConfig,
     saving: savingConfig,
     error: configError,
@@ -186,6 +215,10 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     toggleStaffStatus,
     updateStaffAvatar,
     addStaffMember,
+    updateStaffMember,
+    deactivateStaffMember,
+    regenerateStaffQr,
+    endStaffShiftByManager,
     saving: savingStaff,
   } = useManageStaff(business?.id)
 
@@ -205,6 +238,8 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
   const {
     items: inventoryItems,
+    recipes: inventoryRecipes,
+    movements: inventoryMovements,
     loading: loadingInventory,
     saving: savingInventory,
     error: inventoryError,
@@ -212,6 +247,8 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     updateItem: updateInventoryItem,
     adjustStock,
     deleteItem: deleteInventoryItem,
+    upsertRecipeItem,
+    deleteRecipeItem,
   } = useManageInventory(business?.id)
 
   const {
@@ -228,6 +265,12 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
   const [editName, setEditName] = useState('')
   const [editAddress, setEditAddress] = useState('')
+  const [editCity, setEditCity] = useState('')
+  const [editLat, setEditLat] = useState('')
+  const [editLng, setEditLng] = useState('')
+  const [editMapsUrl, setEditMapsUrl] = useState('')
+  const [locSaved, setLocSaved] = useState(false)
+  const [gpsLoading, setGpsLoading] = useState(false)
   const [editSubtitle, setEditSubtitle] = useState('')
   const [editWhatsapp, setEditWhatsapp] = useState('')
   const [editVerticalKey, setEditVerticalKey] = useState<VerticalKey>('general')
@@ -277,6 +320,10 @@ export const CockpitPage: React.FC<CockpitProps> = ({
       const p = getVerticalPersonality(business.type, business.verticalKey)
       setEditName(business.name || '')
       setEditAddress(business.address || '')
+      setEditCity(business.city || '')
+      setEditLat(business.latitude !== null && business.latitude !== undefined ? String(business.latitude) : '')
+      setEditLng(business.longitude !== null && business.longitude !== undefined ? String(business.longitude) : '')
+      setEditMapsUrl(business.mapsUrl || '')
       setEditSubtitle(business.subtitle || '')
       setEditWhatsapp(business.whatsappPhone || '')
       setEditVerticalKey(p.id)
@@ -371,16 +418,71 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault()
     if (guardDemo()) return
-    const ok = await updateBusinessProfile({
-      name: editName,
-      address: editAddress,
-      subtitle: editSubtitle,
-      whatsappPhone: editWhatsapp,
-      verticalKey: editVerticalKey,
-    })
-    if (ok) {
+    const parsedLat = editLat.trim() ? Number(editLat) : null
+    const parsedLng = editLng.trim() ? Number(editLng) : null
+    const [okProfile, okLoc] = await Promise.all([
+      updateBusinessProfile({
+        name: editName,
+        address: editAddress,
+        subtitle: editSubtitle,
+        whatsappPhone: editWhatsapp,
+        verticalKey: editVerticalKey,
+      }),
+      updateLocationDetails({
+        address: editAddress,
+        city: editCity,
+        latitude: parsedLat !== null && Number.isFinite(parsedLat) ? parsedLat : null,
+        longitude: parsedLng !== null && Number.isFinite(parsedLng) ? parsedLng : null,
+        mapsUrl: editMapsUrl,
+      }),
+    ])
+    if (okProfile && okLoc) {
       setProfileSaved(true)
-      setTimeout(() => setProfileSaved(false), 3000)
+      setLocSaved(true)
+      setTimeout(() => { setProfileSaved(false); setLocSaved(false) }, 3000)
+    }
+  }
+
+  const handleUseCurrentGps = () => {
+    if (!navigator.geolocation) {
+      window.alert('Tu navegador no soporta geolocalización.')
+      return
+    }
+    setGpsLoading(true)
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        const lat = Number(pos.coords.latitude.toFixed(6))
+        const lng = Number(pos.coords.longitude.toFixed(6))
+        setEditLat(String(lat))
+        setEditLng(String(lng))
+        setEditMapsUrl(`https://www.google.com/maps/search/?api=1&query=${lat},${lng}`)
+        setGpsLoading(false)
+      },
+      () => {
+        setGpsLoading(false)
+        window.alert('No se pudo obtener tu ubicación. Revisa el permiso de GPS en tu navegador.')
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    )
+  }
+
+  const navigateToSection = (target: Section) => {
+    if (teamLockEnabled && !isDemoMode && OWNER_PROTECTED_SECTIONS.includes(target)) {
+      setPendingSection(target)
+      setPinModalOpen(true)
+      return
+    }
+    setSection(target)
+  }
+
+  const toggleTeamLock = () => {
+    if (!teamLockEnabled) {
+      setTeamLockEnabled(true)
+      try { localStorage.setItem('elevate_b2b_team_lock', '1') } catch {}
+      if (OWNER_PROTECTED_SECTIONS.includes(section)) setSection('agenda')
+    } else {
+      setPendingSection(null)
+      setPinModalOpen(true)
     }
   }
 
@@ -509,16 +611,37 @@ export const CockpitPage: React.FC<CockpitProps> = ({
       name: newStaffName.trim(),
       role: newStaffRole.trim() || personality.defaultStaffRole,
       avatarUrl: newStaffAvatar.trim() || '',
+      pin: newStaffPin.replace(/\D/g, '').slice(0, 4) || '1234',
     })
     if (ok) {
       setNewStaffName('')
       setNewStaffRole(personality.defaultStaffRole)
       setNewStaffAvatar('')
+      setNewStaffPin('1234')
       setShowAddStaff(false)
     }
   }
 
-  // Ordered Navigation Groups
+  const handleNewStaffPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (guardDemo()) return
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    const url = await uploadMedia(file, 'avatars')
+    if (url) setNewStaffAvatar(url)
+  }
+
+  const buildStaffQrUrl = (sp: StaffSpecialist) => {
+    const base = typeof window !== 'undefined' ? window.location.origin : 'https://elevate-b2b-nine.vercel.app'
+    return `${base}/?staff_id=${encodeURIComponent(sp.id)}&biz=${encodeURIComponent(sp.businessId)}&qr_token=${encodeURIComponent(sp.qrPairingToken || '')}`
+  }
+
+  const activeModules: VerticalModulesConfig = {
+    ...getDefaultVerticalModules(business?.verticalKey || personality.id),
+    ...(business?.enabledModules || {}),
+  }
+
+  // Ordered Navigation Groups (dinámico según módulos del giro)
   const navGroups: Array<{
     title: string
     items: Array<{ id: Section; label: string; icon: React.ReactNode }>
@@ -526,26 +649,27 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     {
       title: 'Operación',
       items: [
-        { id: 'cockpit',  label: 'Inicio',                    icon: <LayoutDashboard className="w-4 h-4" /> },
-        { id: 'agenda',   label: 'Agenda',                    icon: <Calendar className="w-4 h-4" /> },
-        { id: 'clientas', label: personality.clientPlural,    icon: <UserCheck className="w-4 h-4" /> },
+        { id: 'cockpit',  label: 'Inicio',                 icon: <LayoutDashboard className="w-4 h-4" /> },
+        { id: 'agenda',   label: 'Agenda',                 icon: <Calendar className="w-4 h-4" /> },
+        { id: 'clientas', label: personality.clientPlural, icon: <UserCheck className="w-4 h-4" /> },
       ],
     },
     {
       title: 'Tu negocio',
       items: [
         { id: 'servicios',  label: 'Servicios',      icon: <Briefcase className="w-4 h-4" /> },
-        { id: 'staff',      label: 'Equipo',         icon: <Users className="w-4 h-4" /> },
-        { id: 'inventario', label: 'Inventario',     icon: <Package className="w-4 h-4" /> },
+        ...(activeModules.staffPortal ? [{ id: 'staff' as Section, label: 'Equipo', icon: <Users className="w-4 h-4" /> }] : []),
+        ...(activeModules.inventoryBom ? [{ id: 'inventario' as Section, label: 'Inventario', icon: <Package className="w-4 h-4" /> }] : []),
         { id: 'escaparate', label: 'Página Pública', icon: <Store className="w-4 h-4" /> },
       ],
     },
     {
       title: 'Administración',
       items: [
-        { id: 'contabilidad', label: 'Finanzas',  icon: <Wallet className="w-4 h-4" /> },
-        { id: 'perfil',       label: 'Mi Perfil', icon: <User className="w-4 h-4" /> },
-        { id: 'ajustes',      label: 'Ajustes',   icon: <Settings className="w-4 h-4" /> },
+        { id: 'contabilidad', label: 'Finanzas',   icon: <Wallet className="w-4 h-4" /> },
+        { id: 'sucursales',   label: 'Sucursales', icon: <Building2 className="w-4 h-4" /> },
+        { id: 'perfil',       label: 'Mi Perfil',  icon: <User className="w-4 h-4" /> },
+        { id: 'ajustes',      label: 'Ajustes',    icon: <Settings className="w-4 h-4" /> },
       ],
     },
   ]
@@ -629,6 +753,26 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 )
               })}
             </div>
+            <div className="mt-3 p-3 rounded-xl bg-white/[0.04] border border-white/[0.08] space-y-1.5">
+              <p className="text-[11px] font-bold text-[#D8B25A]">
+                Módulos activos para {getVerticalPersonality(setupVerticalKey, setupVerticalKey).label}
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {MODULE_META.map(m => {
+                  const enabled = getDefaultVerticalModules(setupVerticalKey)[m.key]
+                  return (
+                    <span
+                      key={m.key}
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                        enabled ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/[0.05] text-[#6E778B] line-through'
+                      }`}
+                    >
+                      {m.label}
+                    </span>
+                  )
+                })}
+              </div>
+            </div>
           </div>
 
           <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
@@ -664,8 +808,9 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   // Metrics computations
   const totalOutcomeCount = (analytics.completed_count || 0) + (analytics.cancelled_count || 0) + (analytics.no_show_count || 0)
   const attendanceRate = totalOutcomeCount > 0
-    ? Math.round((analytics.completed_count / totalOutcomeCount) * 100)
-    : 100
+    ? `${Math.round((analytics.completed_count / totalOutcomeCount) * 100)}%`
+    : 'Sin datos'
+  const effectiveLiveCount = Math.max(analytics.in_progress_count || 0, liveCount)
   const totalApptsBar = Math.max(
     1,
     (analytics.confirmed_count || 0) +
@@ -686,7 +831,21 @@ export const CockpitPage: React.FC<CockpitProps> = ({
       {/* ── Sidebar Izquierdo (Desktop) ─────────────────────── */}
       <aside className="hidden md:flex md:flex-col w-60 shrink-0 glass-sidebar sticky top-0 h-screen z-30">
         <div className="px-4 py-4 border-b border-[#222631] space-y-3">
-          <ElevateLogo variant="dark" size="sm" showTagline tagline={business?.name || 'Mi negocio'} />
+          {business?.logoUrl ? (
+            <div className="flex items-center gap-2.5">
+              <img
+                src={business.logoUrl}
+                alt={business.name}
+                className="w-10 h-10 rounded-xl object-cover bg-white p-0.5 border border-[#D8B25A]/40 shrink-0"
+              />
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-white truncate leading-tight">{business.name}</p>
+                <p className="text-[10px] font-semibold text-[#D8B25A] truncate">{personality.label}</p>
+              </div>
+            </div>
+          ) : (
+            <ElevateLogo variant="dark" size="sm" showTagline tagline={business?.name || 'Mi negocio'} />
+          )}
           {linkedBusinesses.length > 1 && (
             <select
               value={business?.id || ''}
@@ -712,7 +871,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   <button
                     key={n.id}
                     type="button"
-                    onClick={() => setSection(n.id)}
+                    onClick={() => navigateToSection(n.id)}
                     className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13px] font-semibold transition cursor-pointer ${
                       isActive
                         ? 'bg-[#D8B25A]/15 text-[#E8C875] border border-[#D8B25A]/35 shadow-sm'
@@ -720,7 +879,10 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                     }`}
                   >
                     <span className={isActive ? 'text-[#D8B25A]' : 'text-[#6B7387]'}>{n.icon}</span>
-                    <span className="truncate">{n.label}</span>
+                    <span className="truncate flex-1 text-left">{n.label}</span>
+                    {teamLockEnabled && OWNER_PROTECTED_SECTIONS.includes(n.id) && (
+                      <Lock className="w-3 h-3 text-amber-400/80 shrink-0" />
+                    )}
                   </button>
                 )
               })}
@@ -747,16 +909,22 @@ export const CockpitPage: React.FC<CockpitProps> = ({
           <div className="max-w-[1440px] w-full mx-auto px-3 sm:px-5 md:px-6 py-2.5 flex items-center justify-between gap-2 sm:gap-3">
             {/* Identidad Móvil */}
             <div className="flex items-center gap-2 md:hidden min-w-0">
-              <ElevateLogo variant="dark" size="sm" layout="emblem-only" className="shrink-0" />
+              {business?.logoUrl ? (
+                <img
+                  src={business.logoUrl}
+                  alt={business.name}
+                  className="w-8 h-8 rounded-lg object-cover bg-white p-0.5 border border-[#D8B25A]/40 shrink-0"
+                />
+              ) : (
+                <ElevateLogo variant="dark" size="sm" layout="emblem-only" className="shrink-0" />
+              )}
               <div className="min-w-0 leading-tight">
                 <div className="text-[11px] font-extrabold tracking-[0.07em] text-white uppercase truncate">
-                  ELEVATE <span className="font-normal text-[#CBD7E8]">NODE</span>
+                  {business?.name || <>ELEVATE <span className="font-normal text-[#CBD7E8]">NODE</span></>}
                 </div>
-                {business?.name && (
-                  <div className="text-[9px] font-semibold tracking-[0.08em] text-[#D8B25A] uppercase truncate">
-                    {business.name}
-                  </div>
-                )}
+                <div className="text-[9px] font-semibold tracking-[0.08em] text-[#D8B25A] uppercase truncate">
+                  {business?.name ? personality.label : 'Panel Socio'}
+                </div>
               </div>
             </div>
 
@@ -777,6 +945,20 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
             {/* Acciones globales */}
             <div className="flex items-center gap-1.5 sm:gap-2 ml-auto shrink-0">
+              <button
+                type="button"
+                onClick={toggleTeamLock}
+                className={`flex items-center gap-1.5 p-2 sm:px-2.5 sm:py-1.5 rounded-lg border text-xs font-semibold cursor-pointer shrink-0 transition ${
+                  teamLockEnabled
+                    ? 'bg-amber-500/15 border-amber-400/40 text-amber-300'
+                    : 'btn-glass text-[#9AA3B8] hover:text-white border-transparent'
+                }`}
+                title={teamLockEnabled ? 'Modo Equipo activo (secciones sensibles protegidas con PIN)' : 'Activar Modo Equipo (bloquear finanzas y ajustes con PIN)'}
+              >
+                {teamLockEnabled ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
+                <span className="hidden lg:inline">{teamLockEnabled ? 'Modo Equipo' : 'Bloquear PIN'}</span>
+              </button>
+
               <button
                 onClick={handleCopyDirectLink}
                 className="flex items-center gap-1.5 p-2 sm:px-2.5 sm:py-1.5 rounded-lg btn-glass text-emerald-300 text-xs font-medium cursor-pointer shrink-0"
@@ -1004,7 +1186,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                     <h2 className="text-sm font-bold text-white">Desempeño de citas</h2>
                   </div>
                   <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30 tabular-nums">
-                    Asistencia: {attendanceRate}%
+                    Asistencia: {attendanceRate}
                   </span>
                 </div>
 
@@ -1111,9 +1293,9 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                 <h3 className="text-sm font-bold text-white">{personality.staffPlural} en turno</h3>
                 <span className="ml-auto text-xs text-emerald-400 font-medium">En vivo</span>
-                {liveCount > 0 && (
+                {effectiveLiveCount > 0 && (
                   <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#D8B25A]/15 text-[#E8C875] border border-[#D8B25A]/30">
-                    {liveCount} en atención
+                    {effectiveLiveCount} en atención
                   </span>
                 )}
               </div>
@@ -1135,11 +1317,17 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                   {dbStaff.map(sp => (
                     <div key={sp.id} className="glass-subcard rounded-xl p-3 flex items-center gap-3">
-                      <img
-                        src={sp.avatarUrl || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=120&auto=format&fit=crop'}
-                        alt={sp.name}
-                        className="w-10 h-10 rounded-full object-cover border border-white/15 shrink-0"
-                      />
+                      {sp.avatarUrl ? (
+                        <img
+                          src={sp.avatarUrl}
+                          alt={sp.name}
+                          className="w-10 h-10 rounded-full object-cover border border-white/15 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-10 h-10 rounded-full bg-[#D8B25A]/15 border border-[#D8B25A]/35 text-[#F4D584] flex items-center justify-center text-xs font-bold shrink-0">
+                          {getStaffInitials(sp.name)}
+                        </div>
+                      )}
                       <div className="min-w-0 flex-1">
                         <p className="text-xs font-bold text-white truncate">{sp.name}</p>
                         <p className="text-[11px] text-[#8B93A7] truncate">{sp.role}</p>
@@ -1936,43 +2124,74 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             </div>
 
             {showAddStaff && (
-              <form onSubmit={handleCreateNewStaff} className="glass-card-gold rounded-2xl p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">Nombre completo</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="ej. Mariana Torres"
-                    value={newStaffName}
-                    onChange={e => setNewStaffName(e.target.value)}
-                    className="w-full glass-input rounded-xl px-3 py-2 text-xs"
-                  />
+              <form onSubmit={handleCreateNewStaff} className="glass-card-gold rounded-2xl p-4 sm:p-5 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                  <div>
+                    <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">Nombre completo</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="ej. Mariana Torres"
+                      value={newStaffName}
+                      onChange={e => setNewStaffName(e.target.value)}
+                      className="w-full glass-input rounded-xl px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">Puesto o especialidad</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder={personality.rolePlaceholder}
+                      value={newStaffRole}
+                      onChange={e => setNewStaffRole(e.target.value)}
+                      className="w-full glass-input rounded-xl px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">PIN portal (4 dígitos)</label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={4}
+                      value={newStaffPin}
+                      onChange={e => setNewStaffPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                      className="w-full glass-input rounded-xl px-3 py-2 text-xs font-mono"
+                    />
+                  </div>
+                  <div className="flex items-end gap-2">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      ref={newStaffFileRef}
+                      onChange={handleNewStaffPhotoUpload}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => newStaffFileRef.current?.click()}
+                      disabled={uploadingMedia}
+                      className="flex-1 py-2 rounded-xl btn-glass text-xs text-[#E8C875] flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Camera className="w-3.5 h-3.5" />
+                      <span>{newStaffAvatar ? 'Foto lista' : 'Subir foto'}</span>
+                    </button>
+                  </div>
                 </div>
-                <div>
-                  <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">Puesto o especialidad</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder={personality.rolePlaceholder}
-                    value={newStaffRole}
-                    onChange={e => setNewStaffRole(e.target.value)}
-                    className="w-full glass-input rounded-xl px-3 py-2 text-xs"
-                  />
-                </div>
-                <div className="flex items-end gap-2">
-                  <button
-                    type="submit"
-                    disabled={savingStaff}
-                    className="flex-1 py-2 rounded-xl btn-gold text-xs cursor-pointer"
-                  >
-                    {savingStaff ? 'Guardando...' : 'Agregar'}
-                  </button>
+                <div className="flex items-center gap-2 justify-end">
                   <button
                     type="button"
                     onClick={() => setShowAddStaff(false)}
-                    className="p-2 rounded-xl btn-glass text-[#8B93A7] hover:text-white cursor-pointer"
+                    className="px-3.5 py-2 rounded-xl btn-glass text-xs text-[#8B93A7] hover:text-white cursor-pointer"
                   >
-                    <X className="w-4 h-4" />
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingStaff}
+                    className="px-5 py-2 rounded-xl btn-gold text-xs cursor-pointer"
+                  >
+                    {savingStaff ? 'Guardando...' : 'Agregar'}
                   </button>
                 </div>
               </form>
@@ -1985,14 +2204,21 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 </div>
               ) : dbStaff.map(sp => {
                 const currentStatus = sp.status as 'disponible' | 'ocupado' | 'descanso'
+                const isEditingSp = editingStaffId === sp.id
                 return (
-                  <div key={sp.id} className="glass-card rounded-2xl p-4 flex flex-col md:flex-row md:items-center gap-4">
+                  <div key={sp.id} className="glass-card rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center gap-4">
                     <div className="relative group shrink-0 w-fit">
-                      <img
-                        src={sp.avatarUrl || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=120&auto=format&fit=crop'}
-                        alt={sp.name}
-                        className="w-14 h-14 rounded-full object-cover border-2 border-white/15"
-                      />
+                      {sp.avatarUrl ? (
+                        <img
+                          src={sp.avatarUrl}
+                          alt={sp.name}
+                          className="w-14 h-14 rounded-full object-cover border-2 border-white/15"
+                        />
+                      ) : (
+                        <div className="w-14 h-14 rounded-full bg-[#D8B25A]/15 border-2 border-[#D8B25A]/35 text-[#F4D584] flex items-center justify-center text-base font-bold">
+                          {getStaffInitials(sp.name)}
+                        </div>
+                      )}
                       <input
                         type="file"
                         accept="image/*"
@@ -2012,21 +2238,36 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                     </div>
 
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap mb-0.5">
-                        <p className="text-sm font-bold text-white">{sp.name}</p>
-                        <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${statusConfig[currentStatus].cellClass}`}>
-                          {statusConfig[currentStatus].label}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => avatarFileRefs.current[sp.id]?.click()}
-                          className="flex items-center gap-1 text-[11px] text-[#E8C875] btn-glass px-2 py-0.5 rounded-lg cursor-pointer"
-                        >
-                          <Pencil className="w-2.5 h-2.5" />
-                          <span>Cambiar foto</span>
-                        </button>
-                      </div>
-                      <p className="text-xs text-[#8B93A7]">{sp.role}</p>
+                      {isEditingSp ? (
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <input value={editStaffName} onChange={e => setEditStaffName(e.target.value)} className="glass-input rounded-lg px-2.5 py-1.5 text-xs" placeholder="Nombre" />
+                          <input value={editStaffRole} onChange={e => setEditStaffRole(e.target.value)} className="glass-input rounded-lg px-2.5 py-1.5 text-xs" placeholder="Rol" />
+                          <input value={editStaffPin} onChange={e => setEditStaffPin(e.target.value.replace(/\D/g, '').slice(0, 4))} maxLength={4} className="glass-input rounded-lg px-2.5 py-1.5 text-xs font-mono" placeholder="PIN 4 dígitos" />
+                        </div>
+                      ) : (
+                        <>
+                          <div className="flex items-center gap-2 flex-wrap mb-0.5">
+                            <p className="text-sm font-bold text-white">{sp.name}</p>
+                            <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${statusConfig[currentStatus].cellClass}`}>
+                              {statusConfig[currentStatus].label}
+                            </span>
+                            {sp.isOnline && (
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                                Móvil vinculado
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => avatarFileRefs.current[sp.id]?.click()}
+                              className="flex items-center gap-1 text-[11px] text-[#E8C875] btn-glass px-2 py-0.5 rounded-lg cursor-pointer"
+                            >
+                              <Camera className="w-2.5 h-2.5" />
+                              <span>Foto</span>
+                            </button>
+                          </div>
+                          <p className="text-xs text-[#8B93A7]">{sp.role} · PIN: <span className="font-mono text-[#C7CFDF]">••••</span></p>
+                        </>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-1.5 glass-subcard p-1 rounded-xl w-fit">
@@ -2046,12 +2287,66 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                       ))}
                     </div>
 
-                    <div className="text-left md:text-right shrink-0 tabular-nums">
-                      <p className="text-[11px] text-[#8B93A7]">Recurrencia</p>
-                      <p className="text-sm font-bold text-[#E8C875]">
-                        {sp.retentionRate > 0 ? `${sp.retentionRate}%` : 'Sin datos'}
-                      </p>
-                      <p className="text-[11px] text-[#8B93A7]">{sp.avgDurationMinutes} min promedio</p>
+                    <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+                      {isEditingSp ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              if (guardDemo()) return
+                              const ok = await updateStaffMember(sp.id, { name: editStaffName, role: editStaffRole, pin: editStaffPin })
+                              if (ok) setEditingStaffId(null)
+                            }}
+                            className="p-2 rounded-lg bg-emerald-500/20 text-emerald-300 cursor-pointer"
+                          >
+                            <Check className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingStaffId(null)}
+                            className="p-2 rounded-lg bg-white/[0.06] text-[#9AA3B8] cursor-pointer"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setQrModalStaff(sp)}
+                            className="px-2.5 py-2 rounded-xl bg-[#D8B25A]/15 hover:bg-[#D8B25A]/25 border border-[#D8B25A]/40 text-[#F4D584] text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                            title="Vincular celular por QR y PIN"
+                          >
+                            <QrCode className="w-3.5 h-3.5" />
+                            <span>QR Móvil</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingStaffId(sp.id)
+                              setEditStaffName(sp.name)
+                              setEditStaffRole(sp.role)
+                              setEditStaffPin(sp.pin || '1234')
+                            }}
+                            className="p-2 rounded-lg bg-white/[0.06] text-[#9AA3B8] hover:text-white cursor-pointer"
+                            title="Editar"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!guardDemo() && window.confirm(`¿Dar de baja a "${sp.name}"? Se cerrará su sesión móvil y se ocultará de nuevas reservas.`)) {
+                                void deactivateStaffMember(sp.id)
+                              }
+                            }}
+                            className="p-2 rounded-lg bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 cursor-pointer"
+                            title="Desactivar especialista"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
                 )
@@ -2259,6 +2554,9 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             <Suspense fallback={<div className="py-12 text-center text-xs text-[#8B93A7]">Cargando inventario...</div>}>
               <InventorySection
                 items={inventoryItems}
+                recipes={inventoryRecipes}
+                movements={inventoryMovements}
+                services={dbServices}
                 loading={loadingInventory}
                 saving={savingInventory}
                 error={inventoryError}
@@ -2268,6 +2566,27 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 onUpdateItem={updateInventoryItem}
                 onAdjustStock={adjustStock}
                 onDeleteItem={deleteInventoryItem}
+                onUpsertRecipeItem={upsertRecipeItem}
+                onDeleteRecipeItem={deleteRecipeItem}
+              />
+            </Suspense>
+          </main>
+        )}
+
+        {/* ── SUCURSALES ──────────────────────────────────────── */}
+        {section === 'sucursales' && (
+          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-8 overflow-auto">
+            <Suspense fallback={<div className="py-12 text-center text-xs text-[#8B93A7]">Cargando sucursales...</div>}>
+              <BranchesSection
+                activeBusinessId={business?.id || ''}
+                isDemoMode={isDemoMode}
+                onSelectBranch={(id) => {
+                  selectBusiness(id)
+                  setSection('cockpit')
+                }}
+                onCreateBranch={createBranch}
+                onArchiveBranch={archiveBranch}
+                onToggleBranchOpen={toggleBusinessOpen}
               />
             </Suspense>
           </main>
@@ -2397,14 +2716,112 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-medium text-[#C7CFDF] block mb-1.5">WhatsApp de atención (10 dígitos o con lada)</label>
+                  <label className="text-xs font-medium text-[#C7CFDF] block mb-1.5">Ciudad</label>
                   <input
-                    type="tel"
-                    value={editWhatsapp}
-                    onChange={e => setEditWhatsapp(e.target.value)}
-                    placeholder="ej. 5215512345678"
+                    type="text"
+                    value={editCity}
+                    onChange={e => setEditCity(e.target.value)}
+                    placeholder="ej. Monterrey, N.L."
                     className="w-full glass-input rounded-xl px-4 py-3 text-sm"
                   />
+                </div>
+              </div>
+
+              <div className="p-4 rounded-xl glass-subcard space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-bold text-white flex items-center gap-1.5">
+                      <Navigation className="w-4 h-4 text-[#D8B25A]" />
+                      <span>Ubicación exacta para mapas (Google Maps y Waze)</span>
+                    </p>
+                    <p className="text-xs text-[#8B93A7]">
+                      Permite que tus clientes lleguen directo a tu puerta desde la app.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={gpsLoading}
+                    onClick={handleUseCurrentGps}
+                    className="px-3 py-2 rounded-xl bg-[#D8B25A]/15 hover:bg-[#D8B25A]/25 border border-[#D8B25A]/40 text-[#F4D584] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {gpsLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Navigation className="w-3.5 h-3.5" />}
+                    <span>Usar mi GPS actual</span>
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <input
+                    type="number"
+                    step="any"
+                    value={editLat}
+                    onChange={e => setEditLat(e.target.value)}
+                    placeholder="Latitud (ej. 25.7368)"
+                    className="glass-input rounded-xl px-3.5 py-2.5 text-xs"
+                  />
+                  <input
+                    type="number"
+                    step="any"
+                    value={editLng}
+                    onChange={e => setEditLng(e.target.value)}
+                    placeholder="Longitud (ej. -100.3712)"
+                    className="glass-input rounded-xl px-3.5 py-2.5 text-xs"
+                  />
+                  <input
+                    type="url"
+                    value={editMapsUrl}
+                    onChange={e => setEditMapsUrl(e.target.value)}
+                    placeholder="Enlace Google Maps (opcional)"
+                    className="glass-input rounded-xl px-3.5 py-2.5 text-xs"
+                  />
+                </div>
+                {locSaved && <p className="text-[11px] text-emerald-400 font-semibold">Ubicación actualizada correctamente.</p>}
+              </div>
+
+              <div>
+                <label className="text-xs font-medium text-[#C7CFDF] block mb-1.5">Teléfono de contacto interno (10 dígitos)</label>
+                <input
+                  type="tel"
+                  value={editWhatsapp}
+                  onChange={e => setEditWhatsapp(e.target.value)}
+                  placeholder="ej. 8112345678"
+                  className="w-full glass-input rounded-xl px-4 py-3 text-sm"
+                />
+              </div>
+
+              {/* Módulos activos por giro */}
+              <div className="p-4 rounded-xl glass-subcard space-y-3">
+                <div>
+                  <p className="text-sm font-bold text-white flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4 text-[#D8B25A]" />
+                    <span>Módulos activos para {personality.label}</span>
+                  </p>
+                  <p className="text-xs text-[#8B93A7]">
+                    Activa o desactiva módulos opcionales según la operación de tu negocio.
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  {MODULE_META.map(m => {
+                    const enabled = activeModules[m.key]
+                    return (
+                      <div key={m.key} className="flex items-center justify-between gap-3 py-2 border-b border-white/[0.06] last:border-0">
+                        <div>
+                          <p className="text-xs font-bold text-white">{m.label}</p>
+                          <p className="text-[11px] text-[#8B93A7]">{m.description}</p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={savingConfig}
+                          onClick={() => !guardDemo() && void updateEnabledModules({ [m.key]: !enabled })}
+                          className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition cursor-pointer shrink-0 ${
+                            enabled
+                              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35'
+                              : 'bg-white/[0.04] text-[#8B93A7] border-white/10'
+                          }`}
+                        >
+                          {enabled ? 'Activo' : 'Inactivo'}
+                        </button>
+                      </div>
+                    )
+                  })}
                 </div>
               </div>
 
@@ -2614,7 +3031,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                           key={n.id}
                           type="button"
                           onClick={() => {
-                            setSection(n.id)
+                            navigateToSection(n.id)
                             setMobileMoreOpen(false)
                           }}
                           className={`flex items-center gap-2.5 px-3.5 py-3 rounded-xl text-xs font-semibold border transition cursor-pointer ${
@@ -2652,7 +3069,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               <button
                 key={n.id}
                 type="button"
-                onClick={() => { setSection(n.id); setMobileMoreOpen(false) }}
+                onClick={() => { navigateToSection(n.id); setMobileMoreOpen(false) }}
                 className={`flex-1 min-w-0 flex flex-col items-center gap-1 py-2.5 px-1 transition cursor-pointer ${
                   active ? 'text-[#D8B25A]' : 'text-[#8B93A7]'
                 }`}
@@ -2666,7 +3083,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             type="button"
             onClick={() => setMobileMoreOpen(v => !v)}
             className={`flex-1 min-w-0 flex flex-col items-center gap-1 py-2.5 px-1 transition cursor-pointer ${
-              mobileMoreOpen || ['staff', 'inventario', 'escaparate', 'contabilidad', 'perfil', 'ajustes'].includes(section)
+              mobileMoreOpen || ['staff', 'inventario', 'escaparate', 'contabilidad', 'sucursales', 'perfil', 'ajustes'].includes(section)
                 ? 'text-[#D8B25A]'
                 : 'text-[#8B93A7]'
             }`}
@@ -2716,6 +3133,134 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             staff={activeStaffList}
           />
         </Suspense>
+      )}
+      {/* Modal PIN de Propietario (Modo Equipo) */}
+      <Suspense fallback={null}>
+        <OwnerPinModal
+          isOpen={pinModalOpen}
+          businessId={business?.id || ''}
+          businessName={business?.name}
+          targetLabel={pendingSection ? `sección protegida (${pendingSection})` : 'desbloquear Modo Equipo'}
+          onClose={() => {
+            setPinModalOpen(false)
+            setPendingSection(null)
+          }}
+          onUnlocked={() => {
+            setPinModalOpen(false)
+            if (pendingSection) {
+              setSection(pendingSection)
+              setPendingSection(null)
+            } else {
+              setTeamLockEnabled(false)
+              try { localStorage.removeItem('elevate_b2b_team_lock') } catch {}
+            }
+          }}
+        />
+      </Suspense>
+
+      {/* Modal Vincular Celular de Especialista (QR + PIN) */}
+      {qrModalStaff && (
+        <div
+          className="fixed inset-0 z-[65] bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
+          onClick={() => { setQrModalStaff(null); setQrCopied(false) }}
+        >
+          <div
+            className="w-full max-w-sm glass-card-gold rounded-3xl p-6 space-y-4 shadow-2xl"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                  <QrCode className="w-5 h-5 text-[#D8B25A]" />
+                  <span>Vincular celular de {qrModalStaff.name}</span>
+                </h3>
+                <p className="text-xs text-[#9AA3B8] mt-0.5">
+                  Escanea este QR desde el teléfono del especialista e ingresa su PIN de 4 dígitos.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => { setQrModalStaff(null); setQrCopied(false) }}
+                className="text-[#8B93A7] hover:text-white p-1 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="bg-white rounded-2xl p-4 flex flex-col items-center justify-center mx-auto w-fit shadow-lg">
+              <QRCodeCanvas
+                value={buildStaffQrUrl(qrModalStaff)}
+                size={200}
+                level="M"
+                includeMargin={false}
+              />
+            </div>
+
+            <div className="text-center space-y-1">
+              <p className="text-xs text-[#C7CFDF]">
+                Estado actual:{' '}
+                <strong className={qrModalStaff.isOnline ? 'text-emerald-400' : 'text-amber-300'}>
+                  {qrModalStaff.isOnline ? 'Móvil vinculado y activo' : 'Pendiente de escaneo'}
+                </strong>
+              </p>
+              <p className="text-[11px] text-[#8B93A7]">
+                PIN asignado: <span className="font-mono font-bold text-white">{qrModalStaff.pin || '1234'}</span>
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  const link = buildStaffQrUrl(qrModalStaff)
+                  try {
+                    await navigator.clipboard.writeText(link)
+                    setQrCopied(true)
+                    setTimeout(() => setQrCopied(false), 2500)
+                  } catch {
+                    window.prompt('Copia este enlace para el especialista:', link)
+                  }
+                }}
+                className="w-full py-2.5 rounded-xl btn-gold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                {qrCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                <span>{qrCopied ? 'Enlace copiado' : 'Copiar enlace de acceso'}</span>
+              </button>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={savingStaff}
+                  onClick={async () => {
+                    if (guardDemo()) return
+                    const newToken = await regenerateStaffQr(qrModalStaff.id)
+                    if (newToken) {
+                      setQrModalStaff(prev => (prev ? { ...prev, qrPairingToken: newToken, isOnline: false, qrClaimed: false } : null))
+                    }
+                  }}
+                  className="py-2 px-3 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-200 text-[11px] font-bold cursor-pointer"
+                >
+                  Desvincular / Nuevo QR
+                </button>
+                <button
+                  type="button"
+                  disabled={savingStaff || !business?.id}
+                  onClick={async () => {
+                    if (guardDemo() || !business?.id) return
+                    const res = await endStaffShiftByManager(qrModalStaff.id, business.id)
+                    if (res) {
+                      setQrModalStaff(null)
+                      window.alert(`Turno cerrado (${res.completed_count || 0} completadas de ${res.appointments_handled || 0} citas hoy).`)
+                    }
+                  }}
+                  className="py-2 px-3 rounded-xl bg-rose-500/15 border border-rose-500/35 text-rose-200 text-[11px] font-bold cursor-pointer"
+                >
+                  Cerrar turno remoto
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   )

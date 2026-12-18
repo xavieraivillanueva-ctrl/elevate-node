@@ -1,8 +1,10 @@
-﻿import React from 'react'
-import { Calendar, Clock, User, CheckCircle2, AlertCircle, ArrowRight, Loader2, Settings2, RefreshCw } from 'lucide-react'
+﻿import React, { useState, useEffect } from 'react'
+import { Calendar, Clock, User, CheckCircle2, AlertCircle, ArrowRight, Loader2, Settings2, RefreshCw, Navigation } from 'lucide-react'
 import { useClientAppointments } from '../hooks/useClientAppointments'
 import { ElevateLogo } from '../components/ElevateLogo'
 import { translateUserError } from '../lib/uiUtils'
+import { supabase } from '../lib/supabase'
+import { openDirections, hasNavigableLocation } from '../lib/navigation'
 
 interface AppointmentsPageProps {
   onExplore: () => void
@@ -107,6 +109,11 @@ function getPaymentBadge(
 
 export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({ onExplore, onManageAppointment }) => {
   const { appointments, loading, error, refetch } = useClientAppointments()
+  const [isSignedIn, setIsSignedIn] = useState<boolean | null>(null)
+
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data }) => setIsSignedIn(Boolean(data?.user?.id)))
+  }, [])
 
   return (
     <div className="min-h-screen pearl-bg flex flex-col pb-28">
@@ -145,9 +152,13 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({ onExplore, o
               <Calendar className="w-8 h-8" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-[#0A1628]">Aún no tienes citas registradas</h3>
+              <h3 className="text-base font-bold text-[#0A1628]">
+                {isSignedIn === false ? 'Inicia sesión para ver tu historial de citas' : 'Aún no tienes citas registradas'}
+              </h3>
               <p className="text-xs text-[#5C6D85] mt-1 max-w-xs mx-auto">
-                Explora los negocios disponibles y agenda tu próxima cita en segundos.
+                {isSignedIn === false
+                  ? 'Si reservaste como invitada, abre el enlace único de tu cita que guardaste. Al iniciar sesión podrás consultar todas tus citas y avisos desde aquí.'
+                  : 'Explora los negocios disponibles y agenda tu próxima cita en segundos.'}
               </p>
             </div>
             <button
@@ -176,9 +187,18 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({ onExplore, o
                   className="glass-card-light rounded-2xl p-5 space-y-3 transition"
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h3 className="text-sm font-bold text-[#0A1628]">{appt.businessName}</h3>
-                      <p className="text-xs font-semibold text-[#9E7312]">{appt.serviceName}</p>
+                    <div className="flex items-center gap-3 min-w-0">
+                      {appt.businessLogoUrl && (
+                        <img
+                          src={appt.businessLogoUrl}
+                          alt={appt.businessName}
+                          className="w-10 h-10 rounded-xl object-cover bg-white border border-[#0A1628]/10 shrink-0"
+                        />
+                      )}
+                      <div className="min-w-0">
+                        <h3 className="text-sm font-bold text-[#0A1628] truncate">{appt.businessName}</h3>
+                        <p className="text-xs font-semibold text-[#9E7312] truncate">{appt.serviceName}</p>
+                      </div>
                     </div>
                     <span
                       className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold border shrink-0 ${
@@ -224,30 +244,56 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({ onExplore, o
                       )}
                     </div>
 
-                    {appt.manageToken && !isCancelled && onManageAppointment && (
-                      <button
-                        type="button"
-                        onClick={() => onManageAppointment(appt.manageToken!)}
-                        className={`px-3.5 py-2 rounded-xl text-[11px] font-bold flex items-center gap-1.5 transition cursor-pointer ${
-                          isInSessionPayable
-                            ? 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm'
-                            : 'bg-[#0A1628] text-[#F4D584] hover:opacity-90'
-                        }`}
-                      >
-                        <Settings2 className="w-3.5 h-3.5" />
-                        <span>
-                          {isInSessionPayable
-                            ? (appt.finalPaymentStatus === 'spei_submitted' || appt.finalPaymentStatus === 'cash_selected'
-                                ? 'Ver estado de liquidación'
-                                : `Pagar saldo ($${appt.remainingBalance.toLocaleString()})`)
-                            : appt.status === 'completada'
-                              ? 'Ver recibo'
-                              : needsSpeiReceipt
-                                ? 'Subir comprobante'
-                                : 'Gestionar o cambiar'}
-                        </span>
-                      </button>
-                    )}
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {!isCancelled && hasNavigableLocation({
+                        name: appt.businessName,
+                        address: appt.businessAddress,
+                        city: appt.businessCity,
+                        latitude: appt.businessLatitude,
+                        longitude: appt.businessLongitude,
+                        mapsUrl: appt.businessMapsUrl,
+                      }) && (
+                        <button
+                          type="button"
+                          onClick={() => openDirections({
+                            name: appt.businessName,
+                            address: appt.businessAddress,
+                            city: appt.businessCity,
+                            latitude: appt.businessLatitude,
+                            longitude: appt.businessLongitude,
+                            mapsUrl: appt.businessMapsUrl,
+                          }, 'google')}
+                          className="px-3 py-2 rounded-xl bg-[#0A1628]/[0.06] hover:bg-[#0A1628]/[0.11] text-[#0A1628] text-[11px] font-bold flex items-center gap-1.5 transition cursor-pointer"
+                        >
+                          <Navigation className="w-3.5 h-3.5 text-[#C89624]" />
+                          <span>Cómo llegar</span>
+                        </button>
+                      )}
+                      {appt.manageToken && !isCancelled && onManageAppointment && (
+                        <button
+                          type="button"
+                          onClick={() => onManageAppointment(appt.manageToken!)}
+                          className={`px-3.5 py-2 rounded-xl text-[11px] font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                            isInSessionPayable
+                              ? 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm'
+                              : 'bg-[#0A1628] text-[#F4D584] hover:opacity-90'
+                          }`}
+                        >
+                          <Settings2 className="w-3.5 h-3.5" />
+                          <span>
+                            {isInSessionPayable
+                              ? (appt.finalPaymentStatus === 'spei_submitted' || appt.finalPaymentStatus === 'cash_selected'
+                                  ? 'Ver estado de liquidación'
+                                  : `Pagar saldo ($${appt.remainingBalance.toLocaleString()})`)
+                              : appt.status === 'completada'
+                                ? 'Ver recibo'
+                                : needsSpeiReceipt
+                                  ? 'Subir comprobante'
+                                  : 'Gestionar o cambiar'}
+                          </span>
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               )

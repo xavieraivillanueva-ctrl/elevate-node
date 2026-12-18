@@ -20,6 +20,10 @@ export interface NotificationPayload {
     | 'final_payment_requested'
     | 'final_payment_submitted'
     | 'final_payment_confirmed'
+    | 'waitlist_open'
+    | 'retouch_invite'
+    | 'staff_alert'
+    | 'inventory_low'
   title: string
   body: string
   actionUrl?: string | null
@@ -208,8 +212,34 @@ export async function notifyAndPush(
     type: payload.type,
   })
 
+  const ALLOWED_PUSH_HOSTS = [
+    'fcm.googleapis.com',
+    'android.googleapis.com',
+    'updates.push.services.mozilla.com',
+    'push.services.mozilla.com',
+    'push.apple.com',
+    'notify.windows.com',
+    'webpush.api.opera.com',
+  ]
+
+  const isAllowedPushEndpoint = (rawUrl: string): boolean => {
+    try {
+      const parsed = new URL(rawUrl)
+      if (parsed.protocol !== 'https:') return false
+      const host = parsed.hostname.toLowerCase()
+      return ALLOWED_PUSH_HOSTS.some((allowed) => host === allowed || host.endsWith(`.${allowed}`))
+    } catch {
+      return false
+    }
+  }
+
   for (const sub of subs) {
     try {
+      if (!isAllowedPushEndpoint(sub.endpoint)) {
+        console.warn('[WEBPUSH-SSRF-BLOCK] Endpoint rechazado fuera de allowlist:', sub.endpoint)
+        await supabaseAdmin.from('push_subscriptions').delete().eq('id', sub.id)
+        continue
+      }
       const origin = new URL(sub.endpoint).origin
       const jwt = await signVapidJwt(origin, vapidSubject, vapidPublicKey, vapidPrivateKey)
       const encryptedBody = await encryptWebPushPayload(pushJson, sub.p256dh, sub.auth)

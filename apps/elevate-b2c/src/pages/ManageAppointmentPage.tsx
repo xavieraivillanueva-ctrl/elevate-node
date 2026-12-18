@@ -2,12 +2,13 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import {
   Calendar, Clock, MapPin, User, CheckCircle2, XCircle,
   Loader2, ArrowLeft, RefreshCw, AlertTriangle, Wallet, CreditCard, Upload,
-  Landmark, Copy, Banknote
+  Landmark, Copy, Banknote, Navigation
 } from 'lucide-react'
 import { supabase, supabaseUrl, supabaseAnonKey } from '../lib/supabase'
 import { ElevateLogo } from '../components/ElevateLogo'
 import { useAvailability, getDaySchedule } from '../hooks/useAvailability'
 import { translateUserError } from '../lib/uiUtils'
+import { openDirections, hasNavigableLocation } from '../lib/navigation'
 import type { WorkingHours } from '../types'
 
 interface ManagedAppointment {
@@ -40,6 +41,11 @@ interface ManagedAppointment {
   business_name: string
   business_slug: string
   business_address: string
+  business_logo_url?: string | null
+  business_city?: string | null
+  business_latitude?: number | null
+  business_longitude?: number | null
+  business_maps_url?: string | null
   working_hours?: WorkingHours
   cancellation_window_hours: number
   spei_bank_name?: string | null
@@ -428,7 +434,17 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                 <ArrowLeft className="w-5 h-5 text-[#0A1628]" />
               </button>
             )}
-            <ElevateLogo variant="light" size="sm" showTagline tagline="TU CITA" />
+            {appt?.business_logo_url ? (
+              <div className="flex items-center gap-2.5 min-w-0">
+                <img src={appt.business_logo_url} alt={appt.business_name} className="w-9 h-9 rounded-xl object-cover bg-white border border-[#0A1628]/10 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-[#0A1628] truncate">{appt.business_name}</p>
+                  <p className="text-[10px] font-semibold text-[#5C6D85] uppercase tracking-wider">Tu cita</p>
+                </div>
+              </div>
+            ) : (
+              <ElevateLogo variant="light" size="sm" showTagline tagline="TU CITA" />
+            )}
           </div>
           <button onClick={() => loadAppointment()} className="p-2 rounded-xl hover:bg-[#0A1628]/[0.05] text-[#5C6D85] cursor-pointer" title="Actualizar">
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -469,10 +485,15 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
 
             <div className="glass-card-light rounded-3xl p-5 space-y-4">
               <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-[11px] font-semibold text-[#5C6D85] uppercase tracking-wider">Negocio</p>
-                  <h1 className="text-lg font-bold text-[#0A1628]">{appt.business_name}</h1>
-                  <p className="text-xs font-semibold text-[#9E7312] mt-0.5">{appt.service_name}</p>
+                <div className="flex items-center gap-3 min-w-0">
+                  {appt.business_logo_url && (
+                    <img src={appt.business_logo_url} alt={appt.business_name} className="w-12 h-12 rounded-2xl object-cover bg-white border border-[#0A1628]/10 shrink-0 shadow-sm" />
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold text-[#5C6D85] uppercase tracking-wider">Negocio</p>
+                    <h1 className="text-lg font-bold text-[#0A1628] truncate">{appt.business_name}</h1>
+                    <p className="text-xs font-semibold text-[#9E7312] mt-0.5 truncate">{appt.service_name}</p>
+                  </div>
                 </div>
                 <div className="flex flex-col items-end gap-1">
                   <span className={`px-3 py-1 rounded-full text-[11px] font-semibold border ${
@@ -505,9 +526,52 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                   <User className="w-4 h-4 text-[#C89624]" />
                   <span>Atiende: <strong>{appt.specialist_name}</strong></span>
                 </div>
-                <div className="flex items-center gap-2 col-span-2">
-                  <MapPin className="w-4 h-4 text-[#C89624]" />
-                  <span>{appt.business_address}</span>
+                <div className="flex items-start justify-between gap-2 col-span-2 flex-wrap">
+                  <div className="flex items-start gap-2 min-w-0">
+                    <MapPin className="w-4 h-4 text-[#C89624] shrink-0 mt-0.5" />
+                    <span className="leading-snug">{appt.business_address}{appt.business_city && !appt.business_address?.toLowerCase().includes(appt.business_city.toLowerCase()) ? ` · ${appt.business_city}` : ''}</span>
+                  </div>
+                  {hasNavigableLocation({
+                    name: appt.business_name,
+                    address: appt.business_address,
+                    city: appt.business_city,
+                    latitude: appt.business_latitude,
+                    longitude: appt.business_longitude,
+                    mapsUrl: appt.business_maps_url,
+                  }) && (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openDirections({
+                          name: appt.business_name,
+                          address: appt.business_address,
+                          city: appt.business_city,
+                          latitude: appt.business_latitude,
+                          longitude: appt.business_longitude,
+                          mapsUrl: appt.business_maps_url,
+                        }, 'google')}
+                        className="px-2.5 py-1.5 rounded-lg bg-[#0A1628] text-[#F4D584] text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Navigation className="w-3 h-3" />
+                        <span>Google Maps</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openDirections({
+                          name: appt.business_name,
+                          address: appt.business_address,
+                          city: appt.business_city,
+                          latitude: appt.business_latitude,
+                          longitude: appt.business_longitude,
+                          mapsUrl: appt.business_maps_url,
+                        }, 'waze')}
+                        className="px-2.5 py-1.5 rounded-lg bg-[#0A1628]/[0.07] text-[#0A1628] text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Navigation className="w-3 h-3 text-sky-600" />
+                        <span>Waze</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
 

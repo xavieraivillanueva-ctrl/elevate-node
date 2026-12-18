@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
-import { BUSINESSES as fallbackBusinesses } from '../data/businesses'
 import type { Business, VerticalKey } from '../types'
 
 export function useLiveBusinesses() {
@@ -18,6 +17,11 @@ export function useLiveBusinesses() {
           type,
           subtitle,
           address,
+          city,
+          latitude,
+          longitude,
+          maps_url,
+          enabled_modules,
           schedule,
           is_open,
           theme_config,
@@ -35,14 +39,16 @@ export function useLiveBusinesses() {
             name,
             role,
             avatar_url,
-            status
+            status,
+            is_active
           )
         `)
         .eq('is_open', true)
+        .is('archived_at', null)
         .order('created_at', { ascending: false })
 
-      if (error || !data || data.length === 0) {
-        setBusinesses(fallbackBusinesses)
+      if (error || !data) {
+        setBusinesses([])
         setLoading(false)
         return
       }
@@ -61,15 +67,17 @@ export function useLiveBusinesses() {
             description: s.description || '',
           }))
 
-        const staff = (b.staff_specialists || []).map((st: any) => ({
-          id: st.id,
-          businessId: b.id,
-          name: st.name,
-          role: st.role,
-          status: st.status as any,
-          avatarUrl: st.avatar_url || '',
-          scheduleBlocks: [],
-        }))
+        const staff = (b.staff_specialists || [])
+          .filter((st: any) => st.is_active !== false)
+          .map((st: any) => ({
+            id: st.id,
+            businessId: b.id,
+            name: st.name,
+            role: st.role,
+            status: st.status as any,
+            avatarUrl: st.avatar_url || '',
+            scheduleBlocks: [],
+          }))
 
         const banners = Array.isArray(theme.banners) ? theme.banners : []
         const verticalKey = (theme.vertical_key || b.type || 'general') as VerticalKey
@@ -84,7 +92,11 @@ export function useLiveBusinesses() {
           bannerUrl: theme.banner_url || undefined,
           bannerMediaType: theme.banner_media_type || 'image',
           address: b.address || 'Ubicación por confirmar',
-          city: theme.city || '',
+          city: b.city || theme.city || '',
+          latitude: b.latitude !== null && b.latitude !== undefined ? Number(b.latitude) : null,
+          longitude: b.longitude !== null && b.longitude !== undefined ? Number(b.longitude) : null,
+          mapsUrl: b.maps_url || theme.maps_url || null,
+          enabledModules: b.enabled_modules && typeof b.enabled_modules === 'object' ? b.enabled_modules : {},
           schedule: b.schedule || 'Lun a Sáb: 10:00 – 20:00',
           isOpen: Boolean(b.is_open),
           rating: Number(theme.rating || 5.0),
@@ -100,7 +112,7 @@ export function useLiveBusinesses() {
 
       setBusinesses(mapped)
     } catch {
-      setBusinesses(fallbackBusinesses)
+      setBusinesses([])
     } finally {
       setLoading(false)
     }

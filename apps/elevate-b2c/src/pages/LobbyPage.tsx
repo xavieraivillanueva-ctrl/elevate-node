@@ -34,9 +34,16 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({ onSelectBusiness }) => {
       activeCategory === 'all' ||
       bizVertical === activeCategory ||
       b.category === activeCategory
+    const q = search.trim().toLowerCase()
     const matchSearch =
-      b.name.toLowerCase().includes(search.toLowerCase()) ||
-      b.address.toLowerCase().includes(search.toLowerCase())
+      !q ||
+      b.name.toLowerCase().includes(q) ||
+      (b.address || '').toLowerCase().includes(q) ||
+      (b.city || '').toLowerCase().includes(q) ||
+      (b.services || []).some(s =>
+        (s.name || '').toLowerCase().includes(q) ||
+        (s.category || '').toLowerCase().includes(q)
+      )
     return matchCat && matchSearch
   })
 
@@ -205,7 +212,7 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({ onSelectBusiness }) => {
 
         <div className="text-center pt-4 border-t border-[#0A1628]/8">
           <p className="text-[11px] text-[#7D8DA3]">
-            Elevate Node · www.elevatenode.com
+            Elevate Node
           </p>
         </div>
       </main>

@@ -176,10 +176,10 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
     if (type === 'spei_receipt_uploaded' || type === 'spei_confirmed' || type === 'final_payment_submitted' || type === 'final_payment_confirmed') {
       return <Landmark className="w-4 h-4 text-emerald-400 shrink-0" />
     }
-    if (type === 'noshow_auto' || type === 'cancellation') {
+    if (type === 'noshow_auto' || type === 'cancellation' || type === 'inventory_low') {
       return <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
     }
-    if (type === 'new_booking' || type === 'reschedule') {
+    if (type === 'new_booking' || type === 'reschedule' || type === 'waitlist_open' || type === 'retouch_invite' || type === 'staff_alert') {
       return <Calendar className="w-4 h-4 text-[#D8B25A] shrink-0" />
     }
     return <Bell className="w-4 h-4 text-[#D8B25A] shrink-0" />
@@ -227,7 +227,7 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
                   <Bell className="w-4 h-4 text-[#D8B25A]" />
                   <span>Avisos recientes</span>
                 </h3>
-                <p className="text-[11px] text-[#8B93A7]">Nuevas reservas, transferencias, cancelaciones e inasistencias</p>
+                <p className="text-[11px] text-[#8B93A7]">Nuevas reservas, transferencias, inventario bajo y alertas del equipo</p>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 {visibleItems.some(i => !i.is_read) && (

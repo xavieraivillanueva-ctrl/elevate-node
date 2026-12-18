@@ -64,6 +64,7 @@ serve(async (req) => {
         services ( name )
       `)
       .eq('status', 'confirmada')
+      .not('payment_status', 'in', '(pending_spei,cancelled_hold,refunded)')
       .gte('appointment_date', todayStr)
       .lte('appointment_date', tomorrowStr)
       .or('reminder_24h_sent.eq.false,reminder_2h_sent.eq.false')

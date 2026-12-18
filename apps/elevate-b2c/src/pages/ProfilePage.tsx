@@ -432,7 +432,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               </div>
             )}
             <div>
-              <label className="text-xs font-semibold text-[#5C6D85] block mb-1">Teléfono o WhatsApp (10 dígitos)</label>
+              <label className="text-xs font-semibold text-[#5C6D85] block mb-1">Teléfono celular (10 dígitos)</label>
               <div className="relative">
                 <Phone className="w-4 h-4 text-[#8E9DB3] absolute left-3.5 top-3" />
                 <input

@@ -80,6 +80,10 @@ export function useAvailability({
     if (businessId && UUID_REGEX.test(businessId)) {
       const validSpec = specialistId && UUID_REGEX.test(specialistId) ? specialistId : null
 
+      const [y, m, d] = activeDate.split('-').map(Number)
+      const prevDayIso = new Date(Date.UTC(y, (m || 1) - 1, (d || 1) - 1, 0, 0, 0, 0)).toISOString()
+      const nextDayIso = new Date(Date.UTC(y, (m || 1) - 1, (d || 1) + 1, 23, 59, 59, 999)).toISOString()
+
       const [busyRes, blockRes] = await Promise.all([
         supabase.rpc('get_busy_slots', {
           p_business_id: businessId,
@@ -90,8 +94,8 @@ export function useAvailability({
           .from('blocked_slots')
           .select('start_at, end_at, specialist_id')
           .eq('business_id', businessId)
-          .lt('start_at', `${activeDate}T23:59:59.999Z`)
-          .gt('end_at', `${activeDate}T00:00:00.000Z`),
+          .lt('start_at', nextDayIso)
+          .gt('end_at', prevDayIso),
       ])
 
       if (!busyRes.error && Array.isArray(busyRes.data)) {

@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
-import { BUSINESSES as fallbackBusinesses } from '../data/businesses'
 import { DEFAULT_WORKING_HOURS, type Business, type Promotion, type Service, type StaffMember, type VerticalKey } from '../types'
 
 export function useLiveBusiness(identifier: string = 'dary-lashes') {
@@ -13,18 +12,17 @@ export function useLiveBusiness(identifier: string = 'dary-lashes') {
       try {
         const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(identifier)
 
-        let query = supabase.from('businesses').select('*')
+        let query = supabase.from('businesses').select('*').is('archived_at', null)
         if (isUuid) {
           query = query.eq('id', identifier)
         } else {
           query = query.eq('slug', identifier)
         }
 
-        const { data: bizData, error: bizError } = await query.single()
+        const { data: bizData, error: bizError } = await query.maybeSingle()
 
         if (bizError || !bizData) {
-          const fallback = fallbackBusinesses.find(b => b.id === identifier || b.slug === identifier) || null
-          setBusiness(fallback)
+          setBusiness(null)
           setLoading(false)
           return
         }
@@ -41,6 +39,7 @@ export function useLiveBusiness(identifier: string = 'dary-lashes') {
             .from('staff_specialists')
             .select('*')
             .eq('business_id', bizData.id)
+            .neq('is_active', false)
             .order('created_at', { ascending: true }),
           supabase
             .from('promotions')
@@ -133,7 +132,12 @@ export function useLiveBusiness(identifier: string = 'dary-lashes') {
           bannerUrl: theme.banner_url || undefined,
           bannerMediaType: (theme.banner_media_type || 'image') as 'image' | 'video',
           address: bizData.address || '',
-          city: theme.city || '',
+          city: bizData.city || theme.city || '',
+          latitude: bizData.latitude !== null && bizData.latitude !== undefined ? Number(bizData.latitude) : null,
+          longitude: bizData.longitude !== null && bizData.longitude !== undefined ? Number(bizData.longitude) : null,
+          mapsUrl: bizData.maps_url || theme.maps_url || null,
+          archivedAt: bizData.archived_at || null,
+          enabledModules: bizData.enabled_modules && typeof bizData.enabled_modules === 'object' ? bizData.enabled_modules : {},
           schedule: bizData.schedule || 'Lun a Sáb: 10:00 – 20:00',
           isOpen: Boolean(bizData.is_open),
           rating: Number(theme.rating || 5.0),
@@ -173,8 +177,7 @@ export function useLiveBusiness(identifier: string = 'dary-lashes') {
 
         setBusiness(fullBusiness)
       } catch {
-        const fallback = fallbackBusinesses.find(b => b.id === identifier || b.slug === identifier) || null
-        setBusiness(fallback)
+        setBusiness(null)
       } finally {
         setLoading(false)
       }

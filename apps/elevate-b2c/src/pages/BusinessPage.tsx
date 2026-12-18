@@ -3,13 +3,13 @@ import {
   ArrowLeft, MapPin, Clock, Star, ChevronRight, Check, Calendar,
   Loader2, Crown, BellRing, CreditCard, Store, AlertTriangle, Copy,
   Lock, ShieldCheck, Tag, Landmark, Upload, Wallet, Zap, CheckCircle2, Info,
-  Download, Settings2
+  Download, Settings2, Navigation
 } from 'lucide-react'
-import { BUSINESSES } from '../data/businesses'
 import { ElevateLogo } from '../components/ElevateLogo'
 import { CategoryIcon } from '../components/CategoryIcon'
 import { getReadableTextColor, translateUserError } from '../lib/uiUtils'
-import { CATEGORIES, type PaymentCaptureMode, type SavedCard, type Service, type ServiceEligibility, type StaffMember } from '../types'
+import { openDirections, hasNavigableLocation } from '../lib/navigation'
+import { CATEGORIES, type Business, type PaymentCaptureMode, type SavedCard, type Service, type ServiceEligibility, type StaffMember } from '../types'
 import { useBooking } from '../hooks/useBooking'
 import { useLiveBusiness } from '../hooks/useLiveBusiness'
 import { useAvailability, getDaySchedule, registerWaitlist } from '../hooks/useAvailability'
@@ -112,6 +112,31 @@ interface BusinessPageProps {
   userEmail?: string
 }
 
+const EMPTY_PLACEHOLDER_BIZ: Business = {
+  id: '',
+  name: '',
+  category: 'general',
+  slug: '',
+  address: '',
+  city: '',
+  schedule: '',
+  isOpen: false,
+  rating: 0,
+  reviewCount: 0,
+  ctaText: 'Agendar cita',
+  primaryColor: '#0A1628',
+  accentColor: '#D8B25A',
+  banners: [],
+  services: [],
+  staff: [],
+}
+
+function getInitials(name?: string | null): string {
+  const parts = (name || '').trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return 'ES'
+  return parts.slice(0, 2).map(p => p[0]?.toUpperCase() || '').join('')
+}
+
 export const BusinessPage: React.FC<BusinessPageProps> = ({
   businessId,
   onBack,
@@ -122,9 +147,8 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   userName,
   userEmail = '',
 }) => {
-  const { business: liveBiz } = useLiveBusiness(businessId)
-  const fallbackBiz = BUSINESSES.find(b => b.id === businessId || b.slug === businessId) || BUSINESSES[0]
-  const biz = liveBiz || fallbackBiz
+  const { business: liveBiz, loading: bizLoading } = useLiveBusiness(businessId)
+  const biz = liveBiz || EMPTY_PLACEHOLDER_BIZ
 
   useEffect(() => {
     if (biz?.id && UUID_REGEX.test(biz.id)) {
@@ -296,9 +320,10 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
     return () => { cancelled = true }
   }, [clientPhone, biz.id])
 
+  const retouchModuleEnabled = biz.enabledModules?.retouchCycles !== false
   const hasAnyRetouches = useMemo(
-    () => biz.services.some(s => s.serviceKind === 'retouch_2w' || s.serviceKind === 'retouch_3w'),
-    [biz.services]
+    () => retouchModuleEnabled && biz.services.some(s => s.serviceKind === 'retouch_2w' || s.serviceKind === 'retouch_3w'),
+    [retouchModuleEnabled, biz.services]
   )
 
   const baseServices = useMemo(
@@ -678,6 +703,42 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
     }
   }
 
+  /* ── LOADING / NOT FOUND (SIN FLASH NI FALLBACK HARDCODEADO) ── */
+  if (bizLoading && !liveBiz) {
+    return (
+      <div className="min-h-screen pearl-bg flex flex-col items-center justify-center p-6 text-center">
+        <Loader2 className="w-8 h-8 animate-spin text-[#0A1628] mb-3" />
+        <p className="text-sm font-semibold text-[#0A1628]">Cargando negocio...</p>
+        <p className="text-xs text-[#5C6D85] mt-1">Consultando servicios y disponibilidad real</p>
+      </div>
+    )
+  }
+
+  if (!liveBiz) {
+    return (
+      <div className="min-h-screen pearl-bg flex flex-col items-center justify-center p-6">
+        <div className="glass-card-light rounded-3xl p-8 max-w-sm w-full text-center space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-[#0A1628]/[0.06] text-[#0A1628] flex items-center justify-center mx-auto">
+            <Store className="w-7 h-7" />
+          </div>
+          <div>
+            <h2 className="text-lg font-bold text-[#0A1628]">Negocio no encontrado</h2>
+            <p className="text-xs text-[#5C6D85] mt-1">
+              Este enlace no corresponde a un negocio activo o fue pausado temporalmente.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onBack}
+            className="btn-cta w-full py-3 rounded-xl text-sm cursor-pointer"
+          >
+            Explorar negocios disponibles
+          </button>
+        </div>
+      </div>
+    )
+  }
+
   /* ── BOOKING FLOW ───────────────────────────────── */
   if (step !== 'home') {
     const eligStatus = eligibility?.status || 'new_client'
@@ -699,14 +760,23 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
             >
               <ArrowLeft className="w-5 h-5 text-[#0A1628]" />
             </button>
-            <div className="flex-1">
-              <p className="text-xs font-bold text-[#5C6D85] uppercase tracking-wider">
-                {step === 'step1' ? '1. Elige tu servicio' :
-                 step === 'step2' ? `2. Elige a tu ${staffTerm.toLowerCase()}` :
-                 step === 'step3' ? '3. Fecha y hora' :
-                 step === 'step4' ? '4. Resumen y pago' :
-                 '5. Cita confirmada'}
-              </p>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2">
+                {biz.logoUrl && (
+                  <img
+                    src={biz.logoUrl}
+                    alt={biz.name}
+                    className="w-6 h-6 rounded-lg object-cover bg-white border border-[#0A1628]/10 shrink-0"
+                  />
+                )}
+                <p className="text-xs font-bold text-[#5C6D85] uppercase tracking-wider truncate">
+                  {step === 'step1' ? '1. Elige tu servicio' :
+                   step === 'step2' ? `2. Elige a tu ${staffTerm.toLowerCase()}` :
+                   step === 'step3' ? '3. Fecha y hora' :
+                   step === 'step4' ? '4. Resumen y pago' :
+                   '5. Cita confirmada'}
+                </p>
+              </div>
               <div className="flex gap-1.5 mt-2">
                 {['step1', 'step2', 'step3', 'step4', 'step5'].map((s, i) => (
                   <div
@@ -741,7 +811,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                 <div className="glass-card-light rounded-2xl p-4 space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <label className="text-xs font-bold text-[#0A1628]">
-                      Tu teléfono / WhatsApp (10 dígitos)
+                      Tu teléfono celular (10 dígitos)
                     </label>
                     {checkingElig && (
                       <span className="text-[11px] font-medium text-[#5C6D85] flex items-center gap-1">
@@ -975,11 +1045,20 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                         selectedStaff?.id === sp.id ? 'border-[#0A1628]' : ''
                       }`}
                     >
-                      <img
-                        src={sp.avatarUrl || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop'}
-                        alt={sp.name}
-                        className="w-16 h-16 rounded-full object-cover mx-auto mb-2.5 border-2 border-white shadow-sm"
-                      />
+                      {sp.avatarUrl ? (
+                        <img
+                          src={sp.avatarUrl}
+                          alt={sp.name}
+                          className="w-16 h-16 rounded-full object-cover mx-auto mb-2.5 border-2 border-white shadow-sm"
+                        />
+                      ) : (
+                        <div
+                          className="w-16 h-16 rounded-full mx-auto mb-2.5 border-2 border-white shadow-sm flex items-center justify-center text-base font-bold"
+                          style={{ backgroundColor: primaryCol, color: accentCol }}
+                        >
+                          {getInitials(sp.name)}
+                        </div>
+                      )}
                       <p className="text-sm font-bold text-[#0A1628] leading-tight">{sp.name}</p>
                       <p className="text-[11px] text-[#5C6D85] mt-0.5">{sp.role}</p>
                       <div className={`flex items-center justify-center gap-1.5 mt-2 text-[11px] font-semibold ${st.text}`}>
@@ -1071,7 +1150,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                         {isClosedDay ? 'Día sin atención habitual' : 'Horarios completos para esta fecha'}
                       </p>
                       <p className="text-xs text-[#5C6D85] mt-1">
-                        Anota tus datos en la lista de espera y te avisaremos por WhatsApp si se libera un espacio.
+                        Anota tus datos en la lista de espera y te avisaremos dentro de la app si se libera un espacio.
                       </p>
                     </div>
 
@@ -1107,7 +1186,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                         />
                         <input
                           type="tel"
-                          placeholder="Tu teléfono / WhatsApp (10 dígitos)"
+                          placeholder="Tu teléfono celular (10 dígitos)"
                           value={wlPhone}
                           onChange={e => setWlPhone(e.target.value)}
                           required
@@ -1238,7 +1317,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                 />
                 <input
                   type="tel"
-                  placeholder="Teléfono / WhatsApp (10 dígitos) *"
+                  placeholder="Teléfono celular (10 dígitos) *"
                   value={clientPhone}
                   onChange={e => setClientPhone(e.target.value)}
                   required
@@ -1676,9 +1755,60 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
               </div>
 
               <div className="w-full glass-card-light rounded-2xl p-4 space-y-3 text-left">
+                {biz.logoUrl && (
+                  <div className="flex items-center gap-2.5 pb-2 border-b border-[#0A1628]/8">
+                    <img src={biz.logoUrl} alt={biz.name} className="w-8 h-8 rounded-xl object-cover bg-white border border-[#0A1628]/10 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[#0A1628] truncate">{biz.name}</p>
+                      <p className="text-[11px] text-[#5C6D85] truncate">{formatLocation(biz.address, biz.city)}</p>
+                    </div>
+                  </div>
+                )}
                 <p className="text-xs font-semibold text-[#132238] leading-relaxed">
                   Tu cita ya quedó guardada dentro de la app. Puedes reprogramar o cancelar (hasta {cancelWindowHours}h antes) directo desde la pestaña <strong className="text-[#0A1628]">Citas</strong>.
                 </p>
+
+                {hasNavigableLocation({
+                  name: biz.name,
+                  address: biz.address,
+                  city: biz.city,
+                  latitude: biz.latitude,
+                  longitude: biz.longitude,
+                  mapsUrl: biz.mapsUrl,
+                }) && (
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openDirections({
+                        name: biz.name,
+                        address: biz.address,
+                        city: biz.city,
+                        latitude: biz.latitude,
+                        longitude: biz.longitude,
+                        mapsUrl: biz.mapsUrl,
+                      }, 'google')}
+                      className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Navigation className="w-3.5 h-3.5" />
+                      <span>Cómo llegar (Google Maps)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openDirections({
+                        name: biz.name,
+                        address: biz.address,
+                        city: biz.city,
+                        latitude: biz.latitude,
+                        longitude: biz.longitude,
+                        mapsUrl: biz.mapsUrl,
+                      }, 'waze')}
+                      className="py-2.5 px-3 rounded-xl bg-[#0A1628]/[0.07] text-[#0A1628] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Navigation className="w-3.5 h-3.5 text-sky-600" />
+                      <span>Waze</span>
+                    </button>
+                  </div>
+                )}
 
                 <div className="flex flex-col sm:flex-row gap-2">
                   {(confirmedCreditToken || manageToken) && onManageAppointment && (
@@ -1741,6 +1871,13 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
               <ElevateLogo variant="light" size="sm" showTagline={false} />
               <span className="text-[#CBD5E1] font-light">|</span>
             </span>
+            {biz.logoUrl && (
+              <img
+                src={biz.logoUrl}
+                alt={biz.name}
+                className="w-8 h-8 rounded-xl object-cover bg-white border border-[#0A1628]/10 shadow-sm shrink-0"
+              />
+            )}
             <div className="text-sm sm:text-base font-bold text-[#0A1628] truncate">{biz.name}</div>
             {biz.isOpen && (
               <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
@@ -1875,18 +2012,48 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
               <MapPin className="w-4 h-4 shrink-0 mt-0.5" style={{ color: accentCol }} />
               <span className="font-medium leading-snug">{locationText}</span>
             </div>
-            <div className="flex items-center justify-between sm:justify-end gap-3">
-              <button
-                onClick={() => {
-                  const query = encodeURIComponent(`${biz.name} ${locationText}`)
-                  window.open(`https://www.google.com/maps/search/?api=1&query=${query}`, '_blank')
-                }}
-                className="text-xs font-bold hover:underline flex items-center gap-1 cursor-pointer"
-                style={{ color: '#9E7312' }}
-              >
-                <span>Ver mapa</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
+            <div className="flex items-center justify-between sm:justify-end gap-2 flex-wrap">
+              {hasNavigableLocation({
+                name: biz.name,
+                address: biz.address,
+                city: biz.city,
+                latitude: biz.latitude,
+                longitude: biz.longitude,
+                mapsUrl: biz.mapsUrl,
+              }) && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => openDirections({
+                      name: biz.name,
+                      address: biz.address,
+                      city: biz.city,
+                      latitude: biz.latitude,
+                      longitude: biz.longitude,
+                      mapsUrl: biz.mapsUrl,
+                    }, 'google')}
+                    className="px-3 py-1.5 rounded-lg bg-[#0A1628] text-[#F4D584] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Navigation className="w-3.5 h-3.5" />
+                    <span>Cómo llegar</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openDirections({
+                      name: biz.name,
+                      address: biz.address,
+                      city: biz.city,
+                      latitude: biz.latitude,
+                      longitude: biz.longitude,
+                      mapsUrl: biz.mapsUrl,
+                    }, 'waze')}
+                    className="px-3 py-1.5 rounded-lg bg-[#0A1628]/[0.07] text-[#0A1628] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Navigation className="w-3.5 h-3.5 text-sky-600" />
+                    <span>Waze</span>
+                  </button>
+                </>
+              )}
             </div>
             <div className="flex items-center gap-2.5 text-[#132238]">
               <Clock className="w-4 h-4 shrink-0" style={{ color: accentCol }} />
@@ -1970,8 +2137,14 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
               const cardEl = (
                 <div
                   onClick={() => {
+                    if (hasRetouches) {
+                      setExpandedBaseService(svc)
+                      setSelectedService(null)
+                    } else {
+                      setSelectedService(svc)
+                      setExpandedBaseService(null)
+                    }
                     setStep('step1')
-                    if (hasRetouches) setExpandedBaseService(svc)
                   }}
                   className={`flex items-center gap-3 text-sm cursor-pointer p-3 transition active:scale-[0.99] ${
                     svc.isVip
@@ -2038,11 +2211,20 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                 return (
                   <div key={sp.id} className="shrink-0 bg-white/75 border border-[#0A1628]/8 rounded-2xl p-3 flex flex-col items-center gap-1.5 w-28 text-center">
                     <div className="relative">
-                      <img
-                        src={sp.avatarUrl || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop'}
-                        alt={sp.name}
-                        className="w-14 h-14 rounded-full object-cover border-2 border-white shadow-sm"
-                      />
+                      {sp.avatarUrl ? (
+                        <img
+                          src={sp.avatarUrl}
+                          alt={sp.name}
+                          className="w-14 h-14 rounded-full object-cover border-2 border-white shadow-sm"
+                        />
+                      ) : (
+                        <div
+                          className="w-14 h-14 rounded-full border-2 border-white shadow-sm flex items-center justify-center text-sm font-bold"
+                          style={{ backgroundColor: primaryCol, color: accentCol }}
+                        >
+                          {getInitials(sp.name)}
+                        </div>
+                      )}
                       <span className={`absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full border-2 border-white ${st.dot}`} />
                     </div>
                     <p className="text-xs font-bold text-[#0A1628] truncate w-full">{sp.name}</p>

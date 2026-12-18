@@ -1,14 +1,38 @@
 import React, { useState, useEffect, Suspense, lazy } from 'react'
 import './index.css'
 import { LoginPage } from './pages/LoginPage'
+import { StaffMobilePortal, readStoredStaffSession } from './components/StaffMobilePortal'
 import { supabase } from './lib/supabase'
 import { translateUserError, consumeAuthUrlError } from './lib/uiUtils'
 
 const CockpitPage = lazy(() => import('./pages/CockpitPage').then(m => ({ default: m.CockpitPage })))
 
-type Section = 'cockpit' | 'agenda' | 'clientas' | 'escaparate' | 'servicios' | 'staff' | 'contabilidad' | 'inventario' | 'perfil' | 'ajustes'
+type Section = 'cockpit' | 'agenda' | 'clientas' | 'escaparate' | 'servicios' | 'staff' | 'contabilidad' | 'inventario' | 'sucursales' | 'perfil' | 'ajustes'
 
 export default function App() {
+  const [staffModeParams, setStaffModeParams] = useState<{
+    active: boolean
+    staffId: string | null
+    businessId: string | null
+    qrToken: string | null
+  }>(() => {
+    try {
+      const qs = new URLSearchParams(window.location.search)
+      const qStaff = qs.get('staff_id')
+      const qBiz = qs.get('biz')
+      const qQr = qs.get('qr_token')
+      if (qStaff && qBiz) {
+        return { active: true, staffId: qStaff, businessId: qBiz, qrToken: qQr }
+      }
+      const stored = readStoredStaffSession()
+      if (stored) {
+        return { active: true, staffId: stored.staffId, businessId: stored.businessId, qrToken: null }
+      }
+    } catch {
+      // ignore
+    }
+    return { active: false, staffId: null, businessId: null, qrToken: null }
+  })
   const [session, setSession] = useState<any>(null)
   const [isDemoMode, setIsDemoMode] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -68,6 +92,17 @@ export default function App() {
       setRecoveryMode(false)
       setNewPassword('')
     }
+  }
+
+  if (staffModeParams.active) {
+    return (
+      <StaffMobilePortal
+        initialStaffId={staffModeParams.staffId}
+        initialBusinessId={staffModeParams.businessId}
+        initialQrToken={staffModeParams.qrToken}
+        onExitToOwner={() => setStaffModeParams({ active: false, staffId: null, businessId: null, qrToken: null })}
+      />
+    )
   }
 
   if (loading) {

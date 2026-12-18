@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '../lib/supabase'
-import { DEFAULT_WORKING_HOURS, type DepositType, type MediaType, type VerticalKey, type WorkingHours } from '../types'
+import { DEFAULT_WORKING_HOURS, getDefaultVerticalModules, type DepositType, type MediaType, type VerticalKey, type VerticalModulesConfig, type WorkingHours } from '../types'
 import { getVerticalPersonality } from '../data/verticalPersonalities'
 import { translateUserError } from '../lib/uiUtils'
 import { DEMO_BUSINESS } from '../data/demoSandbox'
@@ -24,6 +24,12 @@ export interface BusinessConfig {
   verticalKey?: VerticalKey
   subtitle?: string
   address: string
+  city?: string | null
+  latitude?: number | null
+  longitude?: number | null
+  mapsUrl?: string | null
+  archivedAt?: string | null
+  enabledModules?: Partial<VerticalModulesConfig>
   schedule: string
   isOpen: boolean
   clabePayout?: string
@@ -71,6 +77,12 @@ function mapRowToBusinessConfig(data: any): BusinessConfig {
     verticalKey: personality.id,
     subtitle: data.subtitle,
     address: data.address,
+    city: data.city || theme.city || null,
+    latitude: data.latitude !== null && data.latitude !== undefined ? Number(data.latitude) : null,
+    longitude: data.longitude !== null && data.longitude !== undefined ? Number(data.longitude) : null,
+    mapsUrl: data.maps_url || theme.maps_url || null,
+    archivedAt: data.archived_at || null,
+    enabledModules: data.enabled_modules && typeof data.enabled_modules === 'object' ? data.enabled_modules : getDefaultVerticalModules(personality.id),
     schedule: data.schedule,
     isOpen: Boolean(data.is_open),
     clabePayout: data.clabe_payout,
@@ -170,6 +182,7 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
         .from('businesses')
         .select('*')
         .in('id', ownedIds)
+        .is('archived_at', null)
         .order('created_at', { ascending: false })
 
       if (sbError) throw sbError
@@ -229,6 +242,7 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
           address: 'Dirección por configurar',
           schedule: 'Lun a Sáb: 10:00 – 20:00',
           is_open: false,
+          enabled_modules: getDefaultVerticalModules(personality.id),
           theme_config: {
             vertical_key: personality.id,
             primary_color: personality.primaryColor,
@@ -287,12 +301,30 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
     if (demoGuard() || !business?.id) return false
     setSaving(true)
     try {
+      const order: Array<{ key: keyof WorkingHours; label: string }> = [
+        { key: 'mon', label: 'Lun' },
+        { key: 'tue', label: 'Mar' },
+        { key: 'wed', label: 'Mié' },
+        { key: 'thu', label: 'Jue' },
+        { key: 'fri', label: 'Vie' },
+        { key: 'sat', label: 'Sáb' },
+        { key: 'sun', label: 'Dom' },
+      ]
+      const activeDays = order.filter(d => workingHours[d.key]?.active)
+      let scheduleText = 'Cerrado temporalmente'
+      if (activeDays.length > 0) {
+        const first = activeDays[0]
+        const last = activeDays[activeDays.length - 1]
+        const hoursStr = `${workingHours[first.key].start} – ${workingHours[first.key].end}`
+        scheduleText = activeDays.length === 1 ? `${first.label}: ${hoursStr}` : `${first.label} a ${last.label}: ${hoursStr}`
+      }
       const { error: updateError } = await supabase
         .from('businesses')
-        .update({ working_hours: workingHours, updated_at: new Date().toISOString() })
+        .update({ working_hours: workingHours, schedule: scheduleText, updated_at: new Date().toISOString() })
         .eq('id', business.id)
       if (updateError) throw updateError
-      setBusiness(prev => prev ? { ...prev, workingHours } : null)
+      setBusiness(prev => (prev ? { ...prev, workingHours, schedule: scheduleText } : null))
+      setLinkedBusinesses(prev => prev.map(b => (b.id === business.id ? { ...b, workingHours, schedule: scheduleText } : b)))
       return true
     } catch (err: any) {
       setError(translateUserError(err?.message))
@@ -370,6 +402,7 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
         .eq('id', business.id)
       if (updateError) throw updateError
       setBusiness(prev => prev ? { ...prev, isOpen } : null)
+      setLinkedBusinesses(prev => prev.map(b => (b.id === business.id ? { ...b, isOpen } : b)))
       return true
     } catch (err: any) {
       setError(translateUserError(err?.message))
@@ -540,6 +573,16 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
         bannerMediaType: config.bannerMediaType ?? prev.bannerMediaType,
         promoBanners: config.promoBanners ?? prev.promoBanners,
       } : null)
+      setLinkedBusinesses(prev => prev.map(b => (b.id === business.id ? {
+        ...b,
+        primaryColor: config.primaryColor ?? b.primaryColor,
+        accentColor: config.accentColor ?? b.accentColor,
+        ctaText: config.ctaText ?? b.ctaText,
+        logoUrl: config.logoUrl ?? b.logoUrl,
+        bannerUrl: config.bannerUrl ?? b.bannerUrl,
+        bannerMediaType: config.bannerMediaType ?? b.bannerMediaType,
+        promoBanners: config.promoBanners ?? b.promoBanners,
+      } : b)))
       return true
     } catch (err: any) {
       setError(translateUserError(err?.message))
@@ -651,12 +694,136 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
     }
   }
 
+  const createBranch = async (payload: {
+    name: string
+    verticalKey: VerticalKey
+    address: string
+    city?: string
+    enabledModules?: Partial<VerticalModulesConfig>
+  }) => {
+    if (demoGuard()) return null
+    setSaving(true)
+    setError(null)
+    try {
+      const modules = payload.enabledModules || getDefaultVerticalModules(payload.verticalKey)
+      const { data, error: rpcErr } = await supabase.rpc('create_partner_branch', {
+        p_name: payload.name.trim(),
+        p_vertical_key: payload.verticalKey,
+        p_address: payload.address.trim() || 'Dirección por configurar',
+        p_city: payload.city?.trim() || null,
+        p_enabled_modules: modules,
+      })
+      if (rpcErr || !data?.ok) {
+        setError(translateUserError(data?.error || rpcErr?.message, 'No se pudo crear la sucursal.'))
+        return null
+      }
+      const mapped = mapRowToBusinessConfig(data.business)
+      setLinkedBusinesses(prev => [...prev, mapped])
+      setBusiness(mapped)
+      setSelectedBusinessId(mapped.id)
+      return mapped
+    } catch (err: any) {
+      setError(translateUserError(err?.message))
+      return null
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const archiveBranch = async (branchId: string) => {
+    if (demoGuard()) return false
+    setSaving(true)
+    setError(null)
+    try {
+      const { data, error: rpcErr } = await supabase.rpc('archive_partner_branch', {
+        p_business_id: branchId,
+      })
+      if (rpcErr || !data?.ok) {
+        setError(translateUserError(data?.error || rpcErr?.message, 'No se pudo archivar la sucursal.'))
+        return false
+      }
+      await fetchConfig()
+      return true
+    } catch (err: any) {
+      setError(translateUserError(err?.message))
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const updateEnabledModules = async (modules: Partial<VerticalModulesConfig>) => {
+    if (demoGuard() || !business?.id) return false
+    setSaving(true)
+    setError(null)
+    try {
+      const merged = { ...(business.enabledModules || {}), ...modules }
+      const { error: updErr } = await supabase
+        .from('businesses')
+        .update({ enabled_modules: merged, updated_at: new Date().toISOString() })
+        .eq('id', business.id)
+      if (updErr) throw updErr
+      setBusiness(prev => (prev ? { ...prev, enabledModules: merged } : null))
+      setLinkedBusinesses(prev => prev.map(b => (b.id === business.id ? { ...b, enabledModules: merged } : b)))
+      return true
+    } catch (err: any) {
+      setError(translateUserError(err?.message))
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const updateLocationDetails = async (loc: {
+    city?: string
+    address?: string
+    latitude?: number | null
+    longitude?: number | null
+    mapsUrl?: string
+  }) => {
+    if (demoGuard() || !business?.id) return false
+    setSaving(true)
+    setError(null)
+    try {
+      const { error: updErr } = await supabase
+        .from('businesses')
+        .update({
+          ...(loc.address !== undefined ? { address: loc.address.trim() } : {}),
+          ...(loc.city !== undefined ? { city: loc.city.trim() || null } : {}),
+          ...(loc.latitude !== undefined ? { latitude: loc.latitude } : {}),
+          ...(loc.longitude !== undefined ? { longitude: loc.longitude } : {}),
+          ...(loc.mapsUrl !== undefined ? { maps_url: loc.mapsUrl.trim() || null } : {}),
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', business.id)
+      if (updErr) throw updErr
+      setBusiness(prev => (prev ? {
+        ...prev,
+        address: loc.address !== undefined ? loc.address.trim() : prev.address,
+        city: loc.city !== undefined ? (loc.city.trim() || null) : prev.city,
+        latitude: loc.latitude !== undefined ? loc.latitude : prev.latitude,
+        longitude: loc.longitude !== undefined ? loc.longitude : prev.longitude,
+        mapsUrl: loc.mapsUrl !== undefined ? (loc.mapsUrl.trim() || null) : prev.mapsUrl,
+      } : null))
+      return true
+    } catch (err: any) {
+      setError(translateUserError(err?.message))
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return {
     business,
     linkedBusinesses,
     selectBusiness,
     needsSetup,
     createInitialBusiness,
+    createBranch,
+    archiveBranch,
+    updateEnabledModules,
+    updateLocationDetails,
     loading,
     saving,
     error,

@@ -64,6 +64,35 @@ export interface ClientCredit {
   created_at: string;
 }
 
+export interface VerticalModulesConfig {
+  retouchCycles: boolean;
+  inventoryBom: boolean;
+  promotions: boolean;
+  clinicalNotes: boolean;
+  staffPortal: boolean;
+}
+
+export const DEFAULT_VERTICAL_MODULES: Record<VerticalKey, VerticalModulesConfig> = {
+  lashes:      { retouchCycles: true,  inventoryBom: true,  promotions: true,  clinicalNotes: true,  staffPortal: true },
+  nails:       { retouchCycles: true,  inventoryBom: true,  promotions: true,  clinicalNotes: false, staffPortal: true },
+  estetica:    { retouchCycles: true,  inventoryBom: true,  promotions: true,  clinicalNotes: true,  staffPortal: true },
+  spa:         { retouchCycles: true,  inventoryBom: true,  promotions: true,  clinicalNotes: true,  staffPortal: true },
+  salon:       { retouchCycles: true,  inventoryBom: true,  promotions: true,  clinicalNotes: false, staffPortal: true },
+  barberia:    { retouchCycles: false, inventoryBom: true,  promotions: true,  clinicalNotes: false, staffPortal: true },
+  salud:       { retouchCycles: true,  inventoryBom: false, promotions: false, clinicalNotes: true,  staffPortal: true },
+  dental:      { retouchCycles: true,  inventoryBom: true,  promotions: false, clinicalNotes: true,  staffPortal: true },
+  veterinaria: { retouchCycles: true,  inventoryBom: true,  promotions: true,  clinicalNotes: true,  staffPortal: true },
+  fitness:     { retouchCycles: false, inventoryBom: false, promotions: true,  clinicalNotes: false, staffPortal: true },
+  consultoria: { retouchCycles: false, inventoryBom: false, promotions: false, clinicalNotes: true,  staffPortal: true },
+  automotriz:  { retouchCycles: false, inventoryBom: true,  promotions: true,  clinicalNotes: true,  staffPortal: true },
+  general:     { retouchCycles: false, inventoryBom: true,  promotions: true,  clinicalNotes: false, staffPortal: true },
+};
+
+export function getDefaultVerticalModules(verticalKey?: string | null): VerticalModulesConfig {
+  const key = (verticalKey || 'general') as VerticalKey;
+  return { ...(DEFAULT_VERTICAL_MODULES[key] || DEFAULT_VERTICAL_MODULES.general) };
+}
+
 export type NotificationType =
   | 'new_booking'
   | 'reminder_24h'
@@ -77,13 +106,18 @@ export type NotificationType =
   | 'credit_issued'
   | 'final_payment_requested'
   | 'final_payment_submitted'
-  | 'final_payment_confirmed';
+  | 'final_payment_confirmed'
+  | 'waitlist_open'
+  | 'retouch_invite'
+  | 'staff_alert'
+  | 'inventory_low';
 
 export interface AppNotification {
   id: string;
   recipient_user_id?: string | null;
   recipient_phone?: string | null;
   recipient_role: 'client' | 'business';
+  recipient_staff_id?: string | null;
   business_id?: string | null;
   appointment_id?: string | null;
   type: NotificationType;
@@ -146,6 +180,11 @@ export interface Business {
   bannerMediaType?: MediaType;
   address: string;
   city: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  mapsUrl?: string | null;
+  archivedAt?: string | null;
+  enabledModules?: Partial<VerticalModulesConfig>;
   schedule: string;
   isOpen: boolean;
   rating: number;
@@ -219,6 +258,12 @@ export interface StaffMember {
   role: string;
   avatarUrl: string;
   status: 'disponible' | 'ocupado' | 'descanso';
+  pin?: string | null;
+  qrPairingToken?: string | null;
+  qrClaimed?: boolean;
+  isOnline?: boolean;
+  isActive?: boolean;
+  lastSeenAt?: string | null;
   retentionRate?: number;
   avgDurationMinutes?: number;
   scheduleBlocks?: ScheduleBlock[];
@@ -258,9 +303,56 @@ export interface InventoryItem {
   currentStock: number;
   minStock: number;
   unitCost: number;
+  unitLabel: string;
   severity: 'critica' | 'sugerida';
   description?: string;
   updatedAt?: string;
+}
+
+export interface ServiceInventoryRecipeItem {
+  id: string;
+  businessId: string;
+  serviceId: string;
+  inventoryItemId: string;
+  quantityPerService: number;
+  itemName?: string;
+  unitLabel?: string;
+  currentStock?: number;
+  unitCost?: number;
+}
+
+export interface InventoryMovement {
+  id: string;
+  businessId: string;
+  inventoryItemId: string;
+  itemName?: string;
+  unitLabel?: string;
+  appointmentId?: string | null;
+  movementType: 'restock' | 'consume' | 'adjust' | 'reversal';
+  quantityDelta: number;
+  stockBefore: number;
+  stockAfter: number;
+  reason?: string | null;
+  createdAt: string;
+}
+
+export interface BranchSummary {
+  id: string;
+  name: string;
+  slug: string;
+  city: string;
+  address: string;
+  vertical_key: string;
+  is_open: boolean;
+  archived_at: string | null;
+  total_revenue: number;
+  today_revenue: number;
+  total_appointments: number;
+  today_appointments: number;
+  pending_spei_count: number;
+  low_stock_count: number;
+  active_staff_count: number;
+  enabled_modules?: Partial<VerticalModulesConfig>;
 }
 
 export interface ClientProfile {
@@ -285,6 +377,7 @@ export interface BusinessAnalytics {
   total_revenue: number;
   today_revenue: number;
   stripe_revenue: number;
+  spei_revenue?: number;
   venue_revenue: number;
   deposits_received: number;
   gross_deposits?: number;

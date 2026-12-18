@@ -216,6 +216,35 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
     }
   }
 
+  const [pinCurrent, setPinCurrent] = useState('')
+  const [pinNew, setPinNew] = useState('')
+  const [pinBusy, setPinBusy] = useState(false)
+  const [pinMsg, setPinMsg] = useState<{ ok: boolean; text: string } | null>(null)
+
+  const handleUpdateOwnerPin = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (isDemoMode || !business?.id) return
+    if (!/^\d{4}$/.test(pinCurrent) || !/^\d{4}$/.test(pinNew)) {
+      setPinMsg({ ok: false, text: 'Ambos PIN deben tener exactamente 4 dígitos numéricos.' })
+      return
+    }
+    setPinBusy(true)
+    setPinMsg(null)
+    const { data, error } = await supabase.rpc('update_owner_pin', {
+      p_business_id: business.id,
+      p_current_pin: pinCurrent,
+      p_new_pin: pinNew,
+    })
+    setPinBusy(false)
+    if (error || !data?.ok) {
+      setPinMsg({ ok: false, text: data?.error || error?.message || 'No se pudo actualizar el PIN.' })
+      return
+    }
+    setPinCurrent('')
+    setPinNew('')
+    setPinMsg({ ok: true, text: 'PIN de propietario actualizado correctamente.' })
+  }
+
   return (
     <div className="space-y-5">
       <div>
@@ -439,7 +468,51 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
         </div>
       </form>
 
-      {/* Card 4: Notificaciones y Acceso Rápido */}
+      {/* Card 4: PIN de Propietario (Modo Equipo) */}
+      <form onSubmit={handleUpdateOwnerPin} className="glass-card rounded-2xl p-5 space-y-3">
+        <div>
+          <p className="text-sm font-bold text-white flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-[#D8B25A]" /> PIN de Propietario (Modo Equipo)
+          </p>
+          <p className="text-xs text-[#8B93A7] mt-0.5">
+            Protege Finanzas, Clientes, Sucursales y Ajustes cuando activas el Modo Equipo en el mostrador. PIN inicial por defecto: <strong>1234</strong>.
+          </p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <input
+            type="password"
+            inputMode="numeric"
+            maxLength={4}
+            placeholder="PIN actual (4 dígitos)"
+            value={pinCurrent}
+            onChange={e => setPinCurrent(e.target.value.replace(/\D/g, '').slice(0, 4))}
+            className="glass-input rounded-xl px-3.5 py-2.5 text-sm"
+          />
+          <input
+            type="password"
+            inputMode="numeric"
+            maxLength={4}
+            placeholder="Nuevo PIN (4 dígitos)"
+            value={pinNew}
+            onChange={e => setPinNew(e.target.value.replace(/\D/g, '').slice(0, 4))}
+            className="glass-input rounded-xl px-3.5 py-2.5 text-sm"
+          />
+          <button
+            type="submit"
+            disabled={pinBusy || isDemoMode}
+            className="py-2.5 px-4 rounded-xl btn-gold text-xs cursor-pointer disabled:opacity-50"
+          >
+            {pinBusy ? 'Actualizando...' : 'Cambiar PIN'}
+          </button>
+        </div>
+        {pinMsg && (
+          <p className={`text-xs font-semibold ${pinMsg.ok ? 'text-emerald-400' : 'text-rose-400'}`}>
+            {pinMsg.text}
+          </p>
+        )}
+      </form>
+
+      {/* Card 5: Notificaciones y Acceso Rápido */}
       <div className="glass-card rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <p className="text-sm font-bold text-white flex items-center gap-2">

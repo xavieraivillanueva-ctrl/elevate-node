@@ -1,10 +1,11 @@
 import React, { useState, useMemo } from 'react'
 import {
-  Calendar, Clock, Ban, BellRing, MessageCircle, Check, Play, XCircle,
+  Calendar, Clock, Ban, BellRing, Check, Play, XCircle,
   Trash2, Plus, RefreshCw, Loader2, User, Copy, CheckCircle2, FileText,
   UserX, CalendarClock, X, Landmark, ExternalLink, Lock, Utensils, Coffee, Phone, AlertTriangle,
   Banknote, Send
 } from 'lucide-react'
+import { supabase } from '../lib/supabase'
 import { useManageAgenda, type B2BAppointment } from '../hooks/useManageAgenda'
 import type { StaffSpecialist } from '../hooks/useManageStaff'
 import type { VerticalPersonality } from '../data/verticalPersonalities'
@@ -206,10 +207,44 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
     }
   }
 
-  const openClientWhatsApp = (phone: string, text: string) => {
-    const clean = phone.replace(/\D/g, '')
-    const withCountry = clean.length === 10 ? `52${clean}` : clean
-    window.open(`https://wa.me/${withCountry}?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer')
+  const sendInAppNotification = async (params: {
+    type: 'reminder_24h' | 'waitlist_open' | 'retouch_invite'
+    title: string
+    body: string
+    phone: string
+    appointmentId?: string | null
+    actionUrl?: string
+  }) => {
+    if (isDemoMode || !businessId) {
+      window.alert('Notificación dentro de la app simulada en modo demostración.')
+      return true
+    }
+    const { data, error } = await supabase.rpc('send_business_notification_to_client', {
+      p_business_id: businessId,
+      p_type: params.type,
+      p_title: params.title,
+      p_body: params.body,
+      p_client_phone: params.phone,
+      p_client_user_id: null,
+      p_appointment_id: params.appointmentId || null,
+      p_action_url: params.actionUrl || '/?tab=citas',
+    })
+    if (error || !data?.ok) {
+      window.alert(data?.error || error?.message || 'No se pudo enviar el aviso en la app.')
+      return false
+    }
+    return true
+  }
+
+  const copyPaymentLink = async (manageToken?: string | null) => {
+    if (!manageToken) return
+    const url = `https://elevate-b2c.vercel.app/?manage=${manageToken}`
+    try {
+      await navigator.clipboard.writeText(url)
+      window.alert('Enlace de cobro copiado al portapapeles.')
+    } catch {
+      window.prompt('Copia este enlace de cobro:', url)
+    }
   }
 
   return (
@@ -471,14 +506,15 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                             type="button"
                             disabled={saving}
                             onClick={async () => {
-                              if (!isDemoMode) await markReminderSent(appt.id)
-                              const manageLink = appt.manageToken
-                                ? `https://elevate-b2c.vercel.app/?manage=${appt.manageToken}`
-                                : directBookingUrl
-                              openClientWhatsApp(
-                                appt.clientPhone,
-                                `Hola ${appt.clientName}, te recordamos tu cita en ${businessName} para ${appt.serviceName} el ${appt.appointmentDate} a las ${appt.timeSlot} hrs. Si necesitas confirmar o cambiar tu horario, entra aquí: ${manageLink}`
-                              )
+                              const ok = await sendInAppNotification({
+                                type: 'reminder_24h',
+                                title: `Recordatorio de tu cita en ${businessName}`,
+                                body: `Te esperamos para ${appt.serviceName} el ${appt.appointmentDate} a las ${appt.timeSlot} hrs.`,
+                                phone: appt.clientPhone,
+                                appointmentId: appt.id,
+                                actionUrl: appt.manageToken ? `/?manage=${appt.manageToken}` : '/?tab=citas',
+                              })
+                              if (ok && !isDemoMode) await markReminderSent(appt.id)
                             }}
                             className={`px-3 py-1.5 rounded-xl text-[11px] font-semibold flex items-center gap-1 border transition cursor-pointer ${
                               appt.reminder24hSent
@@ -487,20 +523,19 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                             }`}
                           >
                             <BellRing className="w-3.5 h-3.5" />
-                            <span>{appt.reminder24hSent ? 'Recordado' : 'Recordar'}</span>
+                            <span>{appt.reminder24hSent ? 'Aviso enviado' : 'Enviar aviso'}</span>
                           </button>
                         )}
-                        <button
-                          type="button"
-                          onClick={() => openClientWhatsApp(
-                            appt.clientPhone,
-                            `Hola ${appt.clientName}, te escribimos de ${businessName} sobre tu cita de ${appt.serviceName} el ${appt.appointmentDate} a las ${appt.timeSlot} hrs.`
-                          )}
-                          className="px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-300 text-xs font-semibold flex items-center gap-1.5 shrink-0 transition cursor-pointer"
-                        >
-                          <MessageCircle className="w-3.5 h-3.5" />
-                          <span>WhatsApp</span>
-                        </button>
+                        {appt.manageToken && (
+                          <button
+                            type="button"
+                            onClick={() => void copyPaymentLink(appt.manageToken)}
+                            className="px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[#E8EDF5] text-xs font-semibold flex items-center gap-1.5 shrink-0 transition cursor-pointer"
+                          >
+                            <Copy className="w-3.5 h-3.5 text-[#D8B25A]" />
+                            <span>Copiar enlace</span>
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -655,14 +690,11 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                               {appt.manageToken && (
                                 <button
                                   type="button"
-                                  onClick={() => openClientWhatsApp(
-                                    appt.clientPhone,
-                                    `Hola ${appt.clientName}, tu sesión de ${appt.serviceName} en ${businessName} está por terminar. Tu saldo restante es de $${appt.remainingBalance.toLocaleString()} MXN. Elige pagar en efectivo o transferencia aquí: https://elevate-b2c.vercel.app/?manage=${appt.manageToken}`
-                                  )}
-                                  className="px-3 py-2 rounded-xl btn-glass text-emerald-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                                  onClick={() => void copyPaymentLink(appt.manageToken)}
+                                  className="px-3 py-2 rounded-xl btn-glass text-[#E8C875] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                                 >
-                                  <MessageCircle className="w-3.5 h-3.5" />
-                                  <span>Enviar link de cobro por WhatsApp</span>
+                                  <Copy className="w-3.5 h-3.5" />
+                                  <span>Copiar enlace de cobro</span>
                                 </button>
                               )}
                               <button
@@ -981,15 +1013,18 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                   type="button"
                   disabled={saving}
                   onClick={async () => {
-                    if (!isDemoMode) await markWaitlistNotified(w.id)
-                    openClientWhatsApp(
-                      w.clientPhone,
-                      `Hola ${w.clientName}, te escribimos de ${businessName}. Se liberó un horario para el ${w.desiredDate}. Puedes apartarlo aquí: ${directBookingUrl}`
-                    )
+                    const ok = await sendInAppNotification({
+                      type: 'waitlist_open',
+                      title: `¡Se liberó un espacio en ${businessName}!`,
+                      body: `Hay disponibilidad para ${w.serviceName || 'tu servicio'} el ${w.desiredDate}. Reserva antes de que se ocupe.`,
+                      phone: w.clientPhone,
+                      actionUrl: businessSlug ? `/?b=${encodeURIComponent(businessSlug)}` : '/?tab=inicio',
+                    })
+                    if (ok && !isDemoMode) await markWaitlistNotified(w.id)
                   }}
                   className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 transition cursor-pointer"
                 >
-                  <MessageCircle className="w-4 h-4" />
+                  <BellRing className="w-4 h-4" />
                   <span>Avisar espacio disponible</span>
                 </button>
               </div>

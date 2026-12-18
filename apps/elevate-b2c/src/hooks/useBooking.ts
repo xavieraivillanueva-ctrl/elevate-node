@@ -65,67 +65,50 @@ export function useBooking() {
       ? payload.manageToken
       : generateUuid()
 
-    // Modo demo local si el negocio no es UUID de Supabase
     if (!UUID_REGEX.test(payload.businessId)) {
-      setAppointmentId(`demo-${Date.now()}`)
+      setError('Negocio no válido.')
+      setState('error')
+      return null
+    }
+
+    // Para tarjeta Stripe, el registro autoritativo lo crea stripe-webhook con manage_token
+    if (payload.paymentMethod === 'card' && (payload.stripePaymentIntentId || payload.stripeSessionId)) {
+      setAppointmentId(payload.stripeSessionId || payload.stripePaymentIntentId || `cita-${Date.now()}`)
       setManageToken(token)
       setState('success')
       return token
     }
 
-    const validUserId = payload.clientId && UUID_REGEX.test(payload.clientId) ? payload.clientId : null
     const validSpecialistId = payload.specialistId && UUID_REGEX.test(payload.specialistId) ? payload.specialistId : null
     const validServiceId = payload.serviceId && UUID_REGEX.test(payload.serviceId) ? payload.serviceId : null
+    const paymentMode = payload.paymentMethod === 'spei_direct' ? 'spei_direct' : 'venue'
 
-    const depositPaid = Number(payload.depositPaidAmount ?? 0)
-    const serviceFee = Number(payload.serviceFeeAmount ?? 0)
-    const remaining = Number(
-      payload.remainingBalance !== undefined
-        ? payload.remainingBalance
-        : Math.max(0, payload.totalPrice - depositPaid)
-    )
+    const { data: rpcRes, error: sbError } = await supabase.rpc('create_booking_spei_or_venue', {
+      p_business_id: payload.businessId,
+      p_service_id: validServiceId,
+      p_specialist_id: validSpecialistId,
+      p_client_name: payload.clientName.trim(),
+      p_client_phone: payload.clientPhone.trim(),
+      p_client_email: payload.clientEmail?.trim() || null,
+      p_appointment_date: payload.appointmentDate,
+      p_time_slot: payload.timeSlot,
+      p_payment_mode: paymentMode,
+      p_spei_option: payload.speiPaymentOption || 'deposit',
+      p_spei_receipt_url: payload.speiReceiptUrl || null,
+      p_manage_token: token,
+    })
 
-    // No usamos .select() porque clientas invitadas (user_id = NULL) no tienen permiso SELECT por RLS estricto
-    const { error: sbError } = await supabase
-      .from('appointments')
-      .insert({
-        business_id:              payload.businessId,
-        service_id:               validServiceId,
-        specialist_id:            validSpecialistId,
-        user_id:                  validUserId,
-        client_name:              payload.clientName.trim(),
-        client_phone:             payload.clientPhone.trim(),
-        client_email:             payload.clientEmail?.trim() || null,
-        appointment_date:         payload.appointmentDate,
-        time_slot:                payload.timeSlot,
-        total_price:              payload.totalPrice,
-        deposit_paid_amount:      depositPaid,
-        service_fee_amount:       serviceFee,
-        remaining_balance:        remaining,
-        payment_method:           payload.paymentMethod || 'card',
-        payment_capture_mode:     payload.paymentCaptureMode || 'automatic',
-        spei_payment_option:      payload.speiPaymentOption || 'deposit',
-        payment_status:           payload.paymentStatus || 'en_local',
-        stripe_payment_intent_id: payload.stripePaymentIntentId || payload.stripeSessionId || null,
-        spei_receipt_url:         payload.speiReceiptUrl || null,
-        spei_hold_expires_at:     payload.speiHoldExpiresAt || null,
-        credit_applied_amount:    Number(payload.creditAppliedAmount ?? 0),
-        status:                   'confirmada',
-        stripe_session_id:        payload.stripeSessionId || payload.stripePaymentIntentId || null,
-        manage_token:             token,
-      })
-
-    // Si el stripe-webhook ya insertó la cita (código 23505 en stripe_session_id), es éxito idempotente
-    if (sbError && sbError.code !== '23505') {
-      setError(translateUserError(sbError.message, 'No pudimos guardar tu reserva. Intenta nuevamente.'))
+    if (sbError || !rpcRes?.ok) {
+      setError(translateUserError(rpcRes?.error || sbError?.message, 'No pudimos guardar tu reserva. Intenta nuevamente.'))
       setState('error')
       return null
     }
 
-    setAppointmentId(payload.stripeSessionId || `cita-${Date.now()}`)
-    setManageToken(token)
+    const finalToken = (rpcRes.manage_token as string) || token
+    setAppointmentId((rpcRes.appointment_id as string) || `cita-${Date.now()}`)
+    setManageToken(finalToken)
     setState('success')
-    return token
+    return finalToken
   }
 
   const reset = () => {

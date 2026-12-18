@@ -1,4 +1,4 @@
-import type { BusinessCategory, CategoryIconKey, VerticalKey } from '../types'
+import { DEFAULT_VERTICAL_MODULES, type BusinessCategory, type CategoryIconKey, type VerticalKey, type VerticalModulesConfig } from '../types'
 
 export interface VerticalPersonality {
   id: VerticalKey
@@ -15,6 +15,7 @@ export interface VerticalPersonality {
   staffPlural: string
   venueNoun: string
   supportsRetouches: boolean
+  defaultModules?: VerticalModulesConfig
   defaultServiceCategory: string
   defaultStaffRole: string
   servicePlaceholder: string
@@ -23,6 +24,14 @@ export interface VerticalPersonality {
   inventoryPlaceholder: string
   promoPlaceholder: string
 }
+
+export const MODULE_META: Array<{ key: keyof VerticalModulesConfig; label: string; description: string }> = [
+  { key: 'retouchCycles', label: 'Ciclos y retoques', description: 'Control de retoques 2/3 semanas y renovaciones.' },
+  { key: 'inventoryBom', label: 'Inventario inteligente (BOM)', description: 'Descuento automático por servicio, alertas y kardex.' },
+  { key: 'promotions', label: 'Promociones y banners', description: 'Carrusel de ofertas destacadas en la app de clientes.' },
+  { key: 'clinicalNotes', label: 'Expediente / notas técnicas', description: 'Ficha de seguimiento, alergias, fórmulas o historial.' },
+  { key: 'staffPortal', label: 'Portal móvil de equipo', description: 'Acceso QR + PIN para especialistas con agenda propia.' },
+]
 
 export const VERTICAL_PERSONALITIES: Record<VerticalKey, VerticalPersonality> = {
   barberia: {
@@ -326,16 +335,22 @@ export const VERTICAL_PERSONALITIES: Record<VerticalKey, VerticalPersonality> = 
   },
 }
 
-export const VERTICAL_LIST: VerticalPersonality[] = Object.values(VERTICAL_PERSONALITIES)
+export const VERTICAL_LIST: VerticalPersonality[] = Object.values(VERTICAL_PERSONALITIES).map(v => ({
+  ...v,
+  defaultModules: { ...(DEFAULT_VERTICAL_MODULES[v.id] || DEFAULT_VERTICAL_MODULES.general) },
+  supportsRetouches: (DEFAULT_VERTICAL_MODULES[v.id] || DEFAULT_VERTICAL_MODULES.general).retouchCycles,
+}))
 
 export function getVerticalPersonality(type?: string, verticalKey?: string): VerticalPersonality {
   const vk = (verticalKey || '').toLowerCase().trim() as VerticalKey
-  if (vk && VERTICAL_PERSONALITIES[vk]) {
-    return VERTICAL_PERSONALITIES[vk]
+  const raw =
+    (vk && VERTICAL_PERSONALITIES[vk]) ||
+    VERTICAL_PERSONALITIES[(type || '').toLowerCase().trim() as VerticalKey] ||
+    VERTICAL_PERSONALITIES.general
+  const defaultModules = { ...(DEFAULT_VERTICAL_MODULES[raw.id] || DEFAULT_VERTICAL_MODULES.general) }
+  return {
+    ...raw,
+    defaultModules,
+    supportsRetouches: defaultModules.retouchCycles,
   }
-  const t = (type || '').toLowerCase().trim() as VerticalKey
-  if (t && VERTICAL_PERSONALITIES[t]) {
-    return VERTICAL_PERSONALITIES[t]
-  }
-  return VERTICAL_PERSONALITIES.general
 }

@@ -1,8 +1,9 @@
 import React, { useState, useMemo, useEffect } from 'react'
 import {
-  Users, Search, MessageCircle, Save, Plus,
+  Users, Search, BellRing, Save, Plus,
   Calendar, Clock, FileText, Loader2, X, AlertTriangle, CheckCircle2, Phone, RefreshCw
 } from 'lucide-react'
+import { supabase } from '../lib/supabase'
 import type { ClientProfile } from '../types'
 import type { VerticalPersonality } from '../data/verticalPersonalities'
 import {
@@ -161,22 +162,44 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
     }
   }
 
-  const directBookingUrl = businessSlug
-    ? `https://elevate-b2c.vercel.app/?b=${encodeURIComponent(businessSlug)}`
-    : 'https://elevate-b2c.vercel.app'
+  const [notifToast, setNotifToast] = useState<string | null>(null)
 
-  const openFollowupWhatsApp = (client: ClientProfile) => {
-    const clean = client.clientPhone.replace(/\D/g, '')
-    const phone = clean.length === 10 ? `52${clean}` : clean
+  const sendInAppFollowup = async (client: ClientProfile) => {
+    if (isDemoMode || !client.businessId) {
+      setNotifToast('Aviso simulado en modo demostración.')
+      setTimeout(() => setNotifToast(null), 3000)
+      return
+    }
     const days = getDaysSinceLastVisit(client.lastVisitAt)
-    const msg = supportsRetouches
-      ? `Hola ${client.clientName}, te escribimos de ${businessName}. ${days !== null ? `Ya pasaron ${days} días desde tu última visita y ` : ''}es momento ideal para tu retoque. Agenda aquí: ${directBookingUrl}`
-      : `Hola ${client.clientName}, te escribimos de ${businessName}. ${days !== null ? `Han pasado ${days} días desde tu última visita. ` : ''}Cuando gustes agendar tu siguiente sesión, puedes hacerlo aquí: ${directBookingUrl}`
-    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer')
+    const body = supportsRetouches
+      ? `${days !== null ? `Ya pasaron ${days} días desde tu última visita. ` : ''}Es momento ideal para agendar tu retoque en ${businessName}.`
+      : `${days !== null ? `Han pasado ${days} días desde tu última visita. ` : ''}Cuando gustes agendar tu siguiente sesión en ${businessName}, entra a tu app.`
+    const { data, error } = await supabase.rpc('send_business_notification_to_client', {
+      p_business_id: client.businessId,
+      p_type: supportsRetouches ? 'retouch_invite' : 'reminder_24h',
+      p_title: supportsRetouches ? `Es momento de tu retoque en ${businessName}` : `Te esperamos de vuelta en ${businessName}`,
+      p_body: body,
+      p_client_phone: client.clientPhone,
+      p_client_user_id: null,
+      p_appointment_id: null,
+      p_action_url: businessSlug ? `/?b=${encodeURIComponent(businessSlug)}` : '/?tab=inicio',
+    })
+    if (error || !data?.ok) {
+      setNotifToast(data?.error || error?.message || 'No se pudo enviar el aviso en la app.')
+    } else {
+      setNotifToast(`Aviso enviado dentro de la app a ${client.clientName}.`)
+    }
+    setTimeout(() => setNotifToast(null), 3500)
   }
 
   return (
     <div className="space-y-5">
+      {notifToast && (
+        <div className="glass-card-gold rounded-2xl px-4 py-3 text-xs font-semibold text-white flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span>{notifToast}</span>
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-white flex items-center gap-2">
@@ -262,7 +285,7 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
             <input
               type="tel"
               required
-              placeholder="Teléfono / WhatsApp (10 dígitos) *"
+              placeholder="Teléfono celular (10 dígitos) *"
               value={newPhone}
               onChange={e => setNewPhone(e.target.value)}
               className="glass-input rounded-xl px-3 py-2 text-xs"
@@ -379,12 +402,12 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
                     type="button"
                     onClick={e => {
                       e.stopPropagation()
-                      openFollowupWhatsApp(c)
+                      void sendInAppFollowup(c)
                     }}
                     className="px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-300 text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer"
                   >
-                    <MessageCircle className="w-3.5 h-3.5" />
-                    <span>{supportsRetouches ? 'Invitar a retoque' : 'Enviar recordatorio'}</span>
+                    <BellRing className="w-3.5 h-3.5" />
+                    <span>{supportsRetouches ? 'Invitar a retoque' : 'Enviar aviso'}</span>
                   </button>
                 </div>
               )

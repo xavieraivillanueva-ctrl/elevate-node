@@ -318,11 +318,20 @@ export const AppPreviewModal: React.FC<AppPreviewModalProps> = ({
                         className="shrink-0 w-24 bg-white/80 backdrop-blur-lg border border-white/90 rounded-2xl p-2.5 text-center flex flex-col items-center shadow-sm"
                       >
                         <div className="relative mb-1.5">
-                          <img
-                            src={sp.avatarUrl || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=120&auto=format&fit=crop'}
-                            alt={sp.name}
-                            className="w-10 h-10 rounded-full object-cover border border-[#0A1628]/10"
-                          />
+                          {sp.avatarUrl ? (
+                            <img
+                              src={sp.avatarUrl}
+                              alt={sp.name}
+                              className="w-10 h-10 rounded-full object-cover border border-[#0A1628]/10"
+                            />
+                          ) : (
+                            <div
+                              className="w-10 h-10 rounded-full border border-[#0A1628]/10 flex items-center justify-center text-xs font-bold"
+                              style={{ backgroundColor: primaryCol, color: accentCol }}
+                            >
+                              {sp.name.trim().split(/\s+/).slice(0, 2).map(p => p[0]?.toUpperCase() || '').join('') || 'ES'}
+                            </div>
+                          )}
                           <span className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-white ${badge.dot}`} />
                         </div>
                         <p className="text-[11px] font-bold text-[#0A1628] truncate w-full">{sp.name}</p>

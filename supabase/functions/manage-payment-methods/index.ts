@@ -44,7 +44,12 @@ serve(async (req) => {
     const body = await req.json()
     const action = body?.action as 'list' | 'create_setup_intent' | 'detach'
 
-    let customerId = user.user_metadata?.stripe_customer_id as string | undefined
+    let customerId = (user.app_metadata?.stripe_customer_id || user.user_metadata?.stripe_customer_id) as string | undefined
+    if (customerId && customerId.startsWith('cus_') && !user.app_metadata?.stripe_customer_id) {
+      await supabaseAdmin.auth.admin.updateUserById(user.id, {
+        app_metadata: { ...(user.app_metadata || {}), stripe_customer_id: customerId },
+      })
+    }
     if (!customerId || !customerId.startsWith('cus_')) {
       const customer = await stripe.customers.create({
         email: user.email || undefined,
@@ -53,7 +58,7 @@ serve(async (req) => {
       })
       customerId = customer.id
       await supabaseAdmin.auth.admin.updateUserById(user.id, {
-        user_metadata: { ...(user.user_metadata || {}), stripe_customer_id: customerId },
+        app_metadata: { ...(user.app_metadata || {}), stripe_customer_id: customerId },
       })
     }
 

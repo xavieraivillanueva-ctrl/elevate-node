@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'
-import { Bell, CheckCheck, X, Calendar, CreditCard, AlertTriangle, Clock, Trash2 } from 'lucide-react'
+import { Bell, CheckCheck, X, Calendar, CreditCard, AlertTriangle, Clock, Trash2, Sparkles, Package } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { ElevateLogo } from './ElevateLogo'
 import type { AppNotification } from '../types'
@@ -205,6 +205,13 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
       case 'new_booking':
       case 'reschedule':
         return <Calendar className="w-4 h-4 text-[#0A1628] shrink-0" />
+      case 'waitlist_open':
+      case 'retouch_invite':
+        return <Sparkles className="w-4 h-4 text-[#C89624] shrink-0" />
+      case 'inventory_low':
+        return <Package className="w-4 h-4 text-amber-600 shrink-0" />
+      case 'staff_alert':
+        return <Bell className="w-4 h-4 text-sky-600 shrink-0" />
       default:
         return <Bell className="w-4 h-4 text-[#C89624] shrink-0" />
     }

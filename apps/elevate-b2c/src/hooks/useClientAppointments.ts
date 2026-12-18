@@ -12,6 +12,12 @@ export interface ClientAppointment {
   id: string
   businessId: string
   businessName: string
+  businessLogoUrl?: string | null
+  businessAddress?: string | null
+  businessCity?: string | null
+  businessLatitude?: number | null
+  businessLongitude?: number | null
+  businessMapsUrl?: string | null
   serviceName: string
   specialistName: string
   appointmentDate: string
@@ -62,7 +68,7 @@ export function useClientAppointments() {
           payment_status,
           status,
           created_at,
-          businesses ( name ),
+          businesses ( name, address, city, latitude, longitude, maps_url, theme_config ),
           services ( name ),
           staff_specialists ( name )
         `)
@@ -75,6 +81,12 @@ export function useClientAppointments() {
           id: a.id,
           businessId: a.business_id,
           businessName: a.businesses?.name || 'Negocio',
+          businessLogoUrl: a.businesses?.theme_config?.logo_url || null,
+          businessAddress: a.businesses?.address || null,
+          businessCity: a.businesses?.city || null,
+          businessLatitude: a.businesses?.latitude !== null && a.businesses?.latitude !== undefined ? Number(a.businesses.latitude) : null,
+          businessLongitude: a.businesses?.longitude !== null && a.businesses?.longitude !== undefined ? Number(a.businesses.longitude) : null,
+          businessMapsUrl: a.businesses?.maps_url || null,
           serviceName: a.services?.name || 'Servicio',
           specialistName: a.staff_specialists?.name || 'Especialista',
           appointmentDate: a.appointment_date,

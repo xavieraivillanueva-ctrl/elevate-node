@@ -135,6 +135,13 @@ serve(async (req) => {
         })
       }
 
+      if (appt.status !== 'confirmada') {
+        return new Response(
+          JSON.stringify({ error: `Solo se puede reembolsar o liberar una cita confirmada (estado actual: ${appt.status}).` }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
+        )
+      }
+
       if (!isBusinessMember) {
         const windowHours = Number((appt as any).businesses?.cancellation_window_hours ?? 24)
         const apptMs = new Date(`${appt.appointment_date}T${appt.time_slot}:00-06:00`).getTime()

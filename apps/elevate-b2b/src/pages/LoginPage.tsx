@@ -581,7 +581,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
       {/* Footer */}
       <footer className="pb-6 px-4 text-center relative z-10">
         <p className="text-[11px] text-[#7D93B2] tracking-wide">
-          Elevate Node · Plataforma de gestión y reservas para todo tipo de negocios · www.elevatenode.com
+          Elevate Node · Plataforma de gestión y reservas para todo tipo de negocios
         </p>
       </footer>
     </div>
