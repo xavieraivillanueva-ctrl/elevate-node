@@ -61,7 +61,6 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
   const [authUser, setAuthUser] = useState<{ id: string; email?: string; avatarUrl?: string; provider?: string } | null>(null)
 
   const [speiEnabled, setSpeiEnabled] = useState(business?.speiEnabled !== false)
-  const [cardEnabled, setCardEnabled] = useState(business?.cardEnabled !== false)
   const [speiHoldMinutes, setSpeiHoldMinutes] = useState(String(business?.speiHoldMinutes ?? 60))
   const [bankName, setBankName] = useState(business?.speiBankName || '')
   const [beneficiary, setBeneficiary] = useState(business?.speiBeneficiary || partnerName || '')
@@ -115,7 +114,6 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
   useEffect(() => {
     if (business) {
       setSpeiEnabled(business.speiEnabled !== false)
-      setCardEnabled(business.cardEnabled !== false)
       setSpeiHoldMinutes(String(business.speiHoldMinutes ?? 60))
       setBankName(business.speiBankName || '')
       setBeneficiary(business.speiBeneficiary || partnerName || '')
@@ -144,7 +142,7 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
       speiBankName: bankName,
       speiBeneficiary: beneficiary,
       speiClabe: clabeDigits,
-      cardEnabled,
+      cardEnabled: false,
       speiHoldMinutes: Number(speiHoldMinutes) || 60,
     })
     if (ok) {
@@ -448,15 +446,9 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
               />
               <span>Aceptar transferencia SPEI</span>
             </label>
-            <label className="flex items-center gap-2 text-xs font-semibold text-[#C7CFDF] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={cardEnabled}
-                onChange={e => setCardEnabled(e.target.checked)}
-                className="accent-[#D8B25A]"
-              />
-              <span>Aceptar tarjeta en línea</span>
-            </label>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white/[0.04] text-[#8B93A7] border border-white/10">
+              Tarjeta en línea deshabilitada (Solo SPEI)
+            </span>
           </div>
         </div>
 

@@ -4,22 +4,22 @@ export type B2BThemeId =
   | 'emerald-noir'
   | 'velvet-amethyst'
   | 'alabaster-studio'
+  | 'crimson-velvet'
+  | 'champagne-rose'
+  | 'nordic-slate'
+  | 'copper-espresso'
+  | 'porcelain-mint'
 
 export interface B2BThemePreset {
   id: B2BThemeId
   name: string
-  badge: string
   mode: 'dark' | 'light'
-  tagline: string
   preview: {
     bg: string
-    sidebar: string
     card: string
-    border: string
     accent: string
     accentHi: string
     text: string
-    muted: string
   }
 }
 
@@ -30,87 +30,62 @@ export const B2B_THEMES: B2BThemePreset[] = [
   {
     id: 'obsidian-gold',
     name: 'Obsidian Gold',
-    badge: 'Oscuro · Clásico Elevate',
     mode: 'dark',
-    tagline: 'Obsidiana profunda y oro Elevate de alta precisión.',
-    preview: {
-      bg: '#0B0C10',
-      sidebar: '#0F1117',
-      card: '#161922',
-      border: '#222631',
-      accent: '#D8B25A',
-      accentHi: '#E8C875',
-      text: '#F1F5F9',
-      muted: '#8B93A7',
-    },
+    preview: { bg: '#0B0C10', card: '#161922', accent: '#D8B25A', accentHi: '#E8C875', text: '#F1F5F9' },
   },
   {
     id: 'antigravity-cobalt',
     name: 'Antigravity Cobalt',
-    badge: 'Oscuro · Estilo Antigravity',
     mode: 'dark',
-    tagline: 'Estética espacial oscura con acentos cian eléctricos.',
-    preview: {
-      bg: '#060A14',
-      sidebar: '#080E1C',
-      card: '#0D1526',
-      border: '#1B2A47',
-      accent: '#38BDF8',
-      accentHi: '#7DD3FC',
-      text: '#F0F9FF',
-      muted: '#869BB8',
-    },
+    preview: { bg: '#060A14', card: '#0D1526', accent: '#38BDF8', accentHi: '#7DD3FC', text: '#F0F9FF' },
   },
   {
     id: 'emerald-noir',
     name: 'Emerald Private',
-    badge: 'Oscuro · Banca Privada',
     mode: 'dark',
-    tagline: 'Elegancia ejecutiva en ónix profundo y esmeralda.',
-    preview: {
-      bg: '#06110E',
-      sidebar: '#081612',
-      card: '#0C1C17',
-      border: '#1B362C',
-      accent: '#10B981',
-      accentHi: '#34D399',
-      text: '#ECFDF5',
-      muted: '#7CA395',
-    },
+    preview: { bg: '#06110E', card: '#0C1C17', accent: '#10B981', accentHi: '#34D399', text: '#ECFDF5' },
   },
   {
     id: 'velvet-amethyst',
     name: 'Velvet Amethyst',
-    badge: 'Oscuro · Atelier Editorial',
     mode: 'dark',
-    tagline: 'Sofisticación nocturna con reflejos amatista y violeta.',
-    preview: {
-      bg: '#0D0916',
-      sidebar: '#110C1D',
-      card: '#161026',
-      border: '#2D2147',
-      accent: '#C084FC',
-      accentHi: '#E879F9',
-      text: '#FAF5FF',
-      muted: '#9D8EB8',
-    },
+    preview: { bg: '#0D0916', card: '#161026', accent: '#C084FC', accentHi: '#E879F9', text: '#FAF5FF' },
   },
   {
     id: 'alabaster-studio',
     name: 'Alabaster Studio',
-    badge: 'Claro · Editorial Día',
     mode: 'light',
-    tagline: 'Claridad de estudio diurno con alto contraste y tarjetas cristal.',
-    preview: {
-      bg: '#F3F5F9',
-      sidebar: '#EAEFF6',
-      card: '#FFFFFF',
-      border: '#D5DCE6',
-      accent: '#B8860B',
-      accentHi: '#D4A12D',
-      text: '#0F172A',
-      muted: '#475569',
-    },
+    preview: { bg: '#F3F5F9', card: '#FFFFFF', accent: '#B8860B', accentHi: '#D4A12D', text: '#0F172A' },
+  },
+  {
+    id: 'crimson-velvet',
+    name: 'Crimson Velvet',
+    mode: 'dark',
+    preview: { bg: '#12070B', card: '#1E0E14', accent: '#F43F5E', accentHi: '#FB7185', text: '#FFF1F2' },
+  },
+  {
+    id: 'champagne-rose',
+    name: 'Champagne Rose',
+    mode: 'dark',
+    preview: { bg: '#130D10', card: '#1F161B', accent: '#F2A6B3', accentHi: '#F9C9D2', text: '#FDF2F4' },
+  },
+  {
+    id: 'nordic-slate',
+    name: 'Nordic Slate',
+    mode: 'dark',
+    preview: { bg: '#0C1118', card: '#141C27', accent: '#94A3B8', accentHi: '#CBD5E1', text: '#F1F5F9' },
+  },
+  {
+    id: 'copper-espresso',
+    name: 'Copper Espresso',
+    mode: 'dark',
+    preview: { bg: '#120D0A', card: '#1D1510', accent: '#E08E55', accentHi: '#F2B180', text: '#FDF4ED' },
+  },
+  {
+    id: 'porcelain-mint',
+    name: 'Porcelain Mint',
+    mode: 'light',
+    preview: { bg: '#F1F7F6', card: '#FFFFFF', accent: '#0D9488', accentHi: '#0F766E', text: '#0F172A' },
   },
 ]
 

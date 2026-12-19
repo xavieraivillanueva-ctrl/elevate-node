@@ -1,0 +1,51 @@
+[
+  {
+    "scene_id": "scene_01",
+    "mp3": "d:\\Proyecto Elevate Node\\demos\\religiones-africanas-vs-asiaticas\\audio\\scene_01.mp3",
+    "vtt": "d:\\Proyecto Elevate Node\\demos\\religiones-africanas-vs-asiaticas\\audio\\scene_01.vtt",
+    "voice_duration_sec": 12.6,
+    "recommended_scene_sec": 13.5
+  },
+  {
+    "scene_id": "scene_02",
+    "mp3": "d:\\Proyecto Elevate Node\\demos\\religiones-africanas-vs-asiaticas\\audio\\scene_02.mp3",
+    "vtt": "d:\\Proyecto Elevate Node\\demos\\religiones-africanas-vs-asiaticas\\audio\\scene_02.vtt",
+    "voice_duration_sec": 3.62,
+    "recommended_scene_sec": 4.52
+  },
+  {
+    "scene_id": "scene_03",
+    "mp3": "d:\\Proyecto Elevate Node\\demos\\religiones-africanas-vs-asiaticas\\audio\\scene_03.mp3",
+    "vtt": "d:\\Proyecto Elevate Node\\demos\\religiones-africanas-vs-asiaticas\\audio\\scene_03.vtt",
+    "voice_duration_sec": 14.64,
+    "recommended_scene_sec": 15.54
+  },
+  {
+    "scene_id": "scene_04",
+    "mp3": "d:\\Proyecto Elevate Node\\demos\\religiones-africanas-vs-asiaticas\\audio\\scene_04.mp3",
+    "vtt": "d:\\Proyecto Elevate Node\\demos\\religiones-africanas-vs-asiaticas\\audio\\scene_04.vtt",
+    "voice_duration_sec": 13.7,
+    "recommended_scene_sec": 14.6
+  },
+  {
+    "scene_id": "scene_05",
+    "mp3": "d:\\Proyecto Elevate Node\\demos\\religiones-africanas-vs-asiaticas\\audio\\scene_05.mp3",
+    "vtt": "d:\\Proyecto Elevate Node\\demos\\religiones-africanas-vs-asiaticas\\audio\\scene_05.vtt",
+    "voice_duration_sec": 11.11,
+    "recommended_scene_sec": 12.01
+  },
+  {
+    "scene_id": "scene_06",
+    "mp3": "d:\\Proyecto Elevate Node\\demos\\religiones-africanas-vs-asiaticas\\audio\\scene_06.mp3",
+    "vtt": "d:\\Proyecto Elevate Node\\demos\\religiones-africanas-vs-asiaticas\\audio\\scene_06.vtt",
+    "voice_duration_sec": 10.99,
+    "recommended_scene_sec": 11.89
+  },
+  {
+    "scene_id": "scene_07",
+    "mp3": "d:\\Proyecto Elevate Node\\demos\\religiones-africanas-vs-asiaticas\\audio\\scene_07.mp3",
+    "vtt": "d:\\Proyecto Elevate Node\\demos\\religiones-africanas-vs-asiaticas\\audio\\scene_07.vtt",
+    "voice_duration_sec": 9.43,
+    "recommended_scene_sec": 10.33
+  }
+]

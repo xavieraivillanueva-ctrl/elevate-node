@@ -337,6 +337,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   const [newStaffAvatar, setNewStaffAvatar] = useState('')
 
   const bannerFileRef = useRef<HTMLInputElement>(null)
+  const bannerItemFileRefs = useRef<{ [key: string]: HTMLInputElement | null }>({})
   const logoFileRef = useRef<HTMLInputElement>(null)
   const avatarFileRefs = useRef<{ [key: string]: HTMLInputElement | null }>({})
   const [bannerSuccess, setBannerSuccess] = useState(false)
@@ -469,6 +470,21 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     setNewBannerMediaUrl('')
     setNewBannerMediaType('image')
     setShowAddBanner(false)
+  }
+
+  const handleExistingBannerMediaUpload = async (bannerId: string, e: React.ChangeEvent<HTMLInputElement>) => {
+    if (guardDemo()) return
+    const file = e.target.files?.[0]
+    if (!file) return
+    const res = await uploadRichMedia(file, 'banners')
+    if (res) {
+      const next = storefrontBanners.map(b =>
+        b.id === bannerId ? { ...b, imageUrl: res.url, mediaType: res.mediaType } : b
+      )
+      setStorefrontBanners(next)
+      await updateStorefrontConfig({ promoBanners: next })
+    }
+    e.target.value = ''
   }
 
   const handleNewBannerMediaUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1051,15 +1067,6 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               >
                 {copiedAgendaLink ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                 <span className="hidden lg:inline">{copiedAgendaLink ? 'Enlace copiado' : 'Copiar enlace'}</span>
-              </button>
-
-              <button
-                onClick={() => setShowPreviewModal(true)}
-                className="flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg btn-gold text-[11px] sm:text-xs cursor-pointer shrink-0"
-              >
-                <Smartphone className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Vista previa de app</span>
-                <span className="sm:hidden">Vista previa</span>
               </button>
 
               <button
@@ -1813,13 +1820,70 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             </div>
             )}
 
-            {/* Banners en portada */}
+            {/* Portada principal y carrusel de avisos */}
             {storefrontTab === 'portada' && (
-            <div className="glass-card rounded-2xl p-5 space-y-4">
+            <div className="space-y-4">
+              {/* Imagen o video de portada principal (movido desde Ajustes) */}
+              <div className="glass-card rounded-2xl p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                      <ImageIcon className="w-4 h-4 text-[#D8B25A]" />
+                      <span>Imagen o video de portada principal</span>
+                    </h3>
+                    <p className="text-xs text-[#8B93A7]">Fondo principal del encabezado en tu página pública y en los avisos sin foto propia.</p>
+                  </div>
+                  <input
+                    type="file"
+                    accept="image/*,video/mp4,video/webm"
+                    ref={bannerFileRef}
+                    onChange={handleBannerUpload}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => bannerFileRef.current?.click()}
+                    disabled={uploadingMedia}
+                    className="flex items-center gap-2 px-3.5 py-2 rounded-xl btn-gold text-xs cursor-pointer disabled:opacity-50"
+                  >
+                    {uploadingMedia ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                    <span>{business?.bannerUrl ? 'Cambiar portada' : 'Subir portada'}</span>
+                  </button>
+                </div>
+
+                {bannerSuccess && (
+                  <div className="p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-semibold flex items-center gap-2">
+                    <Check className="w-4 h-4" /> Portada actualizada correctamente.
+                  </div>
+                )}
+
+                <div data-preserve-dark className="relative h-40 rounded-2xl overflow-hidden border border-white/10 bg-[#12141A] flex flex-col justify-end p-5">
+                  {business?.bannerUrl && (
+                    business.bannerMediaType === 'video' ? (
+                      <video src={business.bannerUrl} autoPlay muted loop playsInline className="absolute inset-0 w-full h-full object-cover opacity-65" />
+                    ) : (
+                      <img src={business.bannerUrl} alt="Portada" className="absolute inset-0 w-full h-full object-cover opacity-65" />
+                    )
+                  )}
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#0B0C10] via-transparent to-transparent opacity-90" />
+                  <div className="relative z-10" data-preserve-dark>
+                    <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#D8B25A] text-[#0B0C10] text-[10px] font-bold mb-1">
+                      Vista previa de portada
+                    </span>
+                    <p className="text-white font-bold text-lg" data-preserve-dark>{editName || 'Tu negocio'}</p>
+                    <p className="text-[#C7CFDF] text-xs" data-preserve-dark>{editSubtitle || personality.description}</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="glass-card rounded-2xl p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <ImageIcon className="w-4 h-4 text-[#D8B25A]" />
-                  <h3 className="text-sm font-bold text-white">Avisos destacados en portada</h3>
+                  <Sparkles className="w-4 h-4 text-[#D8B25A]" />
+                  <div>
+                    <h3 className="text-sm font-bold text-white">Carrusel de avisos en portada</h3>
+                    <p className="text-[11px] text-[#8B93A7]">Si agregas 2 o más avisos, rotan automáticamente en la app de tus clientas.</p>
+                  </div>
                 </div>
                 <div className="flex items-center gap-2">
                   {storefrontBanners.length === 0 && (
@@ -1934,29 +1998,62 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   {storefrontBanners.map(b => (
-                    <div key={b.id} className="glass-subcard p-3.5 rounded-xl flex items-center justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        {b.tag && (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#D8B25A]/15 text-[#E8C875] mb-1 inline-block">
-                            {b.tag}
-                          </span>
-                        )}
-                        <p className="text-xs font-bold text-white truncate">{b.title}</p>
-                        <p className="text-[11px] text-[#8B93A7] truncate">{b.subtitle}</p>
-                        {b.price && <p className="text-xs font-bold text-[#E8C875] mt-0.5 tabular-nums">{b.price}</p>}
+                    <div key={b.id} className="glass-subcard p-3 rounded-xl flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <div className="w-14 h-14 rounded-lg overflow-hidden bg-black/30 border border-white/10 shrink-0 flex items-center justify-center">
+                          {b.imageUrl ? (
+                            b.mediaType === 'video' ? (
+                              <video src={b.imageUrl} muted loop playsInline className="w-full h-full object-cover" />
+                            ) : (
+                              <img src={b.imageUrl} alt={b.title} className="w-full h-full object-cover" />
+                            )
+                          ) : (
+                            <ImageIcon className="w-5 h-5 text-[#8B93A7]/60" />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          {b.tag && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#D8B25A]/15 text-[#E8C875] mb-1 inline-block">
+                              {b.tag}
+                            </span>
+                          )}
+                          <p className="text-xs font-bold text-white truncate">{b.title}</p>
+                          <p className="text-[11px] text-[#8B93A7] truncate">{b.subtitle}</p>
+                          {b.price && <p className="text-xs font-bold text-[#E8C875] mt-0.5 tabular-nums">{b.price}</p>}
+                        </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveBanner(b.id)}
-                        className="p-1.5 rounded-lg btn-glass text-[#8B93A7] hover:text-rose-400 cursor-pointer shrink-0"
-                        title="Eliminar aviso"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
+                      <div className="flex flex-col items-end gap-1.5 shrink-0">
+                        <input
+                          ref={el => { bannerItemFileRefs.current[b.id] = el }}
+                          type="file"
+                          accept="image/*,video/mp4,video/webm"
+                          onChange={e => void handleExistingBannerMediaUpload(b.id, e)}
+                          className="hidden"
+                        />
+                        <button
+                          type="button"
+                          disabled={uploadingMedia}
+                          onClick={() => bannerItemFileRefs.current[b.id]?.click()}
+                          className="px-2.5 py-1 rounded-lg btn-glass text-[10px] font-semibold text-[#E8C875] flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                          title="Subir o cambiar imagen/video de este aviso"
+                        >
+                          <Upload className="w-3 h-3" />
+                          <span>{b.imageUrl ? 'Cambiar' : 'Subir foto'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveBanner(b.id)}
+                          className="p-1.5 rounded-lg btn-glass text-[#8B93A7] hover:text-rose-400 cursor-pointer"
+                          title="Eliminar aviso"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
               )}
+              </div>
             </div>
             )}
 
@@ -2561,13 +2658,6 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 inventoryItems={inventoryItems}
                 personality={personality}
                 isDemoMode={isDemoMode}
-                editingClabe={editingClabe}
-                setEditingClabe={setEditingClabe}
-                clabeInput={clabeInput}
-                setClabeInput={setClabeInput}
-                savingConfig={savingConfig}
-                clabeSaved={clabeSaved}
-                onSaveClabe={handleSaveClabe}
                 onOpenBankConfig={() => setSection('perfil')}
               />
             </Suspense>
@@ -2641,26 +2731,24 @@ export const CockpitPage: React.FC<CockpitProps> = ({
           <main className="flex-1 p-4 md:p-6 pb-24 md:pb-8 overflow-auto space-y-5">
             <h2 className="text-lg font-bold text-white">Ajustes del negocio</h2>
 
-            {/* Apariencia del panel B2B (5 temas premium) */}
-            <div className="glass-card rounded-2xl p-5 space-y-4">
+            {/* Apariencia del panel B2B (10 diseños compactos) */}
+            <div className="glass-card rounded-2xl p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                    <Palette className="w-4 h-4 text-[#D8B25A]" />
-                    <span>Apariencia del panel B2B (5 diseños premium)</span>
-                  </h3>
-                  <p className="text-xs text-[#8B93A7] mt-0.5">
-                    Cambia los colores de todo tu panel al instante. Se guarda en este dispositivo y en tu cuenta.
-                  </p>
+                <div className="flex items-center gap-2">
+                  <Palette className="w-4 h-4 text-[#D8B25A]" />
+                  <div>
+                    <h3 className="text-sm font-bold text-white leading-tight">Apariencia del panel (10 temas)</h3>
+                    <p className="text-[11px] text-[#8B93A7]">Toca un tema para ver el cambio en tiempo real.</p>
+                  </div>
                 </div>
                 {themeSavedMsg && (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-400/35">
-                    <Check className="w-3.5 h-3.5" /> Tema aplicado y guardado
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-400/35">
+                    <Check className="w-3 h-3" /> Guardado
                   </span>
                 )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
                 {B2B_THEMES.map(theme => {
                   const isActive = activeB2BTheme === theme.id
                   const p = theme.preview
@@ -2669,134 +2757,29 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                       key={theme.id}
                       type="button"
                       onClick={() => void handleSelectB2BTheme(theme.id)}
-                      className={`text-left rounded-2xl p-3 border transition cursor-pointer group ${
-                        isActive
-                          ? 'ring-2 ring-offset-0'
-                          : 'hover:-translate-y-0.5'
-                      }`}
+                      className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border transition cursor-pointer hover:-translate-y-0.5"
                       style={{
                         backgroundColor: p.card,
-                        borderColor: isActive ? p.accent : p.border,
-                        boxShadow: isActive ? `0 0 0 1px ${p.accent}, 0 8px 20px rgba(0,0,0,0.28)` : 'none',
+                        borderColor: isActive ? p.accent : 'rgba(148,163,184,0.22)',
+                        boxShadow: isActive ? `0 0 0 1px ${p.accent}` : 'none',
                       }}
                     >
-                      {/* Mini mockup preview */}
-                      <div
-                        className="rounded-xl overflow-hidden border h-20 mb-2.5 flex"
-                        style={{ backgroundColor: p.bg, borderColor: p.border }}
-                      >
-                        <div
-                          className="w-6 shrink-0 border-r p-1 flex flex-col gap-1"
-                          style={{ backgroundColor: p.sidebar, borderColor: p.border }}
-                        >
-                          <div className="w-full h-1.5 rounded-full" style={{ backgroundColor: p.accent }} />
-                          <div className="w-full h-1 rounded-full opacity-40" style={{ backgroundColor: p.muted }} />
-                          <div className="w-full h-1 rounded-full opacity-30" style={{ backgroundColor: p.muted }} />
-                          <div className="w-full h-1 rounded-full opacity-25" style={{ backgroundColor: p.muted }} />
-                        </div>
-                        <div className="flex-1 p-1.5 flex flex-col justify-between">
-                          <div className="flex items-center justify-between">
-                            <div className="h-1.5 w-10 rounded-full opacity-80" style={{ backgroundColor: p.text }} />
-                            <div className="h-2.5 w-6 rounded-full" style={{ backgroundColor: p.accent }} />
-                          </div>
-                          <div className="grid grid-cols-2 gap-1">
-                            <div
-                              className="h-8 rounded-md border p-1 flex flex-col justify-between"
-                              style={{ backgroundColor: p.card, borderColor: p.border }}
-                            >
-                              <div className="h-1 w-6 rounded-full opacity-50" style={{ backgroundColor: p.muted }} />
-                              <div className="h-1.5 w-8 rounded-full" style={{ backgroundColor: p.accentHi }} />
-                            </div>
-                            <div
-                              className="h-8 rounded-md border p-1 flex flex-col justify-between"
-                              style={{ backgroundColor: p.card, borderColor: p.border }}
-                            >
-                              <div className="h-1 w-5 rounded-full opacity-50" style={{ backgroundColor: p.muted }} />
-                              <div className="h-1.5 w-7 rounded-full opacity-75" style={{ backgroundColor: p.text }} />
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span
-                          className="text-xs font-bold truncate"
-                          style={{ color: p.text }}
-                        >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="flex items-center -space-x-1 shrink-0">
+                          <span className="w-3.5 h-3.5 rounded-full border border-white/25" style={{ backgroundColor: p.bg }} />
+                          <span className="w-3.5 h-3.5 rounded-full border border-white/25" style={{ backgroundColor: p.accent }} />
+                          <span className="w-3.5 h-3.5 rounded-full border border-white/25" style={{ backgroundColor: p.accentHi }} />
+                        </span>
+                        <span className="text-[11px] font-bold truncate" style={{ color: p.text }}>
                           {theme.name}
                         </span>
-                        {isActive && (
-                          <span
-                            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold shrink-0"
-                            style={{
-                              backgroundColor: p.accent,
-                              color: theme.mode === 'light' ? '#FFFFFF' : '#060A14',
-                            }}
-                          >
-                            <Check className="w-2.5 h-2.5" /> Activo
-                          </span>
-                        )}
                       </div>
-                      <p className="text-[10px] font-semibold mt-0.5" style={{ color: p.accentHi }}>
-                        {theme.badge}
-                      </p>
-                      <p className="text-[10px] mt-1 leading-snug" style={{ color: p.muted }}>
-                        {theme.tagline}
-                      </p>
+                      {isActive && (
+                        <Check className="w-3.5 h-3.5 shrink-0" style={{ color: p.accent }} />
+                      )}
                     </button>
                   )
                 })}
-              </div>
-            </div>
-
-            {/* Portada */}
-            <div className="glass-card rounded-2xl p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h3 className="text-sm font-bold text-white">Imagen o video de portada</h3>
-                  <p className="text-xs text-[#8B93A7]">Aparece en el encabezado de tu página de reservas</p>
-                </div>
-
-                <input
-                  type="file"
-                  accept="image/*,video/mp4,video/webm"
-                  ref={bannerFileRef}
-                  onChange={handleBannerUpload}
-                  className="hidden"
-                />
-                <button
-                  type="button"
-                  onClick={() => bannerFileRef.current?.click()}
-                  disabled={uploadingMedia}
-                  className="flex items-center gap-2 px-3.5 py-2 rounded-xl btn-gold text-xs cursor-pointer disabled:opacity-50"
-                >
-                  {uploadingMedia ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-                  <span>Subir portada</span>
-                </button>
-              </div>
-
-              {bannerSuccess && (
-                <div className="p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-semibold flex items-center gap-2">
-                  <Check className="w-4 h-4" /> Portada actualizada correctamente.
-                </div>
-              )}
-
-              <div data-preserve-dark className="relative h-44 rounded-2xl overflow-hidden border border-white/10 bg-[#12141A] flex flex-col justify-end p-5">
-                {business?.bannerUrl && (
-                  business.bannerMediaType === 'video' ? (
-                    <video src={business.bannerUrl} autoPlay muted loop playsInline className="absolute inset-0 w-full h-full object-cover opacity-65" />
-                  ) : (
-                    <img src={business.bannerUrl} alt="Portada" className="absolute inset-0 w-full h-full object-cover opacity-65" />
-                  )
-                )}
-                <div className="absolute inset-0 bg-gradient-to-t from-[#0B0C10] via-transparent to-transparent opacity-90" />
-                <div className="relative z-10" data-preserve-dark>
-                  <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#D8B25A] text-[#0B0C10] text-[10px] font-bold mb-1">
-                    Vista previa de portada
-                  </span>
-                  <p className="text-white font-bold text-lg" data-preserve-dark>{editName || 'Tu negocio'}</p>
-                  <p className="text-[#C7CFDF] text-xs" data-preserve-dark>{editSubtitle || personality.description}</p>
-                </div>
               </div>
             </div>
 
@@ -2866,10 +2849,10 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   <div>
                     <p className="text-sm font-bold text-white flex items-center gap-1.5">
                       <Navigation className="w-4 h-4 text-[#D8B25A]" />
-                      <span>Ubicación exacta para mapas (Google Maps / Apple Maps)</span>
+                      <span>Mapas (Google Maps / Apple Maps)</span>
                     </p>
                     <p className="text-xs text-[#8B93A7]">
-                      Permite que tus clientes lleguen directo a tu puerta desde la app.
+                      Automático al guardar tu Dirección y Ciudad. Latitud y longitud solo son opcionales si quieres fijar la puerta exacta.
                     </p>
                   </div>
                   <button
@@ -2879,34 +2862,39 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                     className="px-3 py-2 rounded-xl bg-[#D8B25A]/15 hover:bg-[#D8B25A]/25 border border-[#D8B25A]/40 text-[#F4D584] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                   >
                     {gpsLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Navigation className="w-3.5 h-3.5" />}
-                    <span>Usar mi GPS actual</span>
+                    <span>Fijar con mi GPS</span>
                   </button>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <input
-                    type="number"
-                    step="any"
-                    value={editLat}
-                    onChange={e => setEditLat(e.target.value)}
-                    placeholder="Latitud (ej. 25.7368)"
-                    className="glass-input rounded-xl px-3.5 py-2.5 text-xs"
-                  />
-                  <input
-                    type="number"
-                    step="any"
-                    value={editLng}
-                    onChange={e => setEditLng(e.target.value)}
-                    placeholder="Longitud (ej. -100.3712)"
-                    className="glass-input rounded-xl px-3.5 py-2.5 text-xs"
-                  />
-                  <input
-                    type="url"
-                    value={editMapsUrl}
-                    onChange={e => setEditMapsUrl(e.target.value)}
-                    placeholder="Enlace Google Maps (opcional)"
-                    className="glass-input rounded-xl px-3.5 py-2.5 text-xs"
-                  />
-                </div>
+                <details className="pt-1">
+                  <summary className="text-[11px] font-semibold text-[#C7CFDF] hover:text-white cursor-pointer select-none">
+                    Ajuste fino de coordenadas (opcional)
+                  </summary>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-2.5">
+                    <input
+                      type="number"
+                      step="any"
+                      value={editLat}
+                      onChange={e => setEditLat(e.target.value)}
+                      placeholder="Latitud (opcional)"
+                      className="glass-input rounded-xl px-3.5 py-2.5 text-xs"
+                    />
+                    <input
+                      type="number"
+                      step="any"
+                      value={editLng}
+                      onChange={e => setEditLng(e.target.value)}
+                      placeholder="Longitud (opcional)"
+                      className="glass-input rounded-xl px-3.5 py-2.5 text-xs"
+                    />
+                    <input
+                      type="url"
+                      value={editMapsUrl}
+                      onChange={e => setEditMapsUrl(e.target.value)}
+                      placeholder="Enlace Google Maps (opcional)"
+                      className="glass-input rounded-xl px-3.5 py-2.5 text-xs"
+                    />
+                  </div>
+                </details>
                 {locSaved && <p className="text-[11px] text-emerald-400 font-semibold">Ubicación actualizada correctamente.</p>}
               </div>
 

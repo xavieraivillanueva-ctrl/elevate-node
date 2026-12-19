@@ -1,0 +1,14 @@
+{
+  "fps": 30,
+  "total_frames": 2459,
+  "total_sec": 81.967,
+  "scenes": [
+    { "id": "scene_01", "start_frame": 0,    "duration_frames": 404, "voice_delay_sec": 0.25, "voice_duration_sec": 12.60 },
+    { "id": "scene_02", "start_frame": 404,  "duration_frames": 129, "voice_delay_sec": 0.22, "voice_duration_sec": 3.62  },
+    { "id": "scene_03", "start_frame": 533,  "duration_frames": 465, "voice_delay_sec": 0.25, "voice_duration_sec": 14.64 },
+    { "id": "scene_04", "start_frame": 998,  "duration_frames": 437, "voice_delay_sec": 0.25, "voice_duration_sec": 13.70 },
+    { "id": "scene_05", "start_frame": 1435, "duration_frames": 359, "voice_delay_sec": 0.25, "voice_duration_sec": 11.11 },
+    { "id": "scene_06", "start_frame": 1794, "duration_frames": 356, "voice_delay_sec": 0.25, "voice_duration_sec": 10.99 },
+    { "id": "scene_07", "start_frame": 2150, "duration_frames": 309, "voice_delay_sec": 0.25, "voice_duration_sec": 9.43  }
+  ]
+}

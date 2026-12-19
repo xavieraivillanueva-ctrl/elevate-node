@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react'
 import {
-  ArrowLeft, MapPin, Clock, Star, ChevronRight, Check, Calendar,
+  ArrowLeft, MapPin, Clock, Star, ChevronLeft, ChevronRight, Check, Calendar,
   Loader2, Crown, BellRing, CreditCard, Store, AlertTriangle, Copy,
   Lock, ShieldCheck, Tag, Landmark, Upload, CheckCircle2, Info,
   Download, Settings2
@@ -209,6 +209,37 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   })
   const [selectedTime, setSelectedTime] = useState<string | null>(null)
   const [bannerIdx, setBannerIdx] = useState(0)
+  const bannerScrollRef = useRef<HTMLDivElement>(null)
+  const bannerPausedRef = useRef(false)
+  const bannerCount = biz.banners.length
+
+  const goToBanner = (nextIdx: number) => {
+    const total = biz.banners.length
+    if (total === 0) return
+    const wrapped = ((nextIdx % total) + total) % total
+    setBannerIdx(wrapped)
+    const el = bannerScrollRef.current
+    if (el && el.clientWidth > 0) {
+      el.scrollTo({ left: wrapped * el.clientWidth, behavior: 'smooth' })
+    }
+  }
+
+  useEffect(() => {
+    if (bannerCount <= 1) return
+    const timer = window.setInterval(() => {
+      if (bannerPausedRef.current) return
+      setBannerIdx(prev => {
+        const next = (prev + 1) % bannerCount
+        const el = bannerScrollRef.current
+        if (el && el.clientWidth > 0) {
+          el.scrollTo({ left: next * el.clientWidth, behavior: 'smooth' })
+        }
+        return next
+      })
+    }, 4500)
+    return () => window.clearInterval(timer)
+  }, [bannerCount])
+
   const [homeTab, setHomeTab] = useState<'servicios' | 'promociones'>('servicios')
 
   const [clientName, setClientName] = useState(userName || '')
@@ -1829,23 +1860,30 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
       </header>
 
       <main className="flex-1 max-w-3xl mx-auto w-full px-4 sm:px-6 pt-4 pb-32 space-y-5">
-        {/* Hero / Portada del Negocio (1:1 con Vista Previa) */}
-        <section className="rounded-3xl overflow-hidden shadow-lg border border-white/80">
+        {/* Hero / Portada del Negocio (Cine Editorial 3D + Carrusel vivo) */}
+        <section className="cinema-hero-stage overflow-hidden">
           {biz.banners.length > 0 ? (
-            <div className="relative">
+            <div
+              className="relative group"
+              onMouseEnter={() => { bannerPausedRef.current = true }}
+              onMouseLeave={() => { bannerPausedRef.current = false }}
+              onTouchStart={() => { bannerPausedRef.current = true }}
+              onTouchEnd={() => { bannerPausedRef.current = false }}
+            >
               <div
+                ref={bannerScrollRef}
                 onScroll={e => {
                   const el = e.currentTarget
                   if (el.clientWidth > 0) {
                     setBannerIdx(Math.round(el.scrollLeft / el.clientWidth))
                   }
                 }}
-                className="flex overflow-x-auto scrollbar-none snap-x"
+                className="flex overflow-x-auto scrollbar-none snap-x scroll-smooth"
               >
                 {biz.banners.map((banner) => (
                   <div
                     key={banner.id}
-                    className="snap-start shrink-0 w-full min-h-[185px] relative flex flex-col justify-end p-5 sm:p-6"
+                    className="snap-start shrink-0 w-full min-h-[195px] relative flex flex-col justify-end p-5 sm:p-6"
                     style={{ backgroundColor: primaryCol, color: primaryTextCol }}
                   >
                     {(banner.imageUrl || biz.bannerUrl) && (
@@ -1854,14 +1892,14 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                           <video
                             src={banner.imageUrl || biz.bannerUrl}
                             autoPlay muted loop playsInline controls={false}
-                            className="w-full h-full object-cover opacity-50"
+                            className="w-full h-full object-cover opacity-55"
                           />
                         ) : (
-                          <img src={banner.imageUrl || biz.bannerUrl} alt="" className="w-full h-full object-cover opacity-45" />
+                          <img src={banner.imageUrl || biz.bannerUrl} alt={banner.title} className="w-full h-full object-cover opacity-50" />
                         )}
                       </div>
                     )}
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
                     <div className="relative z-10 flex items-end gap-3.5">
                       {biz.logoUrl && (
                         <img src={biz.logoUrl} alt={biz.name} className="w-12 h-12 rounded-2xl object-cover bg-white/95 p-0.5 shadow-md shrink-0" />
@@ -1887,19 +1925,41 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                   </div>
                 ))}
               </div>
+
               {biz.banners.length > 1 && (
-                <div className="flex justify-center gap-1.5 py-2 bg-white/80 backdrop-blur-md">
-                  {biz.banners.map((_, i) => (
-                    <span
-                      key={i}
-                      className="h-1.5 rounded-full transition-all"
-                      style={{
-                        width: i === bannerIdx ? 18 : 6,
-                        backgroundColor: i === bannerIdx ? primaryCol : '#CBD5E1',
-                      }}
-                    />
-                  ))}
-                </div>
+                <>
+                  <button
+                    type="button"
+                    aria-label="Aviso anterior"
+                    onClick={() => goToBanner(bannerIdx - 1)}
+                    className="absolute left-2.5 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-black/40 hover:bg-black/65 backdrop-blur-md text-white flex items-center justify-center transition cursor-pointer"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Siguiente aviso"
+                    onClick={() => goToBanner(bannerIdx + 1)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-black/40 hover:bg-black/65 backdrop-blur-md text-white flex items-center justify-center transition cursor-pointer"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                  <div className="flex justify-center gap-1.5 py-2.5 bg-white/85 backdrop-blur-md">
+                    {biz.banners.map((b, i) => (
+                      <button
+                        key={b.id || i}
+                        type="button"
+                        aria-label={`Ver aviso ${i + 1}`}
+                        onClick={() => goToBanner(i)}
+                        className="h-1.5 rounded-full transition-all cursor-pointer"
+                        style={{
+                          width: i === bannerIdx ? 20 : 6,
+                          backgroundColor: i === bannerIdx ? primaryCol : '#CBD5E1',
+                        }}
+                      />
+                    ))}
+                  </div>
+                </>
               )}
             </div>
           ) : (
