@@ -12,6 +12,13 @@ import {
 } from 'lucide-react'
 import { extractPaletteFromFile, extractPaletteFromUrl, type ExtractedPalette } from '../lib/colorExtractor'
 import { QRCodeCanvas } from 'qrcode.react'
+import {
+  B2B_THEMES,
+  applyB2BTheme,
+  getStoredB2BTheme,
+  isValidB2BTheme,
+  type B2BThemeId,
+} from '../data/b2bThemes'
 import { getVerticalPersonality, VERTICAL_LIST, MODULE_META } from '../data/verticalPersonalities'
 import { CATEGORY_PRESETS } from '../data/categoryPresets'
 import { useRealtimeStaff } from '../hooks/useRealtimeStaff'
@@ -34,6 +41,7 @@ const PartnerProfileSection = lazy(() => import('../components/PartnerProfileSec
 const B2BNotificationCenter = lazy(() => import('../components/B2BNotificationCenter').then(m => ({ default: m.B2BNotificationCenter })))
 const BranchesSection = lazy(() => import('../components/BranchesSection').then(m => ({ default: m.BranchesSection })))
 const OwnerPinModal = lazy(() => import('../components/OwnerPinModal').then(m => ({ default: m.OwnerPinModal })))
+const FinanceAccountingSection = lazy(() => import('../components/FinanceAccountingSection').then(m => ({ default: m.FinanceAccountingSection })))
 
 type Section = 'cockpit' | 'agenda' | 'clientas' | 'escaparate' | 'servicios' | 'staff' | 'contabilidad' | 'inventario' | 'sucursales' | 'perfil' | 'ajustes'
 
@@ -333,6 +341,30 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   const avatarFileRefs = useRef<{ [key: string]: HTMLInputElement | null }>({})
   const [bannerSuccess, setBannerSuccess] = useState(false)
   const [logoSuccess, setLogoSuccess] = useState(false)
+  const [activeB2BTheme, setActiveB2BTheme] = useState<B2BThemeId>(() => getStoredB2BTheme())
+  const [themeSavedMsg, setThemeSavedMsg] = useState(false)
+
+  useEffect(() => {
+    if (business?.b2bTheme && isValidB2BTheme(business.b2bTheme)) {
+      setActiveB2BTheme(business.b2bTheme)
+      applyB2BTheme(business.b2bTheme, true)
+    }
+  }, [business?.b2bTheme])
+
+  const handleSelectB2BTheme = async (themeId: B2BThemeId) => {
+    setActiveB2BTheme(themeId)
+    applyB2BTheme(themeId, true)
+    if (!isDemoMode && business?.id) {
+      const ok = await updateStorefrontConfig({ b2bTheme: themeId })
+      if (ok) {
+        setThemeSavedMsg(true)
+        window.setTimeout(() => setThemeSavedMsg(false), 2400)
+      }
+    } else {
+      setThemeSavedMsg(true)
+      window.setTimeout(() => setThemeSavedMsg(false), 2400)
+    }
+  }
 
   useEffect(() => {
     if (business) {
@@ -2517,196 +2549,28 @@ export const CockpitPage: React.FC<CockpitProps> = ({
           </main>
         )}
 
-        {/* ── FINANZAS ────────────────────────────────────────── */}
+        {/* ── FINANZAS Y CONTABILIDAD ─────────────────────────── */}
         {section === 'contabilidad' && (
-          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-8 overflow-auto space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-bold text-white">Finanzas y cobros</h2>
-                <p className="text-xs text-[#8B93A7] mt-0.5">Resumen financiero de los últimos {analytics.period_days} días</p>
-              </div>
-              <div className="flex items-center gap-1.5 glass-subcard p-1 rounded-xl">
-                {([7, 30, 90] as const).map(d => (
-                  <button
-                    key={d}
-                    type="button"
-                    onClick={() => setPeriodDays(d)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                      periodDays === d ? 'bg-[#D8B25A] text-[#0B0C10]' : 'text-[#8B93A7] hover:text-white'
-                    }`}
-                  >
-                    {d}d
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* CLABE */}
-            <div className="glass-card rounded-2xl p-5 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <p className="text-sm font-bold text-white">Cuenta bancaria receptora (CLABE)</p>
-                  <p className="text-xs text-[#8B93A7]">
-                    {business?.speiBankName || 'Banco por configurar'} · {business?.speiBeneficiary || business?.name}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setSection('perfil')}
-                    className="px-3 py-1.5 rounded-xl btn-glass text-xs font-semibold text-[#C7CFDF] hover:text-white cursor-pointer"
-                  >
-                    Configurar banco y reglas SPEI
-                  </button>
-                  {!editingClabe && (
-                    <button
-                      onClick={() => setEditingClabe(true)}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl btn-glass text-xs font-semibold text-[#E8C875] cursor-pointer"
-                    >
-                      <Pencil className="w-3.5 h-3.5" /> Editar CLABE
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {editingClabe ? (
-                <div className="flex flex-wrap items-center gap-2.5 glass-input p-3 rounded-xl">
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={18}
-                    value={clabeInput}
-                    onChange={e => setClabeInput(e.target.value.replace(/\D/g, '').slice(0, 18))}
-                    placeholder="Ingresa los 18 dígitos de tu CLABE"
-                    className="bg-transparent text-sm font-mono text-white outline-none flex-1 min-w-[200px]"
-                  />
-                  <button
-                    onClick={handleSaveClabe}
-                    disabled={savingConfig}
-                    className="px-3.5 py-1.5 rounded-lg btn-gold text-xs cursor-pointer"
-                  >
-                    Guardar
-                  </button>
-                  <button
-                    onClick={() => setEditingClabe(false)}
-                    className="px-3.5 py-1.5 rounded-lg btn-glass text-white text-xs font-semibold cursor-pointer"
-                  >
-                    Cancelar
-                  </button>
-                </div>
-              ) : (
-                <div className="glass-subcard p-3.5 rounded-xl flex items-center justify-between">
-                  <span className="font-mono text-white text-sm tracking-wider">
-                    {business?.speiClabe || business?.clabePayout || 'Sin CLABE configurada'}
-                  </span>
-                  {clabeSaved && <span className="text-xs text-emerald-400 font-semibold">Actualizado</span>}
-                </div>
-              )}
-            </div>
-
-            {/* Plan de implementación (solo si aplica al negocio) */}
-            {Number(analytics.setup_total_amount ?? 0) > 0 && (
-              <div className="glass-card-gold rounded-2xl p-5 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="text-[11px] font-semibold text-[#D8B25A] uppercase tracking-wider">
-                      Plan {analytics.maintenance_plan === 'fixed' ? 'Fijo mensual' : 'Flexible por reserva'}
-                    </p>
-                    <h3 className="text-base font-bold text-white">
-                      Activación de plataforma (${Number(analytics.setup_total_amount ?? 0).toLocaleString()} MXN)
-                    </h3>
-                  </div>
-                  <span className="px-3 py-1 rounded-full text-xs font-bold bg-[#D8B25A]/15 text-[#E8C875] border border-[#D8B25A]/35 tabular-nums">
-                    {Number(analytics.setup_progress_pct ?? 0)}% cubierto
-                  </span>
-                </div>
-
-                <div className="h-2.5 rounded-full bg-white/[0.06] overflow-hidden">
-                  <div
-                    className="h-full bg-gradient-to-r from-[#D8B25A] to-emerald-400 transition-all duration-500"
-                    style={{ width: `${Math.min(100, Number(analytics.setup_progress_pct ?? 0))}%` }}
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs tabular-nums">
-                  <div className="glass-subcard rounded-xl p-3">
-                    <p className="text-[#8B93A7]">
-                      Abonado (${Number(analytics.setup_installment_per_booking ?? 0)}/cita)
-                    </p>
-                    <p className="text-base font-bold text-emerald-400 mt-0.5">
-                      ${Number(analytics.setup_paid_amount ?? 0).toLocaleString()} MXN
-                    </p>
-                  </div>
-                  <div className="glass-subcard rounded-xl p-3">
-                    <p className="text-[#8B93A7]">Saldo pendiente</p>
-                    <p className="text-base font-bold text-[#E8C875] mt-0.5">
-                      ${Math.max(0, Number(analytics.setup_total_amount ?? 0) - Number(analytics.setup_paid_amount ?? 0)).toLocaleString()} MXN
-                    </p>
-                  </div>
-                  <div className="glass-subcard rounded-xl p-3">
-                    <p className="text-[#8B93A7]">Neto actual por anticipo</p>
-                    <p className="text-base font-bold text-white mt-0.5">
-                      ${Number(analytics.current_net_per_deposit ?? 0).toLocaleString()} MXN
-                    </p>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Transferencias directas */}
-            <div className="glass-card rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-400/30 flex items-center justify-center shrink-0">
-                  <Landmark className="w-5 h-5 text-amber-300" />
-                </div>
-                <div>
-                  <p className="text-[11px] font-semibold text-amber-300 uppercase tracking-wider">
-                    Balance por transferencias directas
-                  </p>
-                  <h3 className="text-sm font-bold text-white tabular-nums mt-0.5">
-                    Saldo en cuenta: ${Number(analytics.platform_balance_due ?? business?.platformBalanceDue ?? 0).toLocaleString()} MXN
-                  </h3>
-                  <p className="text-xs text-[#8B93A7] mt-0.5 leading-snug">
-                    {business?.cardEnabled === false
-                      ? 'En modo Solo SPEI recibes el 100% directo en tu banco; aquí se registra el saldo de comisiones de plataforma para tu corte semanal.'
-                      : `Cuando tus ${personality.clientPlural.toLowerCase()} pagan por transferencia directa a tu cuenta, la cuota correspondiente se compensa automáticamente en los siguientes anticipos con tarjeta.`}
-                  </p>
-                </div>
-              </div>
-              <div className="text-left sm:text-right shrink-0 tabular-nums">
-                <span className="text-[11px] font-medium text-[#8B93A7] block">Por validar</span>
-                <span className="text-base font-bold text-[#E8C875]">{analytics.pending_spei_count ?? 0} citas</span>
-              </div>
-            </div>
-
-            {/* Balance detallado */}
-            <div className="glass-card rounded-2xl p-5">
-              <div className="flex items-center justify-between mb-4">
-                <p className="text-sm font-bold text-white">Desglose financiero ({analytics.period_days} días)</p>
-                <span className="px-3 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">
-                  Actualizado
-                </span>
-              </div>
-              {[
-                { label: 'Ingresos brutos totales (citas activas)', value: `$${analytics.total_revenue.toLocaleString()} MXN`, color: 'text-white' },
-                { label: 'Anticipos brutos recibidos', value: `$${Number(analytics.gross_deposits ?? analytics.deposits_received).toLocaleString()} MXN`, color: 'text-emerald-400' },
-                ...(Number(analytics.total_maintenance_fees ?? 0) > 0
-                  ? [{ label: 'Cuota de operación de plataforma', value: `-$${Number(analytics.total_maintenance_fees ?? 0).toLocaleString()} MXN`, color: 'text-amber-300' }]
-                  : []),
-                ...(Number(analytics.total_setup_installments ?? 0) > 0
-                  ? [{ label: 'Abono a activación', value: `-$${Number(analytics.total_setup_installments ?? 0).toLocaleString()} MXN`, color: 'text-[#E8C875]' }]
-                  : []),
-                { label: `Neto para tu ${personality.venueNoun} (anticipos)`, value: `$${Number(analytics.net_business_deposits ?? 0).toLocaleString()} MXN`, color: 'text-emerald-400' },
-                { label: `Saldo pendiente por cobrar en ${personality.venueNoun}`, value: `$${analytics.remaining_receivable.toLocaleString()} MXN`, color: 'text-white' },
-                { label: 'Ticket promedio', value: `$${analytics.avg_ticket.toLocaleString()} MXN`, color: 'text-white' },
-                { label: 'Completadas · Canceladas · Inasistencias', value: `${analytics.completed_count} · ${analytics.cancelled_count} · ${analytics.no_show_count ?? 0}`, color: 'text-[#9AA3B8]' },
-              ].map(r => (
-                <div key={r.label} className="flex items-center justify-between py-3 border-b border-white/[0.07] last:border-0 gap-3">
-                  <span className="text-xs sm:text-sm text-[#8B93A7]">{r.label}</span>
-                  <span className={`text-xs sm:text-sm font-bold tabular-nums shrink-0 ${r.color}`}>{r.value}</span>
-                </div>
-              ))}
-            </div>
+          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-8 overflow-auto">
+            <Suspense fallback={<div className="py-12 text-center text-xs text-[#8B93A7]">Cargando contabilidad y reportes...</div>}>
+              <FinanceAccountingSection
+                business={business}
+                analytics={analytics}
+                periodDays={periodDays}
+                onChangePeriodDays={setPeriodDays}
+                inventoryItems={inventoryItems}
+                personality={personality}
+                isDemoMode={isDemoMode}
+                editingClabe={editingClabe}
+                setEditingClabe={setEditingClabe}
+                clabeInput={clabeInput}
+                setClabeInput={setClabeInput}
+                savingConfig={savingConfig}
+                clabeSaved={clabeSaved}
+                onSaveClabe={handleSaveClabe}
+                onOpenBankConfig={() => setSection('perfil')}
+              />
+            </Suspense>
           </main>
         )}
 
@@ -2777,6 +2641,114 @@ export const CockpitPage: React.FC<CockpitProps> = ({
           <main className="flex-1 p-4 md:p-6 pb-24 md:pb-8 overflow-auto space-y-5">
             <h2 className="text-lg font-bold text-white">Ajustes del negocio</h2>
 
+            {/* Apariencia del panel B2B (5 temas premium) */}
+            <div className="glass-card rounded-2xl p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                    <Palette className="w-4 h-4 text-[#D8B25A]" />
+                    <span>Apariencia del panel B2B (5 diseños premium)</span>
+                  </h3>
+                  <p className="text-xs text-[#8B93A7] mt-0.5">
+                    Cambia los colores de todo tu panel al instante. Se guarda en este dispositivo y en tu cuenta.
+                  </p>
+                </div>
+                {themeSavedMsg && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-400/35">
+                    <Check className="w-3.5 h-3.5" /> Tema aplicado y guardado
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
+                {B2B_THEMES.map(theme => {
+                  const isActive = activeB2BTheme === theme.id
+                  const p = theme.preview
+                  return (
+                    <button
+                      key={theme.id}
+                      type="button"
+                      onClick={() => void handleSelectB2BTheme(theme.id)}
+                      className={`text-left rounded-2xl p-3 border transition cursor-pointer group ${
+                        isActive
+                          ? 'ring-2 ring-offset-0'
+                          : 'hover:-translate-y-0.5'
+                      }`}
+                      style={{
+                        backgroundColor: p.card,
+                        borderColor: isActive ? p.accent : p.border,
+                        boxShadow: isActive ? `0 0 0 1px ${p.accent}, 0 8px 20px rgba(0,0,0,0.28)` : 'none',
+                      }}
+                    >
+                      {/* Mini mockup preview */}
+                      <div
+                        className="rounded-xl overflow-hidden border h-20 mb-2.5 flex"
+                        style={{ backgroundColor: p.bg, borderColor: p.border }}
+                      >
+                        <div
+                          className="w-6 shrink-0 border-r p-1 flex flex-col gap-1"
+                          style={{ backgroundColor: p.sidebar, borderColor: p.border }}
+                        >
+                          <div className="w-full h-1.5 rounded-full" style={{ backgroundColor: p.accent }} />
+                          <div className="w-full h-1 rounded-full opacity-40" style={{ backgroundColor: p.muted }} />
+                          <div className="w-full h-1 rounded-full opacity-30" style={{ backgroundColor: p.muted }} />
+                          <div className="w-full h-1 rounded-full opacity-25" style={{ backgroundColor: p.muted }} />
+                        </div>
+                        <div className="flex-1 p-1.5 flex flex-col justify-between">
+                          <div className="flex items-center justify-between">
+                            <div className="h-1.5 w-10 rounded-full opacity-80" style={{ backgroundColor: p.text }} />
+                            <div className="h-2.5 w-6 rounded-full" style={{ backgroundColor: p.accent }} />
+                          </div>
+                          <div className="grid grid-cols-2 gap-1">
+                            <div
+                              className="h-8 rounded-md border p-1 flex flex-col justify-between"
+                              style={{ backgroundColor: p.card, borderColor: p.border }}
+                            >
+                              <div className="h-1 w-6 rounded-full opacity-50" style={{ backgroundColor: p.muted }} />
+                              <div className="h-1.5 w-8 rounded-full" style={{ backgroundColor: p.accentHi }} />
+                            </div>
+                            <div
+                              className="h-8 rounded-md border p-1 flex flex-col justify-between"
+                              style={{ backgroundColor: p.card, borderColor: p.border }}
+                            >
+                              <div className="h-1 w-5 rounded-full opacity-50" style={{ backgroundColor: p.muted }} />
+                              <div className="h-1.5 w-7 rounded-full opacity-75" style={{ backgroundColor: p.text }} />
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span
+                          className="text-xs font-bold truncate"
+                          style={{ color: p.text }}
+                        >
+                          {theme.name}
+                        </span>
+                        {isActive && (
+                          <span
+                            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold shrink-0"
+                            style={{
+                              backgroundColor: p.accent,
+                              color: theme.mode === 'light' ? '#FFFFFF' : '#060A14',
+                            }}
+                          >
+                            <Check className="w-2.5 h-2.5" /> Activo
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[10px] font-semibold mt-0.5" style={{ color: p.accentHi }}>
+                        {theme.badge}
+                      </p>
+                      <p className="text-[10px] mt-1 leading-snug" style={{ color: p.muted }}>
+                        {theme.tagline}
+                      </p>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
             {/* Portada */}
             <div className="glass-card rounded-2xl p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -2809,7 +2781,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 </div>
               )}
 
-              <div className="relative h-44 rounded-2xl overflow-hidden border border-white/10 bg-[#12141A] flex flex-col justify-end p-5">
+              <div data-preserve-dark className="relative h-44 rounded-2xl overflow-hidden border border-white/10 bg-[#12141A] flex flex-col justify-end p-5">
                 {business?.bannerUrl && (
                   business.bannerMediaType === 'video' ? (
                     <video src={business.bannerUrl} autoPlay muted loop playsInline className="absolute inset-0 w-full h-full object-cover opacity-65" />
@@ -2818,12 +2790,12 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   )
                 )}
                 <div className="absolute inset-0 bg-gradient-to-t from-[#0B0C10] via-transparent to-transparent opacity-90" />
-                <div className="relative z-10">
+                <div className="relative z-10" data-preserve-dark>
                   <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#D8B25A] text-[#0B0C10] text-[10px] font-bold mb-1">
                     Vista previa de portada
                   </span>
-                  <p className="text-white font-bold text-lg">{editName || 'Tu negocio'}</p>
-                  <p className="text-[#C7CFDF] text-xs">{editSubtitle || personality.description}</p>
+                  <p className="text-white font-bold text-lg" data-preserve-dark>{editName || 'Tu negocio'}</p>
+                  <p className="text-[#C7CFDF] text-xs" data-preserve-dark>{editSubtitle || personality.description}</p>
                 </div>
               </div>
             </div>
@@ -2894,7 +2866,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   <div>
                     <p className="text-sm font-bold text-white flex items-center gap-1.5">
                       <Navigation className="w-4 h-4 text-[#D8B25A]" />
-                      <span>Ubicación exacta para mapas (Google Maps y Waze)</span>
+                      <span>Ubicación exacta para mapas (Google Maps / Apple Maps)</span>
                     </p>
                     <p className="text-xs text-[#8B93A7]">
                       Permite que tus clientes lleguen directo a tu puerta desde la app.

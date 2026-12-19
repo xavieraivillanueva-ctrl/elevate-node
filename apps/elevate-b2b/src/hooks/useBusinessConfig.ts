@@ -38,6 +38,7 @@ export interface BusinessConfig {
   logoUrl?: string
   primaryColor?: string
   accentColor?: string
+  b2bTheme?: string
   ctaText?: string
   promoBanners?: PromoBanner[]
   workingHours: WorkingHours
@@ -91,6 +92,7 @@ function mapRowToBusinessConfig(data: any): BusinessConfig {
     logoUrl: theme.logo_url || undefined,
     primaryColor: theme.primary_color || undefined,
     accentColor: theme.accent_color || undefined,
+    b2bTheme: typeof theme.b2b_theme === 'string' ? theme.b2b_theme : undefined,
     ctaText: theme.cta_text || undefined,
     promoBanners: Array.isArray(theme.banners) ? theme.banners : [],
     workingHours: data.working_hours || DEFAULT_WORKING_HOURS,
@@ -531,6 +533,7 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
   const updateStorefrontConfig = async (config: {
     primaryColor?: string
     accentColor?: string
+    b2bTheme?: string
     ctaText?: string
     logoUrl?: string
     bannerUrl?: string
@@ -550,6 +553,7 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
         ...(currentData?.theme_config || {}),
         ...(config.primaryColor ? { primary_color: config.primaryColor } : {}),
         ...(config.accentColor ? { accent_color: config.accentColor } : {}),
+        ...(config.b2bTheme ? { b2b_theme: config.b2bTheme } : {}),
         ...(config.ctaText ? { cta_text: config.ctaText } : {}),
         ...(config.logoUrl !== undefined ? { logo_url: config.logoUrl } : {}),
         ...(config.bannerUrl ? { banner_url: config.bannerUrl } : {}),
@@ -567,6 +571,7 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
         ...prev,
         primaryColor: config.primaryColor ?? prev.primaryColor,
         accentColor: config.accentColor ?? prev.accentColor,
+        b2bTheme: config.b2bTheme ?? prev.b2bTheme,
         ctaText: config.ctaText ?? prev.ctaText,
         logoUrl: config.logoUrl ?? prev.logoUrl,
         bannerUrl: config.bannerUrl ?? prev.bannerUrl,
@@ -577,6 +582,7 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
         ...b,
         primaryColor: config.primaryColor ?? b.primaryColor,
         accentColor: config.accentColor ?? b.accentColor,
+        b2bTheme: config.b2bTheme ?? b.b2bTheme,
         ctaText: config.ctaText ?? b.ctaText,
         logoUrl: config.logoUrl ?? b.logoUrl,
         bannerUrl: config.bannerUrl ?? b.bannerUrl,
