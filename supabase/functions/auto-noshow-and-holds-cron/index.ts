@@ -71,7 +71,8 @@ serve(async (req) => {
 
     for (const appt of candidates || []) {
       const graceMins = Number((appt as any).businesses?.noshow_grace_minutes ?? 20)
-      const slot = appt.time_slot && /^\d{2}:\d{2}$/.test(appt.time_slot) ? appt.time_slot : '00:00'
+      if (!appt.time_slot || !/^\d{2}:\d{2}$/.test(appt.time_slot)) continue
+      const slot = appt.time_slot
       const startMs = new Date(`${appt.appointment_date}T${slot}:00-06:00`).getTime()
       if (!Number.isFinite(startMs)) continue
       const deadlineMs = startMs + graceMins * 60 * 1000
@@ -92,11 +93,14 @@ serve(async (req) => {
           } catch (stripeErr: any) {
             captureError = stripeErr?.message || 'capture_failed'
             console.error(`⚠️ Error capturando No-Show PI ${piId}:`, captureError)
+            // Do not mark no_show if Stripe capture failed so cron retries on next run
+            noShowProcessed.push({ id: appt.id, captured: false, captureError })
+            continue
           }
         }
 
         const nowIso = new Date().toISOString()
-        await supabaseAdmin
+        const { data: updatedRows, error: updErr } = await supabaseAdmin
           .from('appointments')
           .update({
             status: 'no_show',
@@ -105,10 +109,19 @@ serve(async (req) => {
             cancellation_reason: `No-Show automático (${graceMins} min sin check-in)`,
           })
           .eq('id', appt.id)
+          .eq('status', 'confirmada')
+          .is('checked_in_at', null)
+          .select('id')
+
+        if (updErr || !updatedRows || updatedRows.length === 0) {
+          continue
+        }
 
         if (captured) {
-          await supabaseAdmin.rpc('apply_setup_installment', { p_appointment_id: appt.id })
-          await supabaseAdmin.rpc('apply_spei_compensation', { p_appointment_id: appt.id })
+          const { error: setupErr } = await supabaseAdmin.rpc('apply_setup_installment', { p_appointment_id: appt.id })
+          if (setupErr) console.error('⚠️ apply_setup_installment error:', setupErr.message)
+          const { error: compErr } = await supabaseAdmin.rpc('apply_spei_compensation', { p_appointment_id: appt.id })
+          if (compErr) console.error('⚠️ apply_spei_compensation error:', compErr.message)
         }
 
         const svcName = (appt as any).services?.name || 'tu servicio'
@@ -159,7 +172,7 @@ serve(async (req) => {
     for (const sAppt of expiredSpeis || []) {
       const holdMins = Number((sAppt as any).businesses?.spei_hold_minutes ?? 60)
       if (!dryRun) {
-        await supabaseAdmin
+        const { data: expiredRows, error: expErr } = await supabaseAdmin
           .from('appointments')
           .update({
             status: 'cancelada',
@@ -167,6 +180,14 @@ serve(async (req) => {
             cancellation_reason: `Apartado SPEI expirado (${holdMins} min sin comprobante)`,
           })
           .eq('id', sAppt.id)
+          .eq('status', 'confirmada')
+          .eq('payment_status', 'pending_spei')
+          .is('spei_receipt_url', null)
+          .select('id')
+
+        if (expErr || !expiredRows || expiredRows.length === 0) {
+          continue
+        }
 
         const bizName = (sAppt as any).businesses?.name || 'el estudio'
         await notifyAndPush(supabaseAdmin, {

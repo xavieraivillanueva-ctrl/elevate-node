@@ -358,6 +358,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   }
 
   const handleBookFromExpress = (svc: Service) => {
+    if (!biz.isOpen) return
     setExpressService(null)
     setExpressZoomIndex(null)
     setSelectedService(svc)
@@ -396,6 +397,24 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
 
   const getRetouchChildren = (baseId: string) =>
     biz.services.filter(s => s.parentServiceId === baseId && (s.serviceKind === 'retouch_2w' || s.serviceKind === 'retouch_3w'))
+
+  // Reset eligibility & claim toggle whenever the user opens a different base service
+  useEffect(() => {
+    setEligibility(null)
+    setClaimExistingSet(false)
+  }, [expandedBaseService?.id])
+
+  // Advance default date when liveBiz workingHours finish loading if current default date is closed
+  useEffect(() => {
+    if (!liveBiz?.workingHours) return
+    const current = getDaySchedule(selectedDateStr, liveBiz.workingHours)
+    if (!current.active) {
+      const nextOpen = dateSlots.find(s => s.isAvailable)
+      if (nextOpen && nextOpen.fullDateStr !== selectedDateStr) {
+        setSelectedDateStr(nextOpen.fullDateStr)
+      }
+    }
+  }, [liveBiz?.id, liveBiz?.workingHours, dateSlots, selectedDateStr])
 
   useEffect(() => {
     const clean = clientPhone.replace(/\D/g, '')
@@ -447,7 +466,24 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   const speiRemainingAmount = Math.max(0, Math.round((fullPrice - speiAmountToPay) * 100) / 100)
   const cancelWindowHours = biz.cancellationWindowHours ?? 24
 
-  const selectedSlot = dateSlots.find(s => s.fullDateStr === selectedDateStr) || dateSlots[0]
+  const selectedSlot: DateSlot = useMemo(() => {
+    const existing = dateSlots.find(s => s.fullDateStr === selectedDateStr)
+    if (existing) return existing
+    if (/^\d{4}-\d{2}-\d{2}$/.test(selectedDateStr)) {
+      const [yy, mm, dd] = selectedDateStr.split('-').map(Number)
+      const d = new Date(yy, (mm || 1) - 1, dd || 1)
+      const daysShort = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
+      const months = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
+      return {
+        dayNumber: d.getDate(),
+        dayName: daysShort[d.getDay()],
+        monthName: months[d.getMonth()],
+        fullDateStr: selectedDateStr,
+        isAvailable: getDaySchedule(selectedDateStr, biz.workingHours).active,
+      }
+    }
+    return dateSlots[0]
+  }, [dateSlots, selectedDateStr, biz.workingHours])
 
   const captureModePreview: 'manual' | 'automatic' = useMemo(() => {
     if (!selectedSlot?.fullDateStr || !selectedTime) return 'automatic'
@@ -557,8 +593,8 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
 
   const handleConfirmPayAtVenue = async () => {
     if (!selectedService || !selectedStaff || !selectedTime) return
-    if (!clientName.trim() || !clientPhone.trim()) {
-      setSlotConflictMsg('Por favor ingresa tu nombre y teléfono.')
+    if (clientName.trim().length < 2 || clientPhone.replace(/\D/g, '').length < 10) {
+      setSlotConflictMsg('Por favor ingresa tu nombre completo y teléfono válido (10 dígitos).')
       return
     }
     setSlotConflictMsg(null)
@@ -596,8 +632,8 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
 
   const handleConfirmSpeiDirect = async () => {
     if (!selectedService || !selectedStaff || !selectedTime) return
-    if (!clientName.trim() || !clientPhone.trim()) {
-      setSlotConflictMsg('Por favor ingresa tu nombre y teléfono.')
+    if (clientName.trim().length < 2 || clientPhone.replace(/\D/g, '').length < 10) {
+      setSlotConflictMsg('Por favor ingresa tu nombre completo y teléfono válido (10 dígitos).')
       return
     }
     setSpeiBusy(true)
@@ -612,7 +648,8 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
       }
 
       let uploadedReceiptUrl = speiReceiptUrl
-      if (speiFile && UUID_REGEX.test(biz.id)) {
+      // Only upload if user selected a file AND we haven't already uploaded this exact attempt
+      if (speiFile && !uploadedReceiptUrl && UUID_REGEX.test(biz.id)) {
         const ext = speiFile.name.split('.').pop()?.toLowerCase() || 'jpg'
         const path = `spei-receipts/${biz.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`
         const { error: upErr } = await supabase.storage
@@ -1083,16 +1120,13 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                         ? group.items.map(svc => renderServiceGridCard(svc, 's1-grid'))
                         : group.items.map(svc => {
                   const children = getRetouchChildren(svc.id)
-                  const isExpanded = expandedBaseService?.id === svc.id
-                  const retouch2w = children.find(c => c.serviceKind === 'retouch_2w')
-                  const retouch3w = children.find(c => c.serviceKind === 'retouch_3w')
 
                   const btnEl = (
                     <button
                       type="button"
                       onClick={() => openServiceExpress(svc, null)}
                       className={`card-hover ${svc.isVip ? 'bg-white/95 rounded-[15.5px]' : 'glass-card-light rounded-2xl'} w-full p-4 text-left flex items-center gap-3.5 transition cursor-pointer active:scale-[0.99] ${
-                        !svc.isVip && (isExpanded || selectedService?.id === svc.id) ? 'border-[#0A1628]/40' : ''
+                        !svc.isVip && selectedService?.id === svc.id ? 'border-[#0A1628]/40' : ''
                       }`}
                     >
                       {svc.mediaUrl ? (
@@ -1142,123 +1176,15 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                       <div className="text-right shrink-0 tabular-nums">
                         <p className="text-base font-bold text-[#0A1628]">${svc.price.toLocaleString()} MXN</p>
                         <p className="text-[11px] font-semibold mt-0.5" style={{ color: '#9E7312' }}>
-                          {children.length > 0 ? (isExpanded ? 'Ocultar' : 'Ver opciones') : 'Elegir →'}
+                          {children.length > 0 ? 'Ver opciones →' : 'Elegir →'}
                         </p>
                       </div>
                     </button>
                   )
 
                   return (
-                    <div key={svc.id} className="space-y-2">
+                    <div key={svc.id}>
                       {svc.isVip ? <div className="fx-vip-border shadow-sm">{btnEl}</div> : btnEl}
-
-                      {isExpanded && children.length > 0 && (
-                        <div className="glass-card-light rounded-2xl p-4 space-y-3 border-[#0A1628]/15">
-                          <p className="text-xs font-bold text-[#0A1628]">
-                            Elige la modalidad para {svc.name}
-                          </p>
-
-                          {isRenewalRequired && (
-                            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-900 space-y-1">
-                              <p className="font-bold flex items-center gap-1.5">
-                                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                                <span>Renovación requerida ({eligibility?.days_since_full_set ?? 90}+ días desde tu último set)</span>
-                              </p>
-                              <p className="leading-relaxed">
-                                Han pasado más de 3 meses desde tu última aplicación completa; corresponde realizar una renovación completa para cuidar la retención y el resultado.
-                              </p>
-                            </div>
-                          )}
-
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                            <button
-                              type="button"
-                              onClick={() => handlePickVariant(svc)}
-                              style={isRenewalRequired ? { backgroundColor: primaryCol, color: primaryTextCol } : undefined}
-                              className={`rounded-2xl border p-3.5 text-center flex flex-col items-center justify-between min-h-[98px] transition cursor-pointer ${
-                                isRenewalRequired
-                                  ? 'shadow-md'
-                                  : 'bg-white/75 hover:bg-[#0A1628] hover:text-white text-[#0A1628] border-[#0A1628]/12'
-                              }`}
-                            >
-                              <span className="text-[11px] font-bold leading-tight">
-                                {isRenewalRequired ? 'Renovación / Set nuevo' : 'Aplicación nueva'}
-                              </span>
-                              <span className="text-base font-bold text-[#C89624] tabular-nums">
-                                ${svc.price.toLocaleString()}
-                              </span>
-                              <span className="text-[10px] opacity-75">{svc.durationMinutes} min</span>
-                            </button>
-
-                            {retouch2w && (
-                              <button
-                                type="button"
-                                disabled={!retouchUnlocked || isRenewalRequired}
-                                onClick={() => retouchUnlocked && !isRenewalRequired && handlePickVariant(retouch2w)}
-                                className={`rounded-2xl border p-3.5 text-center flex flex-col items-center justify-between min-h-[98px] transition ${
-                                  retouchUnlocked && !isRenewalRequired
-                                    ? 'bg-white/75 hover:bg-[#0A1628] hover:text-white text-[#0A1628] border-[#0A1628]/12 cursor-pointer'
-                                    : 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-70'
-                                }`}
-                              >
-                                <span className="text-[11px] font-bold leading-tight flex items-center gap-1">
-                                  {(!retouchUnlocked || isRenewalRequired) && <Lock className="w-3 h-3 shrink-0" />}
-                                  <span>Retoque 2 semanas</span>
-                                </span>
-                                <span className="text-base font-bold text-[#C89624] tabular-nums">
-                                  ${retouch2w.price.toLocaleString()}
-                                </span>
-                                <span className="text-[10px] opacity-75">{retouch2w.durationMinutes} min</span>
-                              </button>
-                            )}
-
-                            {retouch3w && (
-                              <button
-                                type="button"
-                                disabled={!retouchUnlocked || isRenewalRequired}
-                                onClick={() => retouchUnlocked && !isRenewalRequired && handlePickVariant(retouch3w)}
-                                className={`rounded-2xl border p-3.5 text-center flex flex-col items-center justify-between min-h-[98px] transition ${
-                                  retouchUnlocked && !isRenewalRequired
-                                    ? 'bg-white/75 hover:bg-[#0A1628] hover:text-white text-[#0A1628] border-[#0A1628]/12 cursor-pointer'
-                                    : 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-70'
-                                }`}
-                              >
-                                <span className="text-[11px] font-bold leading-tight flex items-center gap-1">
-                                  {(!retouchUnlocked || isRenewalRequired) && <Lock className="w-3 h-3 shrink-0" />}
-                                  <span>Retoque 3 semanas</span>
-                                </span>
-                                <span className="text-base font-bold text-[#C89624] tabular-nums">
-                                  ${retouch3w.price.toLocaleString()}
-                                </span>
-                                <span className="text-[10px] opacity-75">{retouch3w.durationMinutes} min</span>
-                              </button>
-                            )}
-                          </div>
-
-                          {eligStatus === 'new_client' && (
-                            <div className="pt-1 flex flex-col gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => setClaimExistingSet(v => !v)}
-                                className="text-xs font-semibold text-[#0A1628] underline text-left flex items-center gap-1.5 cursor-pointer"
-                              >
-                                <Info className="w-3.5 h-3.5 text-[#C89624]" />
-                                <span>
-                                  {claimExistingSet
-                                    ? 'Ocultar retoques (primera vez)'
-                                    : `¿Ya tienes aplicación previa con ${biz.name}? Habilitar retoques`}
-                                </span>
-                              </button>
-                              {claimExistingSet && (
-                                <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 font-medium flex items-center gap-1.5">
-                                  <Info className="w-3.5 h-3.5 shrink-0" />
-                                  <span>Sujeto a valoración al llegar (confirmamos estado y retención de tu aplicación actual).</span>
-                                </p>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      )}
                     </div>
                   )
                       })}
@@ -1273,6 +1199,24 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
           {step === 'step2' && (
             <div className="space-y-4">
               <h2 className="text-lg font-bold text-[#0A1628]">Elige a tu {staffTerm.toLowerCase()}</h2>
+              {biz.staff.length === 0 ? (
+                <div className="glass-card-light rounded-2xl p-6 text-center space-y-3">
+                  <AlertTriangle className="w-8 h-8 text-amber-600 mx-auto" />
+                  <p className="text-sm font-bold text-[#0A1628]">
+                    Sin {staffTerm.toLowerCase()}s disponibles en este momento
+                  </p>
+                  <p className="text-xs text-[#5C6D85]">
+                    Este estudio aún no ha publicado especialistas activas para reservar en línea.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setStep('step1')}
+                    className="px-5 py-2.5 rounded-xl bg-[#0A1628] text-[#F4D584] text-xs font-bold cursor-pointer"
+                  >
+                    Volver a servicios
+                  </button>
+                </div>
+              ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 {biz.staff.map(sp => {
                   const st = statusConfig[sp.status] || statusConfig.disponible
@@ -1308,6 +1252,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                   )
                 })}
               </div>
+              )}
             </div>
           )}
 
@@ -1384,7 +1329,10 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                     ) : !showWaitlistForm ? (
                       <button
                         type="button"
-                        onClick={() => setShowWaitlistForm(true)}
+                        onClick={() => {
+                          if (!wlPhone.trim() && clientPhone.trim()) setWlPhone(clientPhone.trim())
+                          setShowWaitlistForm(true)
+                        }}
                         className="w-full py-3.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-[#0A1628] font-bold text-sm flex items-center justify-center gap-2 transition shadow-sm cursor-pointer"
                       >
                         <BellRing className="w-4 h-4" />
@@ -1760,7 +1708,20 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                       <input
                         type="file"
                         accept="image/*,.pdf"
-                        onChange={e => setSpeiFile(e.target.files?.[0] || null)}
+                        onChange={e => {
+                          const f = e.target.files?.[0] || null
+                          if (f) {
+                            const validType = f.type.startsWith('image/') || f.type === 'application/pdf'
+                            if (!validType || f.size > 5 * 1024 * 1024) {
+                              setSlotConflictMsg('Sube una imagen o PDF válido de máximo 5 MB.')
+                              e.target.value = ''
+                              return
+                            }
+                            setSlotConflictMsg(null)
+                          }
+                          setSpeiFile(f)
+                          setSpeiReceiptUrl(null)
+                        }}
                         className="hidden"
                       />
                     </label>
@@ -1780,7 +1741,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
 
                   <button
                     type="button"
-                    disabled={speiBusy || bookingState === 'loading' || !clientName.trim() || !clientPhone.trim()}
+                    disabled={speiBusy || bookingState === 'loading' || clientName.trim().length < 2 || clientPhone.replace(/\D/g, '').length < 10}
                     onClick={handleConfirmSpeiDirect}
                     className="btn-cta w-full py-3.5 rounded-xl text-sm flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
                   >
@@ -2345,8 +2306,8 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
               {activePromotions.map(promo => (
                 <div
                   key={promo.id}
-                  onClick={() => setStep('step1')}
-                  className="rounded-2xl border border-[#0A1628]/10 bg-white/85 overflow-hidden cursor-pointer hover:border-[#0A1628]/30 transition shadow-sm"
+                  onClick={() => { if (biz.isOpen) setStep('step1') }}
+                  className={`rounded-2xl border border-[#0A1628]/10 bg-white/85 overflow-hidden transition shadow-sm ${biz.isOpen ? 'cursor-pointer hover:border-[#0A1628]/30' : 'opacity-70 cursor-not-allowed'}`}
                 >
                   {promo.mediaUrl && (
                     <div className="h-36 w-full overflow-hidden bg-slate-900">
@@ -2571,12 +2532,18 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
         {/* CTA Principal */}
         <div>
           <button
-            onClick={() => setStep('step1')}
-            style={{ backgroundColor: primaryCol, color: primaryTextCol }}
-            className="w-full py-4 rounded-2xl text-sm font-bold flex items-center justify-center gap-2.5 shadow-lg hover:opacity-95 active:scale-[0.99] transition cursor-pointer"
+            type="button"
+            disabled={!biz.isOpen}
+            onClick={() => { if (biz.isOpen) setStep('step1') }}
+            style={biz.isOpen ? { backgroundColor: primaryCol, color: primaryTextCol } : undefined}
+            className={`w-full py-4 rounded-2xl text-sm font-bold flex items-center justify-center gap-2.5 shadow-lg transition ${
+              biz.isOpen
+                ? 'hover:opacity-95 active:scale-[0.99] cursor-pointer'
+                : 'bg-slate-200 text-slate-500 cursor-not-allowed shadow-none'
+            }`}
           >
-            <Calendar className="w-4 h-4" style={{ color: accentCol }} />
-            <span>{cleanCtaText}</span>
+            <Calendar className="w-4 h-4" style={biz.isOpen ? { color: accentCol } : undefined} />
+            <span>{biz.isOpen ? cleanCtaText : 'Temporalmente en pausa'}</span>
           </button>
         </div>
 

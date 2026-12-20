@@ -48,6 +48,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [avatarUrl, setAvatarUrl] = useState<string>('')
   const [savingProfile, setSavingProfile] = useState(false)
   const [profileSavedMsg, setProfileSavedMsg] = useState<string | null>(null)
+  const [profileErrorMsg, setProfileErrorMsg] = useState<string | null>(null)
   const avatarInputRef = useRef<HTMLInputElement>(null)
 
   const [installPrompt, setInstallPrompt] = useState<any>(() =>
@@ -88,6 +89,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     e.preventDefault()
     setSavingProfile(true)
     setProfileSavedMsg(null)
+    setProfileErrorMsg(null)
     const cleanPhone = phone.replace(/\D/g, '')
     try {
       if (cleanPhone) localStorage.setItem('elevate_b2c_phone', cleanPhone)
@@ -107,7 +109,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       }
       setTimeout(() => setProfileSavedMsg(null), 3500)
     } catch (err: any) {
-      setProfileSavedMsg(translateUserError(err?.message, 'No se pudieron guardar tus datos.'))
+      setProfileErrorMsg(translateUserError(err?.message, 'No se pudieron guardar tus datos.'))
     } finally {
       setSavingProfile(false)
     }
@@ -116,14 +118,28 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file || !userId) return
+    setProfileErrorMsg(null)
+    setProfileSavedMsg(null)
+    if (!file.type.startsWith('image/') || file.size > 5 * 1024 * 1024) {
+      setProfileErrorMsg('Sube una imagen válida (máximo 5 MB).')
+      return
+    }
     const ext = file.name.split('.').pop()?.toLowerCase() || 'png'
     const path = `avatars/${userId}-${Date.now()}.${ext}`
-    const { error } = await supabase.storage.from('elevate-media').upload(path, file, { upsert: true })
-    if (!error) {
-      const { data } = supabase.storage.from('elevate-media').getPublicUrl(path)
-      setAvatarUrl(data.publicUrl)
-      await supabase.auth.updateUser({ data: { avatar_url: data.publicUrl } })
+    const { error } = await supabase.storage.from('elevate-media').upload(path, file, { contentType: file.type, upsert: true })
+    if (error) {
+      setProfileErrorMsg(translateUserError(error.message, 'No pudimos actualizar tu foto de perfil.'))
+      return
     }
+    const { data } = supabase.storage.from('elevate-media').getPublicUrl(path)
+    setAvatarUrl(data.publicUrl)
+    const { error: updErr } = await supabase.auth.updateUser({ data: { avatar_url: data.publicUrl } })
+    if (updErr) {
+      setProfileErrorMsg(translateUserError(updErr.message, 'La foto se subió pero no se pudo guardar en tu cuenta.'))
+      return
+    }
+    setProfileSavedMsg('Foto de perfil actualizada.')
+    setTimeout(() => setProfileSavedMsg(null), 3000)
   }
 
   const handleEnableNotifications = async () => {
@@ -311,6 +327,11 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                   className="w-full glass-input-light rounded-xl px-3.5 py-2.5 text-sm text-[#5C6D85] outline-none opacity-75"
                 />
               </div>
+            )}
+            {profileErrorMsg && (
+              <p className="text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                {profileErrorMsg}
+              </p>
             )}
             {profileSavedMsg && (
               <p className="text-xs font-semibold text-emerald-700 flex items-center gap-1.5">

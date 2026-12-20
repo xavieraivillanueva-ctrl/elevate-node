@@ -4,6 +4,9 @@ import { DEMO_STAFF } from '../data/demoSandbox'
 import { translateUserError } from '../lib/uiUtils'
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const PUBLIC_STAFF_COLS =
+  'id, business_id, name, role, status, avatar_url, retention_rate, avg_duration_minutes, ' +
+  'qr_claimed, is_online, is_active, last_seen_at, created_at'
 
 export interface StaffSpecialist {
   id: string
@@ -22,7 +25,7 @@ export interface StaffSpecialist {
   lastSeenAt?: string | null
 }
 
-function mapStaffRow(st: any): StaffSpecialist {
+function mapStaffRow(st: any, creds?: { pin?: string | null; qr_pairing_token?: string | null }): StaffSpecialist {
   return {
     id: st.id,
     businessId: st.business_id,
@@ -32,8 +35,8 @@ function mapStaffRow(st: any): StaffSpecialist {
     avatarUrl: st.avatar_url || '',
     retentionRate: Number(st.retention_rate || 0),
     avgDurationMinutes: st.avg_duration_minutes || 45,
-    pin: st.pin || '1234',
-    qrPairingToken: st.qr_pairing_token || null,
+    pin: creds?.pin ?? st.pin ?? null,
+    qrPairingToken: creds?.qr_pairing_token ?? st.qr_pairing_token ?? null,
     qrClaimed: Boolean(st.qr_claimed),
     isOnline: Boolean(st.is_online),
     isActive: st.is_active !== false,
@@ -61,16 +64,25 @@ export function useManageStaff(businessId?: string) {
     setLoading(true)
     setError(null)
     try {
-      const { data, error: sbError } = await supabase
-        .from('staff_specialists')
-        .select('*')
-        .eq('business_id', businessId)
-        .neq('is_active', false)
-        .order('created_at', { ascending: true })
+      const [staffRes, credsRes] = await Promise.all([
+        supabase
+          .from('staff_specialists')
+          .select(PUBLIC_STAFF_COLS)
+          .eq('business_id', businessId)
+          .neq('is_active', false)
+          .order('created_at', { ascending: true }) as unknown as Promise<{ data: any[] | null; error: any }>,
+        supabase.rpc('get_business_staff_credentials', { p_business_id: businessId }),
+      ])
 
-      if (sbError) throw sbError
-      if (data) {
-        setStaff(data.map(mapStaffRow))
+      if (staffRes.error) throw staffRes.error
+      const credsMap = new Map<string, { pin?: string | null; qr_pairing_token?: string | null }>()
+      if (!credsRes.error && Array.isArray(credsRes.data)) {
+        for (const c of credsRes.data) {
+          credsMap.set(c.id, { pin: c.pin, qr_pairing_token: c.qr_pairing_token })
+        }
+      }
+      if (staffRes.data) {
+        setStaff(staffRes.data.map(st => mapStaffRow(st, credsMap.get(st.id))))
       }
     } catch (err: any) {
       setError(translateUserError(err?.message))
@@ -81,7 +93,21 @@ export function useManageStaff(businessId?: string) {
 
   useEffect(() => {
     fetchStaff()
-  }, [fetchStaff])
+
+    if (!businessId || businessId === 'demo-sandbox' || !UUID_REGEX.test(businessId)) return
+    const channel = supabase
+      .channel(`b2b-staff-${businessId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'staff_specialists', filter: `business_id=eq.${businessId}` },
+        () => { void fetchStaff() }
+      )
+      .subscribe()
+
+    return () => {
+      supabase.removeChannel(channel)
+    }
+  }, [businessId, fetchStaff])
 
   const toggleStaffStatus = async (staffId: string, newStatus: 'disponible' | 'ocupado' | 'descanso') => {
     if (businessId === 'demo-sandbox') {
@@ -137,7 +163,8 @@ export function useManageStaff(businessId?: string) {
     setError(null)
     try {
       const cleanPin = (member.pin || '1234').replace(/\D/g, '').slice(0, 4)
-      const { data, error: insertError } = await supabase
+      const assignedPin = cleanPin.length === 4 ? cleanPin : '1234'
+      const { data: rawData, error: insertError } = await supabase
         .from('staff_specialists')
         .insert({
           business_id: member.businessId,
@@ -145,16 +172,24 @@ export function useManageStaff(businessId?: string) {
           role: member.role.trim(),
           avatar_url: member.avatarUrl || null,
           avg_duration_minutes: member.avgDurationMinutes || 45,
-          pin: cleanPin.length === 4 ? cleanPin : '1234',
+          pin: assignedPin,
           status: 'disponible',
           is_active: true,
         })
-        .select()
+        .select(PUBLIC_STAFF_COLS)
         .single()
+      const data = rawData as any
 
       if (insertError) throw insertError
       if (data) {
-        setStaff(prev => [...prev, mapStaffRow(data)])
+        const { data: credsData } = await supabase.rpc('get_business_staff_credentials', {
+          p_business_id: member.businessId,
+        })
+        const matched = Array.isArray(credsData) ? credsData.find((c: any) => c.id === data.id) : null
+        setStaff(prev => [
+          ...prev,
+          mapStaffRow(data, { pin: matched?.pin ?? assignedPin, qr_pairing_token: matched?.qr_pairing_token ?? null }),
+        ])
       }
       return true
     } catch (err: any) {
@@ -192,16 +227,23 @@ export function useManageStaff(businessId?: string) {
         patch.pin = cleanPin
       }
 
-      const { data, error: updateError } = await supabase
+      const { data: rawData, error: updateError } = await supabase
         .from('staff_specialists')
         .update(patch)
         .eq('id', staffId)
-        .select()
+        .select(PUBLIC_STAFF_COLS)
         .single()
+      const data = rawData as any
 
       if (updateError) throw updateError
       if (data) {
-        setStaff(prev => prev.map(s => (s.id === staffId ? mapStaffRow(data) : s)))
+        setStaff(prev =>
+          prev.map(s =>
+            s.id === staffId
+              ? mapStaffRow(data, { pin: patch.pin ?? s.pin ?? null, qr_pairing_token: s.qrPairingToken ?? null })
+              : s
+          )
+        )
       }
       return true
     } catch (err: any) {

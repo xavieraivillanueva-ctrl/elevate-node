@@ -136,7 +136,9 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
   const initializedRef = useRef(false)
   const isOpenRef = useRef(isOpen)
   const popupTimerRef = useRef<number | null>(null)
+  const onNavigateToAgendaRef = useRef(onNavigateToAgenda)
   isOpenRef.current = isOpen
+  onNavigateToAgendaRef.current = onNavigateToAgenda
 
   useEffect(() => {
     setHiddenIds(readHiddenIds(storageKey))
@@ -260,7 +262,13 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
           if (!notif || notif.recipient_role !== 'business') return
           const normalized: AppNotification = isOpenRef.current ? { ...notif, is_read: true } : notif
           if (isOpenRef.current && !notif.is_read) {
-            supabase.from('notifications').update({ is_read: true }).eq('id', notif.id)
+            supabase
+              .from('notifications')
+              .update({ is_read: true })
+              .eq('id', notif.id)
+              .then(({ error: updErr }) => {
+                if (updErr) console.error('Error marcando aviso como leído:', updErr.message)
+              })
             seenIdsRef.current.add(notif.id)
           } else if (!seenIdsRef.current.has(notif.id)) {
             seenIdsRef.current.add(notif.id)
@@ -306,7 +314,7 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
       if (msg.type === 'ELEVATE_PUSH_RECEIVED') {
         void fetchNotifications(true)
       } else if (msg.type === 'ELEVATE_NOTIFICATION_CLICK') {
-        if (onNavigateToAgenda) onNavigateToAgenda()
+        onNavigateToAgendaRef.current?.()
       }
     }
 
@@ -325,7 +333,7 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
       }
       supabase.removeChannel(channel)
     }
-  }, [businessId, fetchNotifications, onUnreadChange, storageKey, triggerAlertPopup, onNavigateToAgenda])
+  }, [businessId, fetchNotifications, onUnreadChange, storageKey, triggerAlertPopup])
 
   // Marcar como leídas automáticamente al abrir el panel de avisos
   useEffect(() => {

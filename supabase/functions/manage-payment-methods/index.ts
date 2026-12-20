@@ -44,12 +44,8 @@ serve(async (req) => {
     const body = await req.json()
     const action = body?.action as 'list' | 'create_setup_intent' | 'detach'
 
-    let customerId = (user.app_metadata?.stripe_customer_id || user.user_metadata?.stripe_customer_id) as string | undefined
-    if (customerId && customerId.startsWith('cus_') && !user.app_metadata?.stripe_customer_id) {
-      await supabaseAdmin.auth.admin.updateUserById(user.id, {
-        app_metadata: { ...(user.app_metadata || {}), stripe_customer_id: customerId },
-      })
-    }
+    // Only trust server-controlled app_metadata.stripe_customer_id (never client-mutable user_metadata)
+    let customerId = user.app_metadata?.stripe_customer_id as string | undefined
     if (!customerId || !customerId.startsWith('cus_')) {
       const customer = await stripe.customers.create({
         email: user.email || undefined,

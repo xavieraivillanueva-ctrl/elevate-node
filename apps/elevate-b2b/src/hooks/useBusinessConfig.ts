@@ -67,6 +67,16 @@ export interface BusinessConfig {
   whatsappPhone?: string
 }
 
+const B2B_BUSINESS_COLS =
+  'id, name, slug, type, subtitle, address, city, latitude, longitude, maps_url, archived_at, ' +
+  'enabled_modules, schedule, is_open, platform_suspended, clabe_payout, theme_config, working_hours, ' +
+  'allow_pay_at_venue, deposit_type, deposit_value, cancellation_window_hours, ' +
+  'booking_fee_amount, booking_fee_payer, maintenance_plan, maintenance_fee_per_booking, ' +
+  'monthly_fixed_fee, setup_total_amount, setup_paid_amount, setup_installment_per_booking, ' +
+  'min_advance_booking_hours, max_advance_booking_days, noshow_grace_minutes, ' +
+  'card_enabled, spei_hold_minutes, spei_enabled, spei_bank_name, spei_clabe, spei_beneficiary, ' +
+  'platform_balance_due'
+
 function mapRowToBusinessConfig(data: any): BusinessConfig {
   const theme = data.theme_config || {}
   const personality = getVerticalPersonality(data.type, theme.vertical_key)
@@ -182,7 +192,7 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
 
       const { data: rows, error: sbError } = await supabase
         .from('businesses')
-        .select('*')
+        .select(B2B_BUSINESS_COLS)
         .in('id', ownedIds)
         .is('archived_at', null)
         .order('created_at', { ascending: false })
@@ -234,7 +244,7 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
       const slugBase = cleanName.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'negocio'
       const slug = `${slugBase}-${userId.slice(0, 6)}`
 
-      const { data: created, error: createErr } = await supabase
+      const { data: rawCreated, error: createErr } = await supabase
         .from('businesses')
         .insert({
           name: cleanName,
@@ -252,8 +262,9 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
             cta_text: personality.defaultCtaText,
           },
         })
-        .select('*')
+        .select(B2B_BUSINESS_COLS)
         .single()
+      const created = rawCreated as any
 
       if (createErr) throw createErr
 
@@ -668,9 +679,12 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
     setSaving(true)
     setError(null)
     try {
-      const minH = Math.max(0, Math.min(24, Math.round(Number(rules.minAdvanceBookingHours || 2))))
-      const maxD = Math.max(1, Math.min(90, Math.round(Number(rules.maxAdvanceBookingDays || 45))))
-      const graceM = Math.max(5, Math.min(60, Math.round(Number(rules.noshowGraceMinutes || 20))))
+      const rawMinH = Number(rules.minAdvanceBookingHours)
+      const minH = Math.max(0, Math.min(24, Math.round(Number.isFinite(rawMinH) ? rawMinH : 2)))
+      const rawMaxD = Number(rules.maxAdvanceBookingDays)
+      const maxD = Math.max(1, Math.min(90, Math.round(Number.isFinite(rawMaxD) ? rawMaxD : 45)))
+      const rawGrace = Number(rules.noshowGraceMinutes)
+      const graceM = Math.max(5, Math.min(60, Math.round(Number.isFinite(rawGrace) ? rawGrace : 20)))
       const { error: updateError } = await supabase
         .from('businesses')
         .update({

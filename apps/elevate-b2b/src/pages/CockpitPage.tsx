@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo, Suspense, lazy } from 'react'
+import React, { useState, useEffect, useRef, useMemo, useCallback, Suspense, lazy } from 'react'
 import { supabase } from '../lib/supabase'
 import { ElevateLogo } from '../components/ElevateLogo'
 import { CategoryIcon } from '../components/CategoryIcon'
@@ -21,7 +21,6 @@ import {
 } from '../data/b2bThemes'
 import { getVerticalPersonality, VERTICAL_LIST, MODULE_META } from '../data/verticalPersonalities'
 import { CATEGORY_PRESETS } from '../data/categoryPresets'
-import { useRealtimeStaff } from '../hooks/useRealtimeStaff'
 import { useBusinessConfig, PromoBanner } from '../hooks/useBusinessConfig'
 import { useManageStaff, type StaffSpecialist } from '../hooks/useManageStaff'
 import { useManageServices } from '../hooks/useManageServices'
@@ -45,7 +44,7 @@ const FinanceAccountingSection = lazy(() => import('../components/FinanceAccount
 
 type Section = 'cockpit' | 'agenda' | 'clientas' | 'escaparate' | 'servicios' | 'staff' | 'contabilidad' | 'inventario' | 'sucursales' | 'perfil' | 'ajustes'
 
-const OWNER_PROTECTED_SECTIONS: Section[] = ['contabilidad', 'clientas', 'sucursales', 'ajustes', 'perfil']
+const OWNER_PROTECTED_SECTIONS: Section[] = ['contabilidad', 'clientas', 'staff', 'sucursales', 'ajustes', 'perfil']
 
 function getStaffInitials(name?: string | null): string {
   const parts = (name || '').trim().split(/\s+/).filter(Boolean)
@@ -111,7 +110,14 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   initialSection = 'cockpit',
   isDemoMode = false,
 }) => {
-  const [section, setSection] = useState<Section>(initialSection)
+  const [teamLockEnabled, setTeamLockEnabled] = useState<boolean>(() => {
+    try { return localStorage.getItem('elevate_b2b_team_lock') === '1' } catch { return false }
+  })
+  const safeInitialSection: Section =
+    teamLockEnabled && !isDemoMode && OWNER_PROTECTED_SECTIONS.includes(initialSection)
+      ? 'agenda'
+      : initialSection
+  const [section, setSection] = useState<Section>(safeInitialSection)
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false)
   const [selectedClientPhone, setSelectedClientPhone] = useState<string | null>(null)
   const [showPreviewModal, setShowPreviewModal] = useState(false)
@@ -119,9 +125,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   const [notifUnread, setNotifUnread] = useState(0)
   const [periodDays, setPeriodDays] = useState<7 | 30 | 90>(30)
   const [demoNotice, setDemoNotice] = useState<string | null>(null)
-  const [teamLockEnabled, setTeamLockEnabled] = useState<boolean>(() => {
-    try { return localStorage.getItem('elevate_b2b_team_lock') === '1' } catch { return false }
-  })
+  const handleNavigateToAgenda = useCallback(() => setSection('agenda'), [])
   const [pinModalOpen, setPinModalOpen] = useState(false)
   const [pinModalMode, setPinModalMode] = useState<'auto' | 'setup' | 'verify'>('auto')
   const [pendingTeamLock, setPendingTeamLock] = useState(false)
@@ -260,7 +264,6 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
   const { promotions } = useManagePromotions(business?.id)
   const { uploadMedia, uploadRichMedia, uploading: uploadingMedia, error: uploadError } = useStorageUpload()
-  const { liveCount } = useRealtimeStaff([], business?.id)
   const { analytics, loading: loadingAnalytics } = useBusinessAnalytics(business?.id, periodDays)
 
   const {
@@ -1006,7 +1009,8 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   const attendanceRate = totalOutcomeCount > 0
     ? `${Math.round((analytics.completed_count / totalOutcomeCount) * 100)}%`
     : 'Sin datos'
-  const effectiveLiveCount = Math.max(analytics.in_progress_count || 0, liveCount)
+  const effectiveLiveCount = analytics.in_progress_count || 0
+  const maskFinancials = teamLockEnabled && !isDemoMode
   const totalApptsBar = Math.max(
     1,
     (analytics.confirmed_count || 0) +
@@ -1180,7 +1184,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
               <button
                 type="button"
-                onClick={() => { setMobileMoreOpen(false); setSection('perfil') }}
+                onClick={() => { setMobileMoreOpen(false); navigateToSection('perfil') }}
                 aria-label="Mi Perfil"
                 className={`flex items-center gap-2 pl-1.5 sm:pl-2 border-l border-[#222631] shrink-0 cursor-pointer hover:opacity-90 min-h-[40px] touch-manipulation ${
                   section === 'perfil' ? 'opacity-100' : ''
@@ -1257,7 +1261,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 isDemoMode={isDemoMode}
                 onOpenClient={(phone) => {
                   setSelectedClientPhone(phone)
-                  setSection('clientas')
+                  navigateToSection('clientas')
                 }}
               />
             </Suspense>
@@ -1329,7 +1333,9 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               <div className="glass-card rounded-2xl p-4">
                 <p className="text-xs font-medium text-[#8B93A7]">Ingresos ({periodDays} días)</p>
                 <p className="text-xl sm:text-2xl font-bold text-emerald-400 mt-1.5 tabular-nums whitespace-nowrap">
-                  {loadingAnalytics ? '...' : (
+                  {maskFinancials ? (
+                    <span className="tracking-widest text-[#9AA3B8]">••••••</span>
+                  ) : loadingAnalytics ? '...' : (
                     <>
                       <AnimatedNumber value={analytics.total_revenue} prefix="$" />{' '}
                       <span className="text-xs sm:text-sm font-semibold opacity-80">MXN</span>
@@ -1337,7 +1343,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   )}
                 </p>
                 <p className="text-[11px] text-[#9AA3B8] mt-1 tabular-nums">
-                  Hoy: ${analytics.today_revenue.toLocaleString()} MXN
+                  {maskFinancials ? 'Protegido por PIN de propietario' : `Hoy: $${analytics.today_revenue.toLocaleString()} MXN`}
                 </p>
               </div>
 
@@ -1347,7 +1353,9 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   {loadingAnalytics ? '...' : <AnimatedNumber value={analytics.total_appointments} />}
                 </p>
                 <p className="text-[11px] text-[#9AA3B8] mt-1 tabular-nums">
-                  Hoy: {analytics.today_appointments} · Promedio: ${analytics.avg_ticket.toLocaleString()}
+                  {maskFinancials
+                    ? `Hoy: ${analytics.today_appointments}`
+                    : `Hoy: ${analytics.today_appointments} · Promedio: $${analytics.avg_ticket.toLocaleString()}`}
                 </p>
               </div>
 
@@ -1444,7 +1452,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   </div>
                   <button
                     type="button"
-                    onClick={() => setSection('contabilidad')}
+                    onClick={() => navigateToSection('contabilidad')}
                     className="text-xs font-semibold text-[#D8B25A] hover:underline cursor-pointer"
                   >
                     Ver finanzas →
@@ -1472,12 +1480,14 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                     <div key={row.label} className="space-y-1">
                       <div className="flex items-center justify-between text-xs">
                         <span className="text-[#C7CFDF]">{row.label}</span>
-                        <span className="font-bold text-white tabular-nums">${row.value.toLocaleString()} MXN</span>
+                        <span className="font-bold text-white tabular-nums">
+                          {maskFinancials ? '••••' : `$${row.value.toLocaleString()} MXN`}
+                        </span>
                       </div>
                       <div className="h-2 rounded-full bg-white/[0.06] overflow-hidden">
                         <div
                           className={`h-full rounded-full ${row.color} transition-all duration-500`}
-                          style={{ width: `${Math.min(100, Math.round((row.value / maxMoneyBar) * 100))}%` }}
+                          style={{ width: `${maskFinancials ? 0 : Math.min(100, Math.round((row.value / maxMoneyBar) * 100))}%` }}
                         />
                       </div>
                     </div>
@@ -1506,7 +1516,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   </p>
                   <button
                     type="button"
-                    onClick={() => setSection('staff')}
+                    onClick={() => navigateToSection('staff')}
                     className="px-4 py-2 rounded-xl btn-glass text-[#E8C875] text-xs font-semibold cursor-pointer"
                   >
                     + Agregar {personality.staffSingular.toLowerCase()}
@@ -1594,7 +1604,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   </div>
                   <button
                     type="button"
-                    onClick={() => setSection(retouchDueCount > 0 ? 'clientas' : 'agenda')}
+                    onClick={() => navigateToSection(retouchDueCount > 0 ? 'clientas' : 'agenda')}
                     className="w-full py-2.5 rounded-xl btn-glass text-xs font-semibold text-[#E8C875] cursor-pointer"
                   >
                     {retouchDueCount > 0 ? `Ver ${personality.clientPlural.toLowerCase()} →` : 'Ir a la agenda →'}
@@ -2668,10 +2678,14 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                           />
                           <button
                             onClick={async () => {
-                              if (!guardDemo()) {
-                                await updateServicePrice(svc.id, tempPrice)
-                                setEditingPriceId(null)
+                              if (guardDemo()) return
+                              if (!Number.isFinite(tempPrice) || tempPrice < 0) {
+                                setDemoNotice('Ingresa un precio válido mayor o igual a 0.')
+                                window.setTimeout(() => setDemoNotice(null), 3000)
+                                return
                               }
+                              await updateServicePrice(svc.id, tempPrice)
+                              setEditingPriceId(null)
                             }}
                             className="p-1.5 rounded-lg btn-gold cursor-pointer"
                             title="Guardar precio"
@@ -3024,7 +3038,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 inventoryItems={inventoryItems}
                 personality={personality}
                 isDemoMode={isDemoMode}
-                onOpenBankConfig={() => setSection('perfil')}
+                onOpenBankConfig={() => navigateToSection('perfil')}
               />
             </Suspense>
           </main>
@@ -3590,7 +3604,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
           isOpen={notifOpen}
           onClose={() => setNotifOpen(false)}
           onUnreadChange={setNotifUnread}
-          onNavigateToAgenda={() => setSection('agenda')}
+          onNavigateToAgenda={handleNavigateToAgenda}
         />
       </Suspense>
 

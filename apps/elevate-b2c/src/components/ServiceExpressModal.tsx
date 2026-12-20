@@ -60,6 +60,17 @@ export const ServiceExpressModal: React.FC<ServiceExpressModalProps> = ({
   const [slideIdx, setSlideIdx] = useState(0)
   const [lightboxOpen, setLightboxOpen] = useState(false)
   const carouselRef = useRef<HTMLDivElement>(null)
+  const touchStartXRef = useRef<number | null>(null)
+
+  // Lock background body scroll while express modal or lightbox is open
+  useEffect(() => {
+    if (!service) return
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = prevOverflow
+    }
+  }, [service])
 
   useEffect(() => {
     if (!service) {
@@ -523,7 +534,20 @@ export const ServiceExpressModal: React.FC<ServiceExpressModalProps> = ({
           </div>
 
           {/* Centered media */}
-          <div className="relative flex-1 w-full flex items-center justify-center min-h-0" onClick={e => e.stopPropagation()}>
+          <div
+            className="relative flex-1 w-full flex items-center justify-center min-h-0"
+            onClick={e => e.stopPropagation()}
+            onTouchStart={e => { touchStartXRef.current = e.touches[0]?.clientX ?? null }}
+            onTouchEnd={e => {
+              if (gallery.length <= 1 || touchStartXRef.current === null) return
+              const endX = e.changedTouches[0]?.clientX ?? touchStartXRef.current
+              const dx = endX - touchStartXRef.current
+              touchStartXRef.current = null
+              if (Math.abs(dx) > 45) {
+                goToSlide(dx < 0 ? slideIdx + 1 : slideIdx - 1)
+              }
+            }}
+          >
             {activeMedia.mediaType === 'video' ? (
               <video
                 src={activeMedia.url}

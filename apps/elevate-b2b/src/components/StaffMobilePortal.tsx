@@ -92,7 +92,15 @@ export const StaffMobilePortal: React.FC<StaffMobilePortalProps> = ({
   initialQrToken,
   onExitToOwner,
 }) => {
-  const [session, setSession] = useState<StaffPortalSession | null>(() => readStoredStaffSession())
+  const [session, setSession] = useState<StaffPortalSession | null>(() => {
+    const stored = readStoredStaffSession()
+    if (!stored) return null
+    if (initialQrToken || (initialStaffId && stored.staffId !== initialStaffId)) {
+      clearStoredStaffSession()
+      return null
+    }
+    return stored
+  })
   const [staffId] = useState<string>(() => initialStaffId || readStoredStaffSession()?.staffId || '')
   const [businessId] = useState<string>(() => initialBusinessId || readStoredStaffSession()?.businessId || '')
   const [qrToken] = useState<string | null>(() => initialQrToken || null)
@@ -142,6 +150,8 @@ export const StaffMobilePortal: React.FC<StaffMobilePortalProps> = ({
         setSession(null)
         setProfile(null)
         setAuthError('Tu acceso fue desvinculado por el propietario. Escanea un nuevo QR para ingresar.')
+      } else {
+        showToast(error?.message || data?.error || 'No se pudo actualizar tu agenda.')
       }
       return
     }
@@ -609,7 +619,12 @@ export const StaffMobilePortal: React.FC<StaffMobilePortalProps> = ({
                           <span>Pedir pago restante (${Number(a.remaining_balance).toLocaleString()} MXN)</span>
                         </button>
                       )}
-                      {Number(a.remaining_balance || 0) > 0 ? (
+                      {Number(a.remaining_balance || 0) > 0 && a.final_payment_status === 'spei_submitted' ? (
+                        <div className="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded-xl px-3 py-2 flex items-center gap-1.5">
+                          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                          <span>Comprobante SPEI enviado · Esperando validación en caja.</span>
+                        </div>
+                      ) : Number(a.remaining_balance || 0) > 0 ? (
                         <button
                           type="button"
                           disabled={actionBusyId === a.id}

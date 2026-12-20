@@ -127,9 +127,11 @@ function finalMethodLabel(method: string | null, status: string): string {
   return '—'
 }
 
+const CONFIRMED_DEPOSIT_STATUSES = new Set(['pagado', 'captured', 'spei_confirmed'])
+
 function isDepositConfirmed(r: LedgerRecord): boolean {
   if (r.depositPaidAmount <= 0) return false
-  return !['pending_spei', 'pendiente', 'refunded', 'reembolsado', 'cancelled_hold'].includes(r.paymentStatus)
+  return CONFIRMED_DEPOSIT_STATUSES.has(r.paymentStatus)
 }
 
 function getRealCollected(r: LedgerRecord): number {
@@ -147,7 +149,12 @@ function matchesMethodFilter(r: LedgerRecord, method: MethodFilter): boolean {
   if (method === 'all') return true
   if (method === 'spei') return r.paymentMethod === 'spei_direct' || r.finalPaymentMethod === 'spei_direct'
   if (method === 'card') return r.paymentMethod === 'card'
-  if (method === 'cash') return r.finalPaymentMethod === 'cash' || (r.paymentMethod !== 'spei_direct' && r.paymentMethod !== 'card')
+  if (method === 'cash') {
+    return (
+      r.finalPaymentMethod === 'cash' ||
+      (r.paymentMethod !== 'spei_direct' && r.paymentMethod !== 'card' && r.paymentMethod !== 'credit')
+    )
+  }
   return true
 }
 
@@ -173,11 +180,29 @@ export const FinanceAccountingSection: React.FC<FinanceAccountingSectionProps> =
   const [methodFilter, setMethodFilter] = useState<MethodFilter>('all')
   const [searchQuery, setSearchQuery] = useState('')
   const [records, setRecords] = useState<LedgerRecord[]>([])
+  const [rowCapHit, setRowCapHit] = useState(false)
   const [loadingLedger, setLoadingLedger] = useState(false)
   const [ledgerError, setLedgerError] = useState<string | null>(null)
   const [exportFeedback, setExportFeedback] = useState<'ledger' | 'summary' | 'inventory' | null>(null)
 
   const businessId = business?.id
+
+  const dateBounds = useMemo(() => {
+    const today = new Date()
+    const todayStr = toIsoDate(today)
+    if (rangePreset === 'today') return { start: todayStr, end: todayStr, label: `Hoy (${todayStr})` }
+    if (rangePreset === '7' || rangePreset === '30' || rangePreset === '90') {
+      const days = Number(rangePreset)
+      const startDate = new Date(today)
+      startDate.setDate(today.getDate() - (days - 1))
+      // Include upcoming confirmed deposits (SPEI / card) so ledger aligns with Cockpit KPIs
+      return { start: toIsoDate(startDate), end: '2999-12-31', label: `Desde hace ${days} días (incl. próximas)` }
+    }
+    if (rangePreset === 'custom') {
+      return { start: customStart || '1900-01-01', end: customEnd || '2999-12-31', label: `${customStart || 'Inicio'} a ${customEnd || 'Hoy'}` }
+    }
+    return { start: '1900-01-01', end: '2999-12-31', label: 'Histórico completo' }
+  }, [rangePreset, customStart, customEnd])
 
   const fetchLedger = useCallback(async () => {
     if (isDemoMode || businessId === 'demo-sandbox') {
@@ -203,6 +228,7 @@ export const FinanceAccountingSection: React.FC<FinanceAccountingSectionProps> =
           speiPaymentOption: a.speiPaymentOption || 'deposit',
         })),
       )
+      setRowCapHit(false)
       setLedgerError(null)
       setLoadingLedger(false)
       return
@@ -210,6 +236,7 @@ export const FinanceAccountingSection: React.FC<FinanceAccountingSectionProps> =
 
     if (!businessId || !UUID_REGEX.test(businessId)) {
       setRecords([])
+      setRowCapHit(false)
       setLoadingLedger(false)
       return
     }
@@ -217,7 +244,7 @@ export const FinanceAccountingSection: React.FC<FinanceAccountingSectionProps> =
     setLoadingLedger(true)
     setLedgerError(null)
     try {
-      const { data, error } = await supabase
+      let query = supabase
         .from('appointments')
         .select(`
           id, client_name, client_phone, appointment_date, time_slot,
@@ -233,7 +260,14 @@ export const FinanceAccountingSection: React.FC<FinanceAccountingSectionProps> =
         .order('time_slot', { ascending: false })
         .limit(1000)
 
+      if (rangePreset !== 'all') {
+        query = query.gte('appointment_date', dateBounds.start)
+      }
+
+      const { data, error } = await query
+
       if (error) throw error
+      setRowCapHit(Array.isArray(data) && data.length >= 1000)
 
       setRecords(
         (data || []).map((row: any) => ({
@@ -262,33 +296,31 @@ export const FinanceAccountingSection: React.FC<FinanceAccountingSectionProps> =
     } finally {
       setLoadingLedger(false)
     }
-  }, [businessId, isDemoMode])
+  }, [businessId, isDemoMode, rangePreset, dateBounds.start])
 
   useEffect(() => {
     void fetchLedger()
-  }, [fetchLedger])
+
+    if (isDemoMode || !businessId || !UUID_REGEX.test(businessId)) return
+    const channel = supabase
+      .channel(`b2b-finance-${businessId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'appointments', filter: `business_id=eq.${businessId}` },
+        () => { void fetchLedger() }
+      )
+      .subscribe()
+
+    return () => {
+      supabase.removeChannel(channel)
+    }
+  }, [fetchLedger, businessId, isDemoMode])
 
   useEffect(() => {
     if (!exportFeedback) return
     const t = window.setTimeout(() => setExportFeedback(null), 2600)
     return () => window.clearTimeout(t)
   }, [exportFeedback])
-
-  const dateBounds = useMemo(() => {
-    const today = new Date()
-    const todayStr = toIsoDate(today)
-    if (rangePreset === 'today') return { start: todayStr, end: todayStr, label: `Hoy (${todayStr})` }
-    if (rangePreset === '7' || rangePreset === '30' || rangePreset === '90') {
-      const days = Number(rangePreset)
-      const startDate = new Date(today)
-      startDate.setDate(today.getDate() - (days - 1))
-      return { start: toIsoDate(startDate), end: todayStr, label: `Últimos ${days} días` }
-    }
-    if (rangePreset === 'custom') {
-      return { start: customStart || '1900-01-01', end: customEnd || '2999-12-31', label: `${customStart || 'Inicio'} a ${customEnd || 'Hoy'}` }
-    }
-    return { start: '1900-01-01', end: '2999-12-31', label: 'Histórico completo' }
-  }, [rangePreset, customStart, customEnd])
 
   const filteredRecords = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -326,6 +358,8 @@ export const FinanceAccountingSection: React.FC<FinanceAccountingSectionProps> =
     let cashTx = 0
     let cardAmount = 0
     let cardTx = 0
+    let creditAmount = 0
+    let creditTx = 0
 
     const dayMap = new Map<string, { date: string; collected: number; gross: number; count: number }>()
     const serviceMap = new Map<string, { name: string; appointments: number; grossAmount: number; collectedAmount: number }>()
@@ -358,6 +392,7 @@ export const FinanceAccountingSection: React.FC<FinanceAccountingSectionProps> =
       if (depAmt > 0) {
         if (r.paymentMethod === 'spei_direct') { speiAmount += depAmt; speiTx += 1 }
         else if (r.paymentMethod === 'card') { cardAmount += depAmt; cardTx += 1 }
+        else if (r.paymentMethod === 'credit') { creditAmount += depAmt; creditTx += 1 }
         else { cashAmount += depAmt; cashTx += 1 }
       }
       if (finAmt > 0) {
@@ -380,11 +415,12 @@ export const FinanceAccountingSection: React.FC<FinanceAccountingSectionProps> =
       }
     }
 
-    const totalChannel = speiAmount + cashAmount + cardAmount
+    const totalChannel = speiAmount + cashAmount + cardAmount + creditAmount
     const byPaymentMethod = [
       { channel: 'SPEI Directo', transactions: speiTx, amount: speiAmount, sharePct: totalChannel > 0 ? (speiAmount / totalChannel) * 100 : 0, color: '#38BDF8' },
       { channel: 'Efectivo / Sitio', transactions: cashTx, amount: cashAmount, sharePct: totalChannel > 0 ? (cashAmount / totalChannel) * 100 : 0, color: '#10B981' },
       { channel: 'Tarjeta (Stripe)', transactions: cardTx, amount: cardAmount, sharePct: totalChannel > 0 ? (cardAmount / totalChannel) * 100 : 0, color: '#C084FC' },
+      ...(creditAmount > 0 ? [{ channel: 'Saldo a favor', transactions: creditTx, amount: creditAmount, sharePct: totalChannel > 0 ? (creditAmount / totalChannel) * 100 : 0, color: '#F59E0B' }] : []),
     ]
 
     const byService = Array.from(serviceMap.values()).sort((a, b) => b.grossAmount - a.grossAmount).slice(0, 6)
@@ -553,6 +589,13 @@ export const FinanceAccountingSection: React.FC<FinanceAccountingSectionProps> =
           </button>
         </div>
       </div>
+
+      {rowCapHit && (
+        <div className="px-3.5 py-2.5 rounded-xl bg-amber-500/12 border border-amber-400/30 text-xs text-amber-200 flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+          <span>Mostrando los 1,000 movimientos más recientes del rango seleccionado. Acota las fechas para ver el detalle completo.</span>
+        </div>
+      )}
 
       {rangePreset === 'custom' && (
         <div className="glass-card rounded-2xl p-3.5 flex flex-wrap items-end gap-3">

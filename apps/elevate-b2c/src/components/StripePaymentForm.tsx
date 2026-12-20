@@ -41,6 +41,17 @@ export const StripePaymentForm: React.FC<StripePaymentFormProps> = ({
       return
     }
 
+    const cleanName = clientName.trim()
+    const cleanPhone = String(appointmentDetails?.clientPhone || '').replace(/\D/g, '')
+    if (cleanName.length < 2) {
+      onError('Por favor ingresa tu nombre completo antes de pagar.')
+      return
+    }
+    if (cleanPhone.length < 10) {
+      onError('Ingresa un número de teléfono válido (10 dígitos).')
+      return
+    }
+
     setProcessing(true)
 
     try {
@@ -62,10 +73,15 @@ export const StripePaymentForm: React.FC<StripePaymentFormProps> = ({
         }),
       })
 
-      const data = await res.json()
+      let data: any = {}
+      try {
+        data = await res.json()
+      } catch {
+        throw new Error('Respuesta inesperada del servidor de pagos. Intenta nuevamente.')
+      }
 
-      if (!res.ok || data.error) {
-        throw new Error(translateUserError(data.error, 'No se pudo iniciar el pago con tarjeta.'))
+      if (!res.ok || data?.error) {
+        throw new Error(translateUserError(data?.error, 'No se pudo iniciar el pago con tarjeta.'))
       }
 
       const actualCaptureMode: PaymentCaptureMode = data.captureMethod === 'manual' ? 'manual' : 'automatic'

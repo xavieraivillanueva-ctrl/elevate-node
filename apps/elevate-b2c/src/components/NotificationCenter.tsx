@@ -120,18 +120,18 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
   const hiddenSet = useMemo(() => new Set(hiddenIds), [hiddenIds])
   const visibleItems = useMemo(() => items.filter(n => !hiddenSet.has(n.id)), [items, hiddenSet])
 
-  const fetchNotifications = useCallback(async (triggerPopup = false): Promise<AppNotification[]> => {
+  const fetchNotifications = useCallback(async (triggerPopup = false, silent = false): Promise<AppNotification[]> => {
     if (!userId && effectivePhone.replace(/\D/g, '').length < 7) {
       setItems([])
       onUnreadChange?.(0)
       return []
     }
-    setLoading(true)
+    if (!silent) setLoading(true)
     const { data, error } = await supabase.rpc('get_client_notifications', {
       p_client_phone: effectivePhone || null,
       p_limit: 30,
     })
-    setLoading(false)
+    if (!silent) setLoading(false)
 
     if (!error && Array.isArray(data)) {
       const list = data as AppNotification[]
@@ -174,19 +174,19 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
   useEffect(() => {
     // Fallback polling + tab visibility/focus sync + Service Worker bridge (works for guests & logged-in clients)
     const pollTimer = window.setInterval(() => {
-      void fetchNotifications(true)
+      void fetchNotifications(true, true)
     }, 30000)
 
     const onVisibilityOrFocus = () => {
       if (document.visibilityState === 'visible') {
-        void fetchNotifications(true)
+        void fetchNotifications(true, true)
       }
     }
     const onSwMessage = (event: MessageEvent) => {
       const msg = event.data
       if (!msg || typeof msg !== 'object') return
       if (msg.type === 'ELEVATE_PUSH_RECEIVED') {
-        void fetchNotifications(true)
+        void fetchNotifications(true, true)
       } else if (msg.type === 'ELEVATE_NOTIFICATION_CLICK' && typeof msg.url === 'string' && onNavigate) {
         onNavigate(msg.url)
       }

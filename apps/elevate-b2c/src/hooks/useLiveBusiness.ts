@@ -12,14 +12,27 @@ export function useLiveBusiness(identifier: string = 'dary-lashes') {
       try {
         const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(identifier)
 
-        let query = supabase.from('businesses').select('*').is('archived_at', null)
+        const PUBLIC_BUSINESS_COLS =
+          'id, name, slug, type, subtitle, address, city, latitude, longitude, maps_url, archived_at, ' +
+          'enabled_modules, schedule, is_open, platform_suspended, theme_config, working_hours, ' +
+          'allow_pay_at_venue, deposit_type, deposit_value, cancellation_window_hours, ' +
+          'booking_fee_amount, booking_fee_payer, min_advance_booking_hours, max_advance_booking_days, ' +
+          'noshow_grace_minutes, card_enabled, spei_hold_minutes, spei_enabled, ' +
+          'spei_bank_name, spei_clabe, spei_beneficiary'
+
+        let query = supabase
+          .from('businesses')
+          .select(PUBLIC_BUSINESS_COLS)
+          .is('archived_at', null)
+          .neq('platform_suspended', true)
         if (isUuid) {
           query = query.eq('id', identifier)
         } else {
           query = query.eq('slug', identifier)
         }
 
-        const { data: bizData, error: bizError } = await query.maybeSingle()
+        const { data: rawBizData, error: bizError } = await query.maybeSingle()
+        const bizData = rawBizData as any
 
         if (bizError || !bizData) {
           setBusiness(null)
@@ -37,7 +50,7 @@ export function useLiveBusiness(identifier: string = 'dary-lashes') {
             .order('created_at', { ascending: true }),
           supabase
             .from('staff_specialists')
-            .select('*')
+            .select('id, business_id, name, role, status, retention_rate, avg_duration_minutes, avatar_url, is_active, created_at')
             .eq('business_id', bizData.id)
             .neq('is_active', false)
             .order('created_at', { ascending: true }),
@@ -182,7 +195,7 @@ export function useLiveBusiness(identifier: string = 'dary-lashes') {
           speiHoldMinutes: Number(bizData.spei_hold_minutes ?? 60),
           speiEnabled: bizData.spei_enabled !== false,
           speiBankName: bizData.spei_bank_name || null,
-          speiClabe: bizData.spei_clabe || bizData.clabe_payout || null,
+          speiClabe: bizData.spei_clabe || null,
           speiBeneficiary: bizData.spei_beneficiary || null,
           platformBalanceDue: Number(bizData.platform_balance_due ?? 0),
           whatsappPhone: theme.whatsapp_phone || undefined,

@@ -22,6 +22,8 @@ export interface B2BAppointment {
   businessId: string
   serviceId?: string | null
   serviceName: string
+  serviceDurationMinutes?: number
+  serviceBufferMinutes?: number
   specialistId?: string | null
   specialistName: string
   clientName: string
@@ -95,7 +97,7 @@ export function useManageAgenda(businessId?: string) {
             final_payment_status, final_payment_method, final_spei_receipt_url, final_amount_paid,
             noshow_auto_captured_at,
             payment_status, status, created_at,
-            services ( name ),
+            services ( name, duration_minutes, buffer_minutes ),
             staff_specialists ( name )
           `)
           .eq('business_id', businessId)
@@ -128,6 +130,8 @@ export function useManageAgenda(businessId?: string) {
           businessId: a.business_id,
           serviceId: a.service_id,
           serviceName: a.services?.name || 'Servicio',
+          serviceDurationMinutes: Number(a.services?.duration_minutes ?? 45),
+          serviceBufferMinutes: Number(a.services?.buffer_minutes ?? 10),
           specialistId: a.specialist_id,
           specialistName: a.staff_specialists?.name || 'Sin asignar',
           clientName: a.client_name,

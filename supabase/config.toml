@@ -1,0 +1,25 @@
+project_id = "ajwzthchhbbznmwbkzqq"
+
+# All 7 Edge Functions implement custom authentication, HMAC signature verification,
+# or shared secret header validation, so gateway JWT verification is disabled.
+
+[functions.dispatch-notification-push]
+verify_jwt = false
+
+[functions.stripe-webhook]
+verify_jwt = false
+
+[functions.send-appointment-reminders]
+verify_jwt = false
+
+[functions.auto-noshow-and-holds-cron]
+verify_jwt = false
+
+[functions.create-payment-intent]
+verify_jwt = false
+
+[functions.capture-or-refund-payment]
+verify_jwt = false
+
+[functions.manage-payment-methods]
+verify_jwt = false

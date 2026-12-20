@@ -205,15 +205,18 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
       blockIntervals.push({ start: relStart, end: relEnd })
     }
 
+    const dur = Math.max(15, Number(rescheduleTarget.serviceDurationMinutes ?? 45))
+    const buf = Math.max(0, Number(rescheduleTarget.serviceBufferMinutes ?? 10))
+    const totalBlock = dur + buf
     const now = new Date()
     const isToday = reschedDate === getTodayStr()
     const nowMin = now.getHours() * 60 + now.getMinutes()
     const out: Array<{ time: string; available: boolean; reason?: string }> = []
-    for (let t = startMin; t + 30 <= endMin; t += 30) {
+    for (let t = startMin; t + dur <= endMin; t += 30) {
       const timeStr = formatHHMM(t)
       const isCurrent = reschedDate === rescheduleTarget.appointmentDate && timeStr === rescheduleTarget.timeSlot.slice(0, 5)
-      const overlapsBusy = reschedBusyIntervals.some(iv => t < iv.end && iv.start < t + 45)
-      const overlapsBlock = blockIntervals.some(iv => t < iv.end && iv.start < t + 30)
+      const overlapsBusy = reschedBusyIntervals.some(iv => t < iv.end && iv.start < t + totalBlock)
+      const overlapsBlock = blockIntervals.some(iv => t < iv.end && iv.start < t + totalBlock)
       const isPast = isToday && t <= nowMin
       if (isCurrent) {
         out.push({ time: timeStr, available: true, reason: 'Actual' })

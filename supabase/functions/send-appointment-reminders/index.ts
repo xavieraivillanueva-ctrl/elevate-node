@@ -115,25 +115,37 @@ serve(async (req) => {
         pushSent = res.pushSent
 
         if (resendApiKey && appt.client_email) {
-          await fetch('https://api.resend.com/emails', {
-            method: 'POST',
-            headers: {
-              'Authorization': `Bearer ${resendApiKey}`,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              from: 'Elevate Node <noreply@elevatenode.com>',
-              to: [appt.client_email],
-              subject: title,
-              text: `${body} Gestiona tu cita: https://elevate-b2c.vercel.app${actionUrl}`,
-            }),
-          }).catch(() => {})
+          try {
+            const emailRes = await fetch('https://api.resend.com/emails', {
+              method: 'POST',
+              headers: {
+                'Authorization': `Bearer ${resendApiKey}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                from: 'Elevate Node <noreply@elevatenode.com>',
+                to: [appt.client_email],
+                subject: title,
+                text: `${body} Gestiona tu cita: https://elevate-b2c.vercel.app${actionUrl}`,
+              }),
+            })
+            if (!emailRes.ok) {
+              const errText = await emailRes.text().catch(() => '')
+              console.warn(`[REMINDER-EMAIL] HTTP ${emailRes.status} para cita ${appt.id}: ${errText.slice(0, 200)}`)
+            }
+          } catch (emailErr: any) {
+            console.warn(`[REMINDER-EMAIL] Error enviando correo para cita ${appt.id}:`, emailErr?.message || emailErr)
+          }
         }
 
         const updateField = windowType === '2h'
           ? { reminder_2h_sent: true }
           : { reminder_24h_sent: true }
-        await supabaseAdmin.from('appointments').update(updateField).eq('id', appt.id)
+        const { error: flagErr } = await supabaseAdmin.from('appointments').update(updateField).eq('id', appt.id)
+        if (flagErr) {
+          console.error(`[REMINDER-FLAG] Error marcando ${windowType} en cita ${appt.id}:`, flagErr.message)
+          continue
+        }
       }
 
       processed.push({ id: appt.id, window: windowType, pushSent, sent: !dryRunParam })

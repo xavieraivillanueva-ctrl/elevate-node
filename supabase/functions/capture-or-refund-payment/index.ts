@@ -105,8 +105,10 @@ serve(async (req) => {
         })
         .eq('id', appt.id)
 
-      await supabaseAdmin.rpc('apply_setup_installment', { p_appointment_id: appt.id })
-      await supabaseAdmin.rpc('apply_spei_compensation', { p_appointment_id: appt.id })
+      const { error: setupErr } = await supabaseAdmin.rpc('apply_setup_installment', { p_appointment_id: appt.id })
+      if (setupErr) console.error('⚠️ Error aplicando abono de construcción:', setupErr.message)
+      const { error: compErr } = await supabaseAdmin.rpc('apply_spei_compensation', { p_appointment_id: appt.id })
+      if (compErr) console.error('⚠️ Error aplicando compensación SPEI:', compErr.message)
 
       return new Response(
         JSON.stringify({
@@ -162,11 +164,21 @@ serve(async (req) => {
         nextPaymentStatus = 'cancelled_hold'
         releaseMode = 'hold_cancelled'
       } else if ((appt.payment_status === 'captured' || appt.payment_status === 'pagado') && piId.startsWith('pi_')) {
-        const refundAmountCents = Math.max(100, Math.round(Number(appt.deposit_paid_amount || 200) * 100))
-        await stripe.refunds.create({
-          payment_intent: piId,
-          amount: refundAmountCents,
-        })
+        const depositNum = Number(appt.deposit_paid_amount)
+        if (!Number.isFinite(depositNum) || depositNum <= 0) {
+          return new Response(
+            JSON.stringify({ error: 'Monto de anticipo inválido para reembolso.' }),
+            { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
+          )
+        }
+        const refundAmountCents = Math.max(100, Math.round(depositNum * 100))
+        await stripe.refunds.create(
+          {
+            payment_intent: piId,
+            amount: refundAmountCents,
+          },
+          { idempotencyKey: `refund_${appt.id}` }
+        )
         nextPaymentStatus = 'refunded'
         releaseMode = 'refunded'
       }
@@ -183,6 +195,15 @@ serve(async (req) => {
               : 'Cancelada >24h por clienta',
         })
         .eq('id', appt.id)
+
+      if (releaseMode === 'refunded') {
+        const { error: revErr } = await supabaseAdmin.rpc('reverse_appointment_platform_finances', {
+          p_appointment_id: appt.id,
+        })
+        if (revErr) {
+          console.error('⚠️ Error revirtiendo finanzas de plataforma:', revErr.message)
+        }
+      }
 
       await Promise.all([
         notifyAndPush(supabaseAdmin, {

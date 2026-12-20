@@ -157,8 +157,9 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
       setBankError('Estás en la vista de demostración. Inicia sesión con tu cuenta para guardar reglas.')
       return
     }
+    const parsedMinH = minAdvanceH.trim() !== '' ? Number(minAdvanceH) : 2
     const ok = await onSaveBookingRules({
-      minAdvanceBookingHours: Number(minAdvanceH) || 2,
+      minAdvanceBookingHours: Number.isFinite(parsedMinH) ? parsedMinH : 2,
       maxAdvanceBookingDays: Number(maxAdvanceD) || 45,
       noshowGraceMinutes: Number(graceMins) || 20,
     })
@@ -237,6 +238,9 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
   const [pinConfirm, setPinConfirm] = useState('')
   const [recoverEmail, setRecoverEmail] = useState('')
   const [recoverPassword, setRecoverPassword] = useState('')
+  const [otpCode, setOtpCode] = useState('')
+  const [otpSent, setOtpSent] = useState(false)
+  const [otpBusy, setOtpBusy] = useState(false)
   const [pinBusy, setPinBusy] = useState(false)
   const [pinMsg, setPinMsg] = useState<{ ok: boolean; text: string } | null>(null)
 
@@ -322,6 +326,34 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
     setPinMsg({ ok: true, text: 'PIN de propietario actualizado correctamente.' })
   }
 
+  const handleSendRecoveryOtp = async () => {
+    const cleanEmail = recoverEmail.trim().toLowerCase()
+    if (!cleanEmail) {
+      setPinMsg({ ok: false, text: 'Ingresa el correo electrónico de tu cuenta titular.' })
+      return
+    }
+    if (authUser?.email && cleanEmail !== authUser.email.toLowerCase()) {
+      setPinMsg({ ok: false, text: 'El correo no coincide con la cuenta titular activa.' })
+      return
+    }
+    setOtpBusy(true)
+    setPinMsg(null)
+    try {
+      const { error } = await supabase.auth.signInWithOtp({
+        email: cleanEmail,
+        options: { shouldCreateUser: false },
+      })
+      if (error) {
+        setPinMsg({ ok: false, text: 'No se pudo enviar el código de verificación. Intenta nuevamente.' })
+        return
+      }
+      setOtpSent(true)
+      setPinMsg({ ok: true, text: 'Enviamos un código de verificación a tu correo titular.' })
+    } finally {
+      setOtpBusy(false)
+    }
+  }
+
   const handleRecoverOwnerPin = async (e: React.FormEvent) => {
     e.preventDefault()
     if (isDemoMode || !business?.id) return
@@ -356,6 +388,23 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
           setPinBusy(false)
           return
         }
+      } else {
+        const cleanOtp = otpCode.trim()
+        if (!otpSent || cleanOtp.length < 6) {
+          setPinMsg({ ok: false, text: 'Solicita e ingresa el código de verificación enviado a tu correo.' })
+          setPinBusy(false)
+          return
+        }
+        const { error: verifyErr } = await supabase.auth.verifyOtp({
+          email: cleanEmail,
+          token: cleanOtp,
+          type: 'email',
+        })
+        if (verifyErr) {
+          setPinMsg({ ok: false, text: 'Código de verificación inválido o expirado.' })
+          setPinBusy(false)
+          return
+        }
       }
       const { data, error } = await supabase.rpc('reset_owner_pin_authenticated', {
         p_business_id: business.id,
@@ -368,6 +417,8 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
       }
       setRecoverEmail('')
       setRecoverPassword('')
+      setOtpCode('')
+      setOtpSent(false)
       setPinNew('')
       setPinConfirm('')
       setPinConfigured(true)
@@ -634,19 +685,20 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
           <form onSubmit={handleRecoverOwnerPin} className="space-y-3">
             <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-400/25 text-xs text-amber-200 leading-relaxed">
               Confirma el correo electrónico de tu cuenta titular
-              {authUser?.provider === 'email' ? ' y tu contraseña de acceso' : ' (sesión Google verificada)'}{' '}
+              {authUser?.provider === 'email' ? ' y tu contraseña de acceso' : ' y el código de seguridad enviado a tu correo'}{' '}
               para restablecer tu PIN de 4 dígitos. Se enviará un aviso de seguridad a tu centro de notificaciones.
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <input
                 type="email"
                 required
-                placeholder={authUser?.email ? `Ej. ${authUser.email}` : 'Correo electrónico titular'}
+                autoComplete="off"
+                placeholder="Correo electrónico titular"
                 value={recoverEmail}
-                onChange={e => setRecoverEmail(e.target.value)}
+                onChange={e => { setRecoverEmail(e.target.value); setOtpSent(false) }}
                 className="glass-input rounded-xl px-3.5 py-2.5 text-xs"
               />
-              {authUser?.provider === 'email' && (
+              {authUser?.provider === 'email' ? (
                 <input
                   type="password"
                   required
@@ -655,6 +707,28 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
                   onChange={e => setRecoverPassword(e.target.value)}
                   className="glass-input rounded-xl px-3.5 py-2.5 text-xs"
                 />
+              ) : (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={otpBusy || !recoverEmail.trim()}
+                    onClick={handleSendRecoveryOtp}
+                    className="flex-1 py-2.5 px-3 rounded-xl btn-glass text-[11px] font-semibold text-[#E8C875] cursor-pointer disabled:opacity-50"
+                  >
+                    {otpBusy ? 'Enviando...' : otpSent ? 'Reenviar código' : 'Enviar código'}
+                  </button>
+                  {otpSent && (
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      required
+                      placeholder="Código"
+                      value={otpCode}
+                      onChange={e => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 8))}
+                      className="w-28 glass-input rounded-xl px-3 py-2.5 text-xs text-center font-mono"
+                    />
+                  )}
+                </div>
               )}
               <input
                 type="password"
@@ -767,7 +841,9 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
                   setPinNew('')
                   setPinConfirm('')
                   setRecoverPassword('')
-                  setRecoverEmail(authUser?.email || '')
+                  setOtpCode('')
+                  setOtpSent(false)
+                  setRecoverEmail('')
                 }}
                 className="text-xs font-semibold text-[#E8C875] hover:underline cursor-pointer"
               >

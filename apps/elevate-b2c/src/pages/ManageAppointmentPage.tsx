@@ -188,9 +188,20 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
       )
       .subscribe()
 
-    const timer = window.setInterval(() => loadAppointment(true), 4000)
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void loadAppointment(true)
+      }
+    }, 8000)
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void loadAppointment(true)
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibility)
     return () => {
       window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onVisibility)
       window.clearInterval(timer)
       supabase.removeChannel(channel)
     }
@@ -220,6 +231,11 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
   const handleUploadSpeiReceipt = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file || !appt) return
+    const validType = file.type.startsWith('image/') || file.type === 'application/pdf'
+    if (!validType || file.size > 5 * 1024 * 1024) {
+      setErrorMsg('Sube una imagen o PDF válido de máximo 5 MB.')
+      return
+    }
     setUploadingSpei(true)
     setErrorMsg(null)
     try {
@@ -267,9 +283,37 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
     }
   }
 
+  const handleSelectFinalCash = async () => {
+    if (!appt) return
+    setFinalBusy(true)
+    setErrorMsg(null)
+    setActionMsg(null)
+    try {
+      const { data, error } = await supabase.rpc('submit_final_payment_by_token', {
+        p_token: token,
+        p_method: 'cash',
+        p_receipt_url: null,
+      })
+      if (error || !data?.ok) throw new Error('No pudimos registrar tu preferencia de pago en efectivo.')
+      setChangingFinalMethod(false)
+      setFinalSpeiFile(null)
+      setActionMsg(`Elegiste pagar $${Number(appt.remaining_balance).toLocaleString()} MXN en efectivo. ${appt.business_name} confirmará en cuanto reciba el pago.`)
+      await loadAppointment(true)
+    } catch (err: any) {
+      setErrorMsg(translateUserError(err?.message, 'No pudimos actualizar tu método de pago.'))
+    } finally {
+      setFinalBusy(false)
+    }
+  }
+
   const handleSubmitFinalSpei = async () => {
     if (!appt || !finalSpeiFile) {
       setErrorMsg('Adjunta primero la captura o PDF de tu transferencia SPEI.')
+      return
+    }
+    const validType = finalSpeiFile.type.startsWith('image/') || finalSpeiFile.type === 'application/pdf'
+    if (!validType || finalSpeiFile.size > 5 * 1024 * 1024) {
+      setErrorMsg('Sube una imagen o PDF válido de máximo 5 MB.')
       return
     }
     setFinalBusy(true)
@@ -695,7 +739,7 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                         </div>
 
                         {finalMethodTab === 'cash' ? (
-                          <div className="bg-sky-50/85 border border-sky-200 rounded-xl p-3.5 space-y-2">
+                          <div className="bg-sky-50/85 border border-sky-200 rounded-xl p-3.5 space-y-2.5">
                             <p className="text-xs font-bold text-sky-950 flex items-center gap-1.5">
                               <Banknote className="w-4 h-4 text-sky-700 shrink-0" />
                               <span>Pago en efectivo directo en el estudio</span>
@@ -703,6 +747,24 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                             <p className="text-xs text-sky-900 leading-snug">
                               Entrega <strong className="text-[#0A1628]">${Number(appt.remaining_balance).toLocaleString()} MXN</strong> en efectivo directamente a tu especialista. El negocio confirmará el cobro y cerrará tu sesión desde su panel en cuanto reciba el dinero.
                             </p>
+                            <button
+                              type="button"
+                              disabled={finalBusy}
+                              onClick={handleSelectFinalCash}
+                              className="w-full py-2.5 rounded-xl bg-[#0A1628] text-[#F4D584] text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                            >
+                              {finalBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+                              <span>Confirmar pago en efectivo</span>
+                            </button>
+                            {changingFinalMethod && (
+                              <button
+                                type="button"
+                                onClick={() => setChangingFinalMethod(false)}
+                                className="w-full text-[11px] font-semibold text-[#5C6D85] underline cursor-pointer"
+                              >
+                                Cancelar cambio
+                              </button>
+                            )}
                           </div>
                         ) : (
                           <div className="bg-white/85 border border-[#0A1628]/10 rounded-xl p-3.5 space-y-3">

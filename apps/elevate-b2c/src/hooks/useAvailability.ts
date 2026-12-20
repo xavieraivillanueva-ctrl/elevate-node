@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { supabase } from '../lib/supabase'
 import { DEFAULT_WORKING_HOURS, type DayKey, type WorkingHours } from '../types'
 
@@ -56,18 +56,22 @@ export function useAvailability({
   const [slots, setSlots] = useState<TimeSlotOption[]>([])
   const [loading, setLoading] = useState(false)
   const [isClosedDay, setIsClosedDay] = useState(false)
+  const reqIdRef = useRef(0)
 
   const computeAvailability = useCallback(async (targetDate?: string): Promise<TimeSlotOption[]> => {
     const activeDate = targetDate || dateStr
     if (!activeDate) return []
+    const myReqId = ++reqIdRef.current
 
     const daySchedule = getDaySchedule(activeDate, workingHours)
     if (!daySchedule.active) {
-      setIsClosedDay(true)
-      setSlots([])
+      if (myReqId === reqIdRef.current) {
+        setIsClosedDay(true)
+        setSlots([])
+      }
       return []
     }
-    setIsClosedDay(false)
+    if (myReqId === reqIdRef.current) setIsClosedDay(false)
 
     const startMin = parseTimeToMinutes(daySchedule.start)
     const endMin = parseTimeToMinutes(daySchedule.end)
@@ -109,9 +113,9 @@ export function useAvailability({
       }
 
       if (!blockRes.error && Array.isArray(blockRes.data)) {
-        const [y, m, d] = activeDate.split('-').map(Number)
-        const dayStartMs = new Date(y, m - 1, d, 0, 0, 0, 0).getTime()
-        const dayEndMs = new Date(y, m - 1, d, 23, 59, 59, 999).getTime()
+        // Use explicit America/Mexico_City (-06:00) boundaries instead of device local timezone
+        const dayStartMs = new Date(`${activeDate}T00:00:00-06:00`).getTime()
+        const dayEndMs = new Date(`${activeDate}T23:59:59.999-06:00`).getTime()
 
         for (const b of blockRes.data) {
           if (b.specialist_id && validSpec && b.specialist_id !== validSpec) continue
@@ -126,18 +130,15 @@ export function useAvailability({
       }
     }
 
-    // 2. Anticipación mínima real (minAdvanceHours, default 2h) respecto a fecha/hora exacta
+    // 2. Anticipación mínima real (minAdvanceHours, default 2h) respecto a fecha/hora exacta en UTC-6
     const minValidTimestamp = Date.now() + Math.max(0, minAdvanceHours) * 3600 * 1000
-    const [ay, am, ad] = activeDate.split('-').map(Number)
 
     // 3. Generar slots cada 30 minutos dentro del horario laboral
     const generated: TimeSlotOption[] = []
     for (let t = startMin; t + durationMinutes <= endMin; t += 30) {
       const slotEnd = t + totalBlock
       const timeLabel = formatMinutesToTime(t)
-      const slotHour = Math.floor(t / 60)
-      const slotMinute = t % 60
-      const slotTimestamp = new Date(ay, (am || 1) - 1, ad || 1, slotHour, slotMinute, 0, 0).getTime()
+      const slotTimestamp = new Date(`${activeDate}T${timeLabel}:00-06:00`).getTime()
 
       if (slotTimestamp <= minValidTimestamp) {
         generated.push({ time: timeLabel, available: false, reason: 'pasado' })
@@ -159,7 +160,9 @@ export function useAvailability({
       generated.push({ time: timeLabel, available: true })
     }
 
-    setSlots(generated)
+    if (myReqId === reqIdRef.current) {
+      setSlots(generated)
+    }
     return generated
   }, [businessId, dateStr, specialistId, workingHours, durationMinutes, bufferMinutes, minAdvanceHours])
 

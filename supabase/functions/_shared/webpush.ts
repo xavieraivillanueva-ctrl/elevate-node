@@ -174,30 +174,8 @@ export async function resolvePushSubscriptions(
   }
 
   if (payload.recipientRole === 'client') {
-    let targetUserId = payload.recipientUserId || null
-
-    if (!targetUserId && payload.recipientPhone) {
-      const digits = String(payload.recipientPhone).replace(/\D/g, '')
-      if (digits.length >= 7) {
-        const last10 = digits.slice(-10)
-        const { data: appts } = await supabaseAdmin
-          .from('appointments')
-          .select('user_id, client_phone, created_at')
-          .not('user_id', 'is', null)
-          .ilike('client_phone', `%${last10.slice(-7)}%`)
-          .order('created_at', { ascending: false })
-          .limit(10)
-
-        const matched = (appts || []).find((a: any) => {
-          const d = String(a.client_phone || '').replace(/\D/g, '')
-          return d.length >= 7 && d.slice(-10) === last10
-        })
-        if (matched?.user_id) {
-          targetUserId = String(matched.user_id)
-        }
-      }
-    }
-
+    // Only target explicit authenticated recipientUserId (never resolve by phone to prevent hijack)
+    const targetUserId = payload.recipientUserId || null
     if (!targetUserId) {
       return []
     }

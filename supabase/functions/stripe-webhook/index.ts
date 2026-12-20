@@ -74,9 +74,11 @@ async function upsertAppointmentFromPaymentIntent(
 
   let targetAppointmentId: string | null = existing?.id || null
 
+const PROTECTED_STATUSES = ['en_curso', 'completada', 'no_show', 'cancelada']
+
   if (targetAppointmentId) {
     const patchToApply = { ...financialPatch }
-    if (existing?.status && ['en_curso', 'completada', 'no_show'].includes(existing.status)) {
+    if (existing?.status && PROTECTED_STATUSES.includes(existing.status)) {
       delete patchToApply.status
     }
     const { error: updateError } = await supabaseAdmin
@@ -115,12 +117,22 @@ async function upsertAppointmentFromPaymentIntent(
       if (insertError.code === '23505') {
         const { data: raced } = await supabaseAdmin
           .from('appointments')
-          .select('id')
+          .select('id, status')
           .eq('stripe_session_id', paymentIntent.id)
           .maybeSingle()
         if (raced?.id) {
           targetAppointmentId = raced.id
-          await supabaseAdmin.from('appointments').update(financialPatch).eq('id', raced.id)
+          const racedPatch = { ...financialPatch }
+          if (raced.status && PROTECTED_STATUSES.includes(raced.status)) {
+            delete racedPatch.status
+          }
+          const { error: racedUpdateErr } = await supabaseAdmin
+            .from('appointments')
+            .update(racedPatch)
+            .eq('id', raced.id)
+          if (racedUpdateErr) {
+            throw new Error(racedUpdateErr.message)
+          }
         }
       } else {
         throw new Error(insertError.message)
@@ -135,16 +147,80 @@ async function upsertAppointmentFromPaymentIntent(
       p_appointment_id: targetAppointmentId,
     })
     if (rpcError) {
-      console.error('⚠️ Error aplicando abono de construcción:', rpcError)
+      throw new Error(`apply_setup_installment failed: ${rpcError.message}`)
     }
     if (speiCompensation > 0) {
       const { error: compErr } = await supabaseAdmin.rpc('apply_spei_compensation', {
         p_appointment_id: targetAppointmentId,
       })
       if (compErr) {
-        console.error('⚠️ Error aplicando compensación SPEI:', compErr)
+        throw new Error(`apply_spei_compensation failed: ${compErr.message}`)
       }
     }
+  }
+}
+
+async function handlePaymentIntentCanceled(paymentIntent: Stripe.PaymentIntent) {
+  const supabaseAdmin = createClient(
+    Deno.env.get('SUPABASE_URL') ?? '',
+    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+  )
+  const { data: existing } = await supabaseAdmin
+    .from('appointments')
+    .select('id, status')
+    .or(`stripe_payment_intent_id.eq.${paymentIntent.id},stripe_session_id.eq.${paymentIntent.id}`)
+    .maybeSingle()
+
+  if (!existing?.id) return
+  if (existing.status === 'en_curso' || existing.status === 'completada') return
+
+  const { error } = await supabaseAdmin
+    .from('appointments')
+    .update({
+      payment_status: 'cancelled_hold',
+      status: 'cancelada',
+      cancellation_reason: 'Retención cancelada en Stripe',
+    })
+    .eq('id', existing.id)
+  if (error) throw new Error(error.message)
+}
+
+async function handleChargeRefunded(charge: Stripe.Charge) {
+  const piId = typeof charge.payment_intent === 'string'
+    ? charge.payment_intent
+    : charge.payment_intent?.id
+  if (!piId) return
+
+  const supabaseAdmin = createClient(
+    Deno.env.get('SUPABASE_URL') ?? '',
+    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+  )
+  const { data: existing } = await supabaseAdmin
+    .from('appointments')
+    .select('id, status')
+    .or(`stripe_payment_intent_id.eq.${piId},stripe_session_id.eq.${piId}`)
+    .maybeSingle()
+
+  if (!existing?.id) return
+
+  const patch: Record<string, unknown> = {
+    payment_status: 'refunded',
+  }
+  if (existing.status === 'confirmada') {
+    patch.status = 'cancelada'
+    patch.cancellation_reason = 'Reembolsada en Stripe'
+  }
+  const { error: updErr } = await supabaseAdmin
+    .from('appointments')
+    .update(patch)
+    .eq('id', existing.id)
+  if (updErr) throw new Error(updErr.message)
+
+  const { error: revErr } = await supabaseAdmin.rpc('reverse_appointment_platform_finances', {
+    p_appointment_id: existing.id,
+  })
+  if (revErr) {
+    throw new Error(`reverse_appointment_platform_finances failed: ${revErr.message}`)
   }
 }
 
@@ -187,6 +263,12 @@ serve(async (req) => {
     } else if (event.type === 'payment_intent.succeeded') {
       const pi = event.data.object as Stripe.PaymentIntent
       await upsertAppointmentFromPaymentIntent(pi, 'captured', true)
+    } else if (event.type === 'payment_intent.canceled') {
+      const pi = event.data.object as Stripe.PaymentIntent
+      await handlePaymentIntentCanceled(pi)
+    } else if (event.type === 'charge.refunded') {
+      const ch = event.data.object as Stripe.Charge
+      await handleChargeRefunded(ch)
     }
   } catch (err: any) {
     console.error('❌ Error procesando evento Stripe:', err.message)

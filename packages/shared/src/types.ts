@@ -335,11 +335,14 @@ export interface InventoryMovement {
   itemName?: string;
   unitLabel?: string;
   appointmentId?: string | null;
-  movementType: 'restock' | 'consume' | 'adjust' | 'reversal';
+  movementType: 'restock' | 'consume' | 'adjust' | 'reversal' | 'service_consumption';
   quantityDelta: number;
+  qtyDelta?: number;
   stockBefore: number;
   stockAfter: number;
+  unitCostSnapshot?: number;
   reason?: string | null;
+  notes?: string | null;
   createdAt: string;
 }
 
@@ -351,6 +354,7 @@ export interface BranchSummary {
   address: string;
   vertical_key: string;
   is_open: boolean;
+  platform_suspended?: boolean;
   archived_at: string | null;
   total_revenue: number;
   today_revenue: number;

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, Suspense, lazy } from 'react'
+import React, { useState, useEffect, useRef, useCallback, Suspense, lazy } from 'react'
 import './index.css'
 import { Home, Calendar, Bell, User, BellRing, LogIn, X, Loader2 } from 'lucide-react'
 import { LoginPage } from './pages/LoginPage'
@@ -63,6 +63,8 @@ function getDirectBusinessFromUrl(): string | null {
 export default function App() {
   const [manageToken, setManageToken] = useState<string | null>(() => getManageTokenFromUrl())
   const [directBiz, setDirectBiz]     = useState<string | null>(() => getDirectBusinessFromUrl())
+  const directBizRef                  = useRef<string | null>(directBiz)
+  directBizRef.current                = directBiz
   const [view, setView]               = useState<View>(() => (directBiz ? 'business' : 'login'))
   const [user, setUser]               = useState<AuthUser | null>(() => (directBiz ? { email: '', isGuest: true } : null))
   const [loading, setLoading]         = useState(!directBiz && !getManageTokenFromUrl())
@@ -160,8 +162,8 @@ export default function App() {
           avatarUrl: session.user.user_metadata?.avatar_url || session.user.user_metadata?.picture || '',
           isGuest: false,
         })
-        if (!directBiz) setView('lobby')
-      } else if (!directBiz) {
+        if (!directBizRef.current) setView('lobby')
+      } else if (!directBizRef.current) {
         setUser(null)
         setView('login')
       }
@@ -191,14 +193,14 @@ export default function App() {
           isGuest: false,
         })
         setView(prev => (prev === 'login' ? 'lobby' : prev))
-      } else if (!directBiz) {
+      } else if (!directBizRef.current) {
         setUser(null)
         setView('login')
       }
     })
 
     return () => subscription.unsubscribe()
-  }, [directBiz])
+  }, [])
 
   const handleSelectBiz = (id: string) => {
     pushNavHistory('business')
@@ -206,13 +208,12 @@ export default function App() {
     setView('business')
   }
   const handleBack = () => {
+    directBizRef.current = null
     setDirectBiz(null)
     setSelectedBiz(null)
     setView('lobby')
     try {
-      if (window.location.search.includes('b=')) {
-        window.history.replaceState({}, '', '/')
-      }
+      window.history.replaceState({}, '', '/')
     } catch {
       // ignore
     }
@@ -267,7 +268,7 @@ export default function App() {
     }
   }
 
-  const handleNotificationNavigate = (actionUrl: string) => {
+  const handleNotificationNavigate = useCallback((actionUrl: string) => {
     try {
       const parsed = new URL(actionUrl, window.location.origin)
       const manage = parsed.searchParams.get('manage')
@@ -282,7 +283,7 @@ export default function App() {
     } catch {
       setTab('citas')
     }
-  }
+  }, [])
 
   if (recoveryMode) {
     return (

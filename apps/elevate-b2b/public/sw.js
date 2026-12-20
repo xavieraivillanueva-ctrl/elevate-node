@@ -1,4 +1,4 @@
-const CACHE_NAME = 'elevate-b2b-v3'
+const CACHE_NAME = 'elevate-b2b-v4'
 
 self.addEventListener('install', (event) => {
   self.skipWaiting()
@@ -60,19 +60,40 @@ self.addEventListener('push', (event) => {
   )
 })
 
+self.addEventListener('fetch', (event) => {
+  const req = event.request
+  if (req.method !== 'GET') return
+  let url
+  try {
+    url = new URL(req.url)
+  } catch {
+    return
+  }
+  if (url.origin !== self.location.origin) return
+  event.respondWith(
+    fetch(req).catch(() => caches.match(req))
+  )
+})
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   const targetUrl = (event.notification.data && event.notification.data.url) || '/?section=agenda'
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientsArr) => {
+      let safeNext = new URL('/?section=agenda', self.location.origin)
+      try {
+        const candidate = new URL(targetUrl, self.location.origin)
+        if (candidate.origin === self.location.origin) safeNext = candidate
+      } catch {
+        // ignore URL errors
+      }
       for (const client of clientsArr) {
         if ('focus' in client) {
-          client.postMessage({ type: 'ELEVATE_NOTIFICATION_CLICK', url: targetUrl })
+          client.postMessage({ type: 'ELEVATE_NOTIFICATION_CLICK', url: safeNext.pathname + safeNext.search })
           try {
             const current = new URL(client.url)
-            const next = new URL(targetUrl, self.location.origin)
-            if (current.pathname !== next.pathname || current.search !== next.search) {
-              client.navigate(next.href)
+            if (current.pathname !== safeNext.pathname || current.search !== safeNext.search) {
+              client.navigate(safeNext.href)
             }
           } catch {
             // ignore URL errors
@@ -81,7 +102,7 @@ self.addEventListener('notificationclick', (event) => {
         }
       }
       if (self.clients.openWindow) {
-        return self.clients.openWindow(targetUrl)
+        return self.clients.openWindow(safeNext.href)
       }
     })
   )

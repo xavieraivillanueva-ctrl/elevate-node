@@ -35,6 +35,9 @@ export const OwnerPinModal: React.FC<OwnerPinModalProps> = ({
   const [setupConfirm, setSetupConfirm] = useState('')
   const [recoverEmail, setRecoverEmail] = useState('')
   const [recoverPassword, setRecoverPassword] = useState('')
+  const [otpCode, setOtpCode] = useState('')
+  const [otpSent, setOtpSent] = useState(false)
+  const [otpBusy, setOtpBusy] = useState(false)
   const [verifying, setVerifying] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -43,7 +46,10 @@ export const OwnerPinModal: React.FC<OwnerPinModalProps> = ({
     setPin('')
     setSetupPin('')
     setSetupConfirm('')
+    setRecoverEmail('')
     setRecoverPassword('')
+    setOtpCode('')
+    setOtpSent(false)
     setError(null)
 
     let active = true
@@ -58,7 +64,6 @@ export const OwnerPinModal: React.FC<OwnerPinModalProps> = ({
       const email = user?.email || ''
       const provider = user?.app_metadata?.provider || 'email'
       setAuthEmail(email)
-      setRecoverEmail(email)
       setAuthProvider(provider)
 
       if (statusRes.data?.ok) {
@@ -138,6 +143,33 @@ export const OwnerPinModal: React.FC<OwnerPinModalProps> = ({
     }
   }
 
+  const handleSendRecoveryOtp = async () => {
+    const cleanEmail = recoverEmail.trim().toLowerCase()
+    if (!cleanEmail) {
+      setError('Ingresa el correo electrónico de tu cuenta titular.')
+      return
+    }
+    if (authEmail && cleanEmail !== authEmail.toLowerCase()) {
+      setError('El correo no coincide con la cuenta titular activa.')
+      return
+    }
+    setOtpBusy(true)
+    setError(null)
+    try {
+      const { error: otpErr } = await supabase.auth.signInWithOtp({
+        email: cleanEmail,
+        options: { shouldCreateUser: false },
+      })
+      if (otpErr) {
+        setError('No se pudo enviar el código de verificación. Intenta nuevamente.')
+        return
+      }
+      setOtpSent(true)
+    } finally {
+      setOtpBusy(false)
+    }
+  }
+
   const handleRecoverSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     const cleanEmail = recoverEmail.trim().toLowerCase()
@@ -168,6 +200,23 @@ export const OwnerPinModal: React.FC<OwnerPinModalProps> = ({
         })
         if (authErr) {
           setError('Correo o contraseña incorrectos.')
+          setVerifying(false)
+          return
+        }
+      } else {
+        const cleanOtp = otpCode.trim()
+        if (!otpSent || cleanOtp.length < 6) {
+          setError('Solicita e ingresa el código de verificación enviado a tu correo.')
+          setVerifying(false)
+          return
+        }
+        const { error: verifyErr } = await supabase.auth.verifyOtp({
+          email: cleanEmail,
+          token: cleanOtp,
+          type: 'email',
+        })
+        if (verifyErr) {
+          setError('Código de verificación inválido o expirado.')
           setVerifying(false)
           return
         }
@@ -295,17 +344,18 @@ export const OwnerPinModal: React.FC<OwnerPinModalProps> = ({
           <form onSubmit={handleRecoverSubmit} className="space-y-3">
             <p className="text-[11px] text-[#C7CFDF] leading-relaxed">
               Confirma el correo de tu cuenta titular
-              {authProvider === 'email' ? ' y tu contraseña' : ' (Google)'} para asignar un nuevo PIN.
+              {authProvider === 'email' ? ' y tu contraseña' : ' y el código de seguridad enviado a tu correo'} para asignar un nuevo PIN.
             </p>
             <input
               type="email"
               required
-              placeholder={authEmail || 'Correo electrónico titular'}
+              autoComplete="off"
+              placeholder="Correo electrónico titular"
               value={recoverEmail}
-              onChange={e => { setRecoverEmail(e.target.value); setError(null) }}
+              onChange={e => { setRecoverEmail(e.target.value); setOtpSent(false); setError(null) }}
               className="w-full glass-input rounded-xl px-3.5 py-2.5 text-xs"
             />
-            {authProvider === 'email' && (
+            {authProvider === 'email' ? (
               <input
                 type="password"
                 required
@@ -314,6 +364,29 @@ export const OwnerPinModal: React.FC<OwnerPinModalProps> = ({
                 onChange={e => { setRecoverPassword(e.target.value); setError(null) }}
                 className="w-full glass-input rounded-xl px-3.5 py-2.5 text-xs"
               />
+            ) : (
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  disabled={otpBusy || !recoverEmail.trim()}
+                  onClick={handleSendRecoveryOtp}
+                  className="w-full py-2 rounded-xl btn-glass text-[11px] font-semibold text-[#E8C875] cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
+                >
+                  {otpBusy && <Loader2 className="w-3 h-3 animate-spin" />}
+                  <span>{otpSent ? 'Reenviar código por correo' : 'Enviar código de verificación'}</span>
+                </button>
+                {otpSent && (
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    required
+                    placeholder="Código de verificación (6 dígitos)"
+                    value={otpCode}
+                    onChange={e => { setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 8)); setError(null) }}
+                    className="w-full glass-input rounded-xl px-3.5 py-2.5 text-xs text-center tracking-[0.25em] font-mono"
+                  />
+                )}
+              </div>
             )}
             <input
               type="password"
