@@ -9,6 +9,23 @@ const CockpitPage = lazy(() => import('./pages/CockpitPage').then(m => ({ defaul
 
 type Section = 'cockpit' | 'agenda' | 'clientas' | 'escaparate' | 'servicios' | 'staff' | 'contabilidad' | 'inventario' | 'sucursales' | 'perfil' | 'ajustes'
 
+const VALID_SECTIONS: Section[] = [
+  'cockpit', 'agenda', 'clientas', 'escaparate', 'servicios', 'staff',
+  'contabilidad', 'inventario', 'sucursales', 'perfil', 'ajustes',
+]
+
+function readInitialSectionFromUrl(): Section {
+  try {
+    const raw = new URLSearchParams(window.location.search).get('section')
+    if (raw && VALID_SECTIONS.includes(raw as Section)) {
+      return raw as Section
+    }
+  } catch {
+    // ignore
+  }
+  return 'cockpit'
+}
+
 export default function App() {
   const [staffModeParams, setStaffModeParams] = useState<{
     active: boolean
@@ -40,7 +57,7 @@ export default function App() {
   const [newPassword, setNewPassword] = useState('')
   const [recoveryMsg, setRecoveryMsg] = useState('')
   const [recoverySaving, setRecoverySaving] = useState(false)
-  const [initialSection, setInitialSection] = useState<Section>('cockpit')
+  const [initialSection, setInitialSection] = useState<Section>(() => readInitialSectionFromUrl())
   const [authUrlError, setAuthUrlError] = useState<string>(() => consumeAuthUrlError() || '')
 
   useEffect(() => {

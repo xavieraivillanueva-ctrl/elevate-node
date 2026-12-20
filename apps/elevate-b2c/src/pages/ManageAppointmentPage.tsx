@@ -8,6 +8,7 @@ import { supabase } from '../lib/supabase'
 import { ElevateLogo } from '../components/ElevateLogo'
 import { DirectionsButton } from '../components/DirectionsButton'
 import { IOSPushGuide } from '../components/IOSPushGuide'
+import { BookingCalendar } from '../components/BookingCalendar'
 import { downloadAppointmentICS } from '../lib/calendarIcs'
 import { subscribeClientWebPush } from '../lib/pushSubscription'
 import { useAvailability, getDaySchedule } from '../hooks/useAvailability'
@@ -847,25 +848,12 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
             {showReschedule && canReschedule && (
               <div className="glass-card-light rounded-3xl p-5 space-y-4">
                 <h3 className="text-sm font-bold text-[#0A1628]">Elige nueva fecha y hora</h3>
-                <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-none">
-                  {dateOptions.map(slot => (
-                    <button
-                      key={slot.fullDateStr}
-                      onClick={() => { setNewDateStr(slot.fullDateStr); setNewTime(null) }}
-                      className={`shrink-0 w-16 py-2.5 rounded-2xl border text-center flex flex-col items-center cursor-pointer ${
-                        newDateStr === slot.fullDateStr
-                          ? 'bg-[#0A1628] text-white border-[#0A1628]'
-                          : slot.isAvailable
-                            ? 'bg-white/70 text-[#0A1628] border-[#0A1628]/10'
-                            : 'bg-slate-100 text-slate-400 border-slate-200 opacity-60'
-                      }`}
-                    >
-                      <span className="text-[10px] font-bold uppercase">{slot.dayName}</span>
-                      <span className="text-sm font-bold">{slot.dayNumber}</span>
-                      <span className="text-[9px]">{slot.monthName}</span>
-                    </button>
-                  ))}
-                </div>
+                <BookingCalendar
+                  selectedDateStr={newDateStr}
+                  onSelectDate={(ds) => { setNewDateStr(ds); setNewTime(null) }}
+                  workingHours={appt.working_hours}
+                  maxAdvanceBookingDays={30}
+                />
 
                 {availLoading ? (
                   <div className="py-6 flex justify-center">

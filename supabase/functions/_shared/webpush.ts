@@ -1,6 +1,7 @@
 import { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.39.0'
 
 export interface NotificationPayload {
+  notificationId?: string | null
   recipientUserId?: string | null
   recipientPhone?: string | null
   recipientRole: 'client' | 'business'
@@ -152,86 +153,113 @@ async function encryptWebPushPayload(
   return body
 }
 
-export async function notifyAndPush(
-  supabaseAdmin: SupabaseClient,
-  payload: NotificationPayload
-): Promise<{ notificationId: string | null; pushSent: number }> {
-  const { data: inserted, error: insertErr } = await supabaseAdmin
-    .from('notifications')
-    .insert({
-      recipient_user_id: payload.recipientUserId || null,
-      recipient_phone: payload.recipientPhone || null,
-      recipient_role: payload.recipientRole,
-      business_id: payload.businessId || null,
-      appointment_id: payload.appointmentId || null,
-      type: payload.type,
-      title: payload.title,
-      body: payload.body,
-      action_url: payload.actionUrl || null,
-      is_read: false,
-    })
-    .select('id')
-    .single()
+export interface PushSubscriptionRow {
+  id: string
+  endpoint: string
+  p256dh: string
+  auth: string
+}
 
-  if (insertErr) {
-    console.error('Error insertando notification:', insertErr.message)
+export async function resolvePushSubscriptions(
+  supabaseAdmin: SupabaseClient,
+  payload: Pick<NotificationPayload, 'recipientRole' | 'businessId' | 'recipientUserId' | 'recipientPhone'>
+): Promise<PushSubscriptionRow[]> {
+  if (payload.recipientRole === 'business' && payload.businessId) {
+    const { data } = await supabaseAdmin
+      .from('push_subscriptions')
+      .select('id, endpoint, p256dh, auth')
+      .eq('role', 'business')
+      .eq('business_id', payload.businessId)
+    return (data || []) as PushSubscriptionRow[]
   }
 
+  if (payload.recipientRole === 'client') {
+    let targetUserId = payload.recipientUserId || null
+
+    if (!targetUserId && payload.recipientPhone) {
+      const digits = String(payload.recipientPhone).replace(/\D/g, '')
+      if (digits.length >= 7) {
+        const last10 = digits.slice(-10)
+        const { data: appts } = await supabaseAdmin
+          .from('appointments')
+          .select('user_id, client_phone, created_at')
+          .not('user_id', 'is', null)
+          .ilike('client_phone', `%${last10.slice(-7)}%`)
+          .order('created_at', { ascending: false })
+          .limit(10)
+
+        const matched = (appts || []).find((a: any) => {
+          const d = String(a.client_phone || '').replace(/\D/g, '')
+          return d.length >= 7 && d.slice(-10) === last10
+        })
+        if (matched?.user_id) {
+          targetUserId = String(matched.user_id)
+        }
+      }
+    }
+
+    if (!targetUserId) {
+      return []
+    }
+
+    const { data } = await supabaseAdmin
+      .from('push_subscriptions')
+      .select('id, endpoint, p256dh, auth')
+      .eq('role', 'client')
+      .eq('user_id', targetUserId)
+    return (data || []) as PushSubscriptionRow[]
+  }
+
+  return []
+}
+
+const ALLOWED_PUSH_HOSTS = [
+  'fcm.googleapis.com',
+  'android.googleapis.com',
+  'updates.push.services.mozilla.com',
+  'push.services.mozilla.com',
+  'push.apple.com',
+  'notify.windows.com',
+  'webpush.api.opera.com',
+]
+
+function isAllowedPushEndpoint(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl)
+    if (parsed.protocol !== 'https:') return false
+    const host = parsed.hostname.toLowerCase()
+    return ALLOWED_PUSH_HOSTS.some((allowed) => host === allowed || host.endsWith(`.${allowed}`))
+  } catch {
+    return false
+  }
+}
+
+export async function deliverWebPush(
+  supabaseAdmin: SupabaseClient,
+  payload: NotificationPayload
+): Promise<{ pushSent: number; subscriptionsFound: number }> {
   const vapidPublicKey = Deno.env.get('VAPID_PUBLIC_KEY') ?? ''
   const vapidPrivateKey = Deno.env.get('VAPID_PRIVATE_KEY') ?? ''
   const vapidSubject = Deno.env.get('VAPID_SUBJECT') ?? 'mailto:hola@elevatenode.com'
 
   if (!vapidPublicKey || !vapidPrivateKey) {
-    console.log(`[WEBPUSH-SKIP] VAPID keys no configuradas. Notificación guardada in-app: ${payload.title}`)
-    return { notificationId: inserted?.id || null, pushSent: 0 }
+    console.log(`[WEBPUSH-SKIP] VAPID keys no configuradas: ${payload.title}`)
+    return { pushSent: 0, subscriptionsFound: 0 }
   }
 
-  let subQuery = supabaseAdmin
-    .from('push_subscriptions')
-    .select('id, endpoint, p256dh, auth')
-    .eq('role', payload.recipientRole)
-
-  if (payload.recipientRole === 'business' && payload.businessId) {
-    subQuery = subQuery.eq('business_id', payload.businessId)
-  } else if (payload.recipientRole === 'client' && payload.recipientUserId) {
-    subQuery = subQuery.eq('user_id', payload.recipientUserId)
-  } else {
-    return { notificationId: inserted?.id || null, pushSent: 0 }
-  }
-
-  const { data: subs } = await subQuery
-  if (!subs || subs.length === 0) {
-    return { notificationId: inserted?.id || null, pushSent: 0 }
+  const subs = await resolvePushSubscriptions(supabaseAdmin, payload)
+  if (subs.length === 0) {
+    return { pushSent: 0, subscriptionsFound: 0 }
   }
 
   let pushSent = 0
   const pushJson = JSON.stringify({
+    id: payload.notificationId || undefined,
     title: payload.title,
     body: payload.body,
-    url: payload.actionUrl || '/',
+    url: payload.actionUrl || (payload.recipientRole === 'business' ? '/?section=agenda' : '/?tab=citas'),
     type: payload.type,
   })
-
-  const ALLOWED_PUSH_HOSTS = [
-    'fcm.googleapis.com',
-    'android.googleapis.com',
-    'updates.push.services.mozilla.com',
-    'push.services.mozilla.com',
-    'push.apple.com',
-    'notify.windows.com',
-    'webpush.api.opera.com',
-  ]
-
-  const isAllowedPushEndpoint = (rawUrl: string): boolean => {
-    try {
-      const parsed = new URL(rawUrl)
-      if (parsed.protocol !== 'https:') return false
-      const host = parsed.hostname.toLowerCase()
-      return ALLOWED_PUSH_HOSTS.some((allowed) => host === allowed || host.endsWith(`.${allowed}`))
-    } catch {
-      return false
-    }
-  }
 
   for (const sub of subs) {
     try {
@@ -251,6 +279,7 @@ export async function notifyAndPush(
           'Content-Encoding': 'aes128gcm',
           'Content-Type': 'application/octet-stream',
           'TTL': '86400',
+          'Urgency': 'high',
         },
         body: encryptedBody,
       })
@@ -259,11 +288,47 @@ export async function notifyAndPush(
         await supabaseAdmin.from('push_subscriptions').delete().eq('id', sub.id)
       } else if (res.ok) {
         pushSent += 1
+      } else {
+        console.warn(`[WEBPUSH-HTTP] ${res.status} para sub ${sub.id}`)
       }
     } catch (err) {
       console.error('Error enviando Web Push:', err)
     }
   }
+
+  return { pushSent, subscriptionsFound: subs.length }
+}
+
+export async function notifyAndPush(
+  supabaseAdmin: SupabaseClient,
+  payload: NotificationPayload
+): Promise<{ notificationId: string | null; pushSent: number }> {
+  const { data: inserted, error: insertErr } = await supabaseAdmin
+    .from('notifications')
+    .insert({
+      recipient_user_id: payload.recipientUserId || null,
+      recipient_phone: payload.recipientPhone || null,
+      recipient_role: payload.recipientRole,
+      business_id: payload.businessId || null,
+      appointment_id: payload.appointmentId || null,
+      type: payload.type,
+      title: payload.title,
+      body: payload.body,
+      action_url: payload.actionUrl || null,
+      is_read: false,
+      push_dispatched: true,
+    })
+    .select('id')
+    .single()
+
+  if (insertErr) {
+    console.error('Error insertando notification:', insertErr.message)
+  }
+
+  const { pushSent } = await deliverWebPush(supabaseAdmin, {
+    ...payload,
+    notificationId: inserted?.id || null,
+  })
 
   return { notificationId: inserted?.id || null, pushSent }
 }

@@ -7,6 +7,16 @@ import {
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useManageAgenda, type B2BAppointment } from '../hooks/useManageAgenda'
+import {
+  AgendaCalendar,
+  MiniMonthPickerB2B,
+  formatMonthTitleES,
+  formatReadableDateES,
+  formatWeekRangeES,
+  getWeekBounds,
+  type AgendaDateScope,
+  type CalendarViewMode,
+} from './AgendaCalendar'
 import type { StaffSpecialist } from '../hooks/useManageStaff'
 import type { VerticalPersonality } from '../data/verticalPersonalities'
 import { DEFAULT_WORKING_HOURS, type DayKey, type WorkingHours } from '../types'
@@ -24,7 +34,6 @@ interface AgendaSectionProps {
 }
 
 type AgendaSubTab = 'citas' | 'bloqueos' | 'waitlist'
-type DateFilter = 'hoy' | 'semana' | 'todas'
 
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   confirmada: { label: 'Confirmada',   cls: 'bg-[#D8B25A]/15 text-[#E8C875] border-[#D8B25A]/35' },
@@ -62,16 +71,8 @@ function getTodayStr(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 }
 
-function getPlusDaysStr(days: number): string {
-  const d = new Date()
-  d.setDate(d.getDate() + days)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-
 const UUID_REGEX_AGENDA = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const DAY_KEYS_ORDER: DayKey[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
-const DAYS_SHORT_ES = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
-const MONTHS_SHORT_ES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
 
 function parseHHMM(hhmm: string): number {
   const [h, m] = hhmm.split(':').map(Number)
@@ -124,7 +125,9 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
   } = useManageAgenda(businessId)
 
   const [subTab, setSubTab] = useState<AgendaSubTab>('citas')
-  const [dateFilter, setDateFilter] = useState<DateFilter>('semana')
+  const [selectedDate, setSelectedDate] = useState<string>(() => getTodayStr())
+  const [calendarViewMode, setCalendarViewMode] = useState<CalendarViewMode>('mes')
+  const [dateScope, setDateScope] = useState<AgendaDateScope>('semana')
   const [specialistFilter, setSpecialistFilter] = useState<string>('all')
   const [copiedLink, setCopiedLink] = useState(false)
   const [demoNotice, setDemoNotice] = useState<string | null>(null)
@@ -134,29 +137,6 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
   const [reschedTime, setReschedTime] = useState<string>('')
   const [reschedSlotsLoading, setReschedSlotsLoading] = useState(false)
   const [reschedBusyIntervals, setReschedBusyIntervals] = useState<Array<{ start: number; end: number }>>([])
-
-  const reschedDateOptions = useMemo(() => {
-    const count = Math.min(Math.max(maxAdvanceBookingDays || 30, 7), 30)
-    const today = new Date()
-    const out = []
-    for (let i = 0; i < count; i++) {
-      const d = new Date(today)
-      d.setDate(today.getDate() + i)
-      const yyyy = d.getFullYear()
-      const mm = String(d.getMonth() + 1).padStart(2, '0')
-      const dd = String(d.getDate()).padStart(2, '0')
-      const fullDateStr = `${yyyy}-${mm}-${dd}`
-      const sched = getDaySchedB2B(fullDateStr, workingHours)
-      out.push({
-        fullDateStr,
-        dayName: i === 0 ? 'Hoy' : i === 1 ? 'Mañ' : DAYS_SHORT_ES[d.getDay()],
-        dayNumber: d.getDate(),
-        monthName: MONTHS_SHORT_ES[d.getMonth()],
-        isActive: sched.active,
-      })
-    }
-    return out
-  }, [workingHours, maxAdvanceBookingDays])
 
   useEffect(() => {
     if (!rescheduleTarget || !reschedDate) {
@@ -257,17 +237,33 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
   const [blockSpecialistId, setBlockSpecialistId] = useState<string>('')
   const [blockSavedMsg, setBlockSavedMsg] = useState<string | null>(null)
 
-  const todayStr = getTodayStr()
-  const weekEndStr = getPlusDaysStr(7)
+  const specialistAppointments = useMemo(() => {
+    if (specialistFilter === 'all') return appointments
+    return appointments.filter(a => a.specialistId === specialistFilter)
+  }, [appointments, specialistFilter])
+
+  const filteredBlockedSlots = useMemo(() => {
+    if (specialistFilter === 'all') return blockedSlots
+    return blockedSlots.filter(b => !b.specialistId || b.specialistId === specialistFilter)
+  }, [blockedSlots, specialistFilter])
 
   const filteredAppointments = useMemo(() => {
-    return appointments.filter(a => {
-      if (dateFilter === 'hoy' && a.appointmentDate !== todayStr) return false
-      if (dateFilter === 'semana' && (a.appointmentDate < todayStr || a.appointmentDate > weekEndStr)) return false
-      if (specialistFilter !== 'all' && a.specialistId !== specialistFilter) return false
+    const { start: wkStart, end: wkEnd } = getWeekBounds(selectedDate)
+    const monthPrefix = selectedDate.slice(0, 7)
+    return specialistAppointments.filter(a => {
+      if (dateScope === 'dia') return a.appointmentDate === selectedDate
+      if (dateScope === 'semana') return a.appointmentDate >= wkStart && a.appointmentDate <= wkEnd
+      if (dateScope === 'mes') return a.appointmentDate.startsWith(monthPrefix)
       return true
     })
-  }, [appointments, dateFilter, specialistFilter, todayStr, weekEndStr])
+  }, [specialistAppointments, dateScope, selectedDate])
+
+  const activeRangeLabel = useMemo(() => {
+    if (dateScope === 'dia') return formatReadableDateES(selectedDate)
+    if (dateScope === 'semana') return formatWeekRangeES(selectedDate)
+    if (dateScope === 'mes') return formatMonthTitleES(selectedDate)
+    return 'Todas las citas'
+  }, [dateScope, selectedDate])
 
   const pendingWaitlistCount = waitlist.filter(w => !w.notified).length
   const directBookingUrl = businessSlug
@@ -504,28 +500,13 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
           </div>
 
           <div className="space-y-2">
-            <label className="text-[11px] font-semibold text-[#C7CFDF] block">1. Toca la nueva fecha</label>
-            <div className="flex gap-2 overflow-x-auto pb-1.5 scrollbar-none">
-              {reschedDateOptions.map(opt => (
-                <button
-                  key={opt.fullDateStr}
-                  type="button"
-                  disabled={!opt.isActive}
-                  onClick={() => { setReschedDate(opt.fullDateStr); setReschedTime('') }}
-                  className={`shrink-0 w-16 py-2.5 rounded-2xl border text-center flex flex-col items-center transition ${
-                    !opt.isActive
-                      ? 'bg-white/[0.03] border-white/5 text-[#5A6274] opacity-50 cursor-not-allowed'
-                      : reschedDate === opt.fullDateStr
-                        ? 'bg-[#D8B25A] text-[#0B0C10] border-[#D8B25A] shadow-md cursor-pointer'
-                        : 'glass-subcard text-white border-white/10 hover:border-[#D8B25A]/50 cursor-pointer'
-                  }`}
-                >
-                  <span className="text-[10px] font-bold uppercase">{opt.dayName}</span>
-                  <span className="text-sm font-bold leading-tight">{opt.dayNumber}</span>
-                  <span className="text-[9px] opacity-80">{opt.monthName}</span>
-                </button>
-              ))}
-            </div>
+            <label className="text-[11px] font-semibold text-[#C7CFDF] block">1. Toca la nueva fecha en el calendario</label>
+            <MiniMonthPickerB2B
+              selectedDate={reschedDate}
+              onSelectDate={(ds) => { setReschedDate(ds); setReschedTime('') }}
+              workingHours={workingHours}
+              maxAdvanceBookingDays={maxAdvanceBookingDays}
+            />
           </div>
 
           <div className="space-y-2">
@@ -590,25 +571,32 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
       {/* SUBTAB 1: CITAS */}
       {subTab === 'citas' && (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2">
-            {(['hoy', 'semana', 'todas'] as const).map(f => (
-              <button
-                key={f}
-                onClick={() => setDateFilter(f)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
-                  dateFilter === f
-                    ? 'bg-white/12 text-white border-[#D8B25A]/50'
-                    : 'glass-subcard text-[#8B93A7] hover:text-white'
-                }`}
-              >
-                {f === 'hoy' ? 'Hoy' : f === 'semana' ? 'Próximos 7 días' : 'Todas'}
-              </button>
-            ))}
+          <AgendaCalendar
+            appointments={specialistAppointments}
+            blockedSlots={filteredBlockedSlots}
+            workingHours={workingHours}
+            selectedDate={selectedDate}
+            viewMode={calendarViewMode}
+            dateScope={dateScope}
+            onSelectDate={(ds) => setSelectedDate(ds)}
+            onViewModeChange={setCalendarViewMode}
+            onScopeChange={setDateScope}
+          />
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-sm font-bold text-white capitalize">
+                {activeRangeLabel}
+                <span className="ml-2 text-xs font-semibold text-[#D8B25A] tabular-nums">
+                  · {filteredAppointments.length} {filteredAppointments.length === 1 ? 'cita' : 'citas'}
+                </span>
+              </p>
+            </div>
 
             <select
               value={specialistFilter}
               onChange={e => setSpecialistFilter(e.target.value)}
-              className="ml-auto glass-input rounded-xl px-3 py-1.5 text-xs outline-none"
+              className="glass-input rounded-xl px-3 py-1.5 text-xs outline-none"
             >
               <option value="all" className="bg-[#12141A]">Todos los {personality.staffPlural.toLowerCase()}</option>
               {staff.map(sp => (
@@ -633,12 +621,21 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
               ))}
             </div>
           ) : filteredAppointments.length === 0 ? (
-            <div className="glass-card rounded-2xl p-8 text-center space-y-2">
+            <div className="glass-card rounded-2xl p-8 text-center space-y-3">
               <Calendar className="w-8 h-8 text-[#506684] mx-auto" />
               <p className="text-sm font-bold text-white">Sin citas para este periodo</p>
               <p className="text-xs text-[#8B93A7]">
                 Comparte tu enlace directo para que tus {personality.clientPlural.toLowerCase()} reserven en línea.
               </p>
+              {dateScope !== 'todas' && (
+                <button
+                  type="button"
+                  onClick={() => setDateScope('todas')}
+                  className="px-4 py-2 rounded-xl btn-glass text-[#E8C875] text-xs font-semibold cursor-pointer"
+                >
+                  Ver todas las citas
+                </button>
+              )}
             </div>
           ) : (
             <div className="space-y-3">

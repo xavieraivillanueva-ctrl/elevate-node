@@ -9,6 +9,7 @@ import { ElevateLogo } from '../components/ElevateLogo'
 import { CategoryIcon } from '../components/CategoryIcon'
 import { DirectionsButton } from '../components/DirectionsButton'
 import { IOSPushGuide } from '../components/IOSPushGuide'
+import { BookingCalendar } from '../components/BookingCalendar'
 import { useIOSInstallState } from '../hooks/useIOSInstallState'
 import { downloadAppointmentICS } from '../lib/calendarIcs'
 import { subscribeClientWebPush } from '../lib/pushSubscription'
@@ -1061,41 +1062,21 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
               )}
 
               <div className="glass-card-light rounded-2xl p-4">
-                <div className="flex items-center justify-between mb-3">
-                  <p className="text-xs font-bold text-[#0A1628] uppercase tracking-wider">Fecha</p>
-                  <span className="text-xs font-semibold text-[#9E7312]">
-                    {selectedSlot.dayName} {selectedSlot.dayNumber} {selectedSlot.monthName}
-                  </span>
-                </div>
-
-                <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-none snap-x">
-                  {dateSlots.map((slot) => {
-                    const isSelected = selectedSlot.fullDateStr === slot.fullDateStr
-                    return (
-                      <button
-                        key={slot.fullDateStr}
-                        onClick={() => {
-                          setSelectedDateStr(slot.fullDateStr)
-                          setSelectedTime(null)
-                          setShowWaitlistForm(false)
-                          setWlSuccess(false)
-                        }}
-                        style={isSelected ? { backgroundColor: primaryCol, color: primaryTextCol, borderColor: primaryCol } : undefined}
-                        className={`snap-start shrink-0 w-16 py-3 rounded-2xl border text-center transition flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
-                          isSelected
-                            ? 'shadow-md'
-                            : slot.isAvailable
-                              ? 'bg-white/80 text-[#0A1628] border-[#0A1628]/10 hover:border-[#0A1628]/30'
-                              : 'bg-slate-100 text-slate-400 border-slate-200 opacity-75'
-                        }`}
-                      >
-                        <span className="text-[10px] font-bold uppercase">{slot.dayName}</span>
-                        <span className="text-base font-bold leading-none tabular-nums">{slot.dayNumber}</span>
-                        <span className="text-[9px] font-medium opacity-80">{slot.monthName}</span>
-                      </button>
-                    )
-                  })}
-                </div>
+                <p className="text-xs font-bold text-[#0A1628] uppercase tracking-wider mb-3">Fecha</p>
+                <BookingCalendar
+                  selectedDateStr={selectedSlot.fullDateStr}
+                  onSelectDate={(dateStr) => {
+                    setSelectedDateStr(dateStr)
+                    setSelectedTime(null)
+                    setShowWaitlistForm(false)
+                    setWlSuccess(false)
+                  }}
+                  workingHours={biz.workingHours}
+                  maxAdvanceBookingDays={biz.maxAdvanceBookingDays || 45}
+                  primaryCol={primaryCol}
+                  primaryTextCol={primaryTextCol}
+                  accentCol={accentCol}
+                />
               </div>
 
               <div className="glass-card-light rounded-2xl p-4">

@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'
-import { Bell, CheckCheck, X, Calendar, Landmark, AlertTriangle, Trash2 } from 'lucide-react'
+import { Bell, BellRing, CheckCheck, X, Calendar, Landmark, AlertTriangle, Trash2, ArrowRight, Loader2 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { IOSPushGuide } from './IOSPushGuide'
+import { useIOSInstallState } from '../hooks/useIOSInstallState'
 import type { AppNotification } from '../types'
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const vapidPublicKey = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined
 
 interface B2BNotificationCenterProps {
   businessId?: string
@@ -32,6 +34,86 @@ function writeHiddenIds(storageKey: string, ids: string[]) {
   }
 }
 
+function urlBase64ToUint8Array(base64String: string) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4)
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/')
+  const rawData = window.atob(base64)
+  const outputArray = new Uint8Array(rawData.length)
+  for (let i = 0; i < rawData.length; ++i) outputArray[i] = rawData.charCodeAt(i)
+  return outputArray
+}
+
+function playAlertChime() {
+  try {
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext
+    if (!AudioCtx) return
+    const ctx = new AudioCtx()
+    const now = ctx.currentTime
+    const notes = [880, 1174.66]
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.type = 'sine'
+      osc.frequency.setValueAtTime(freq, now + idx * 0.14)
+      gain.gain.setValueAtTime(0.001, now + idx * 0.14)
+      gain.gain.exponentialRampToValueAtTime(0.07, now + idx * 0.14 + 0.02)
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.14 + 0.28)
+      osc.connect(gain)
+      gain.connect(ctx.destination)
+      osc.start(now + idx * 0.14)
+      osc.stop(now + idx * 0.14 + 0.3)
+    })
+    setTimeout(() => {
+      ctx.close().catch(() => {})
+    }, 600)
+  } catch {
+    // ignore autoplay restriction errors
+  }
+}
+
+async function syncBusinessPushSubscription(businessId: string): Promise<boolean> {
+  if (
+    typeof window === 'undefined' ||
+    typeof Notification === 'undefined' ||
+    Notification.permission !== 'granted' ||
+    !('serviceWorker' in navigator) ||
+    !('PushManager' in window) ||
+    !vapidPublicKey ||
+    !UUID_REGEX.test(businessId)
+  ) {
+    return false
+  }
+  try {
+    const { data: userRes } = await supabase.auth.getUser()
+    const userId = userRes?.user?.id
+    if (!userId) return false
+    const reg = await navigator.serviceWorker.ready
+    let sub = await reg.pushManager.getSubscription()
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
+      })
+    }
+    const json = sub.toJSON()
+    const { error } = await supabase.from('push_subscriptions').upsert(
+      {
+        user_id: userId,
+        business_id: businessId,
+        role: 'business',
+        endpoint: sub.endpoint,
+        p256dh: json.keys?.p256dh || '',
+        auth: json.keys?.auth || '',
+        user_agent: navigator.userAgent,
+      },
+      { onConflict: 'endpoint' }
+    )
+    return !error
+  } catch {
+    return false
+  }
+}
+
 export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
   businessId,
   isOpen,
@@ -41,10 +123,19 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
 }) => {
   const [items, setItems] = useState<AppNotification[]>([])
   const [popup, setPopup] = useState<AppNotification | null>(null)
+  const [pushPerm, setPushPerm] = useState<string>(() =>
+    typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'
+  )
+  const [enablingPush, setEnablingPush] = useState(false)
+  const [pushNotice, setPushNotice] = useState<string | null>(null)
+  const iosState = useIOSInstallState('elevate_b2b_ios_pwa_dismissed')
+
   const storageKey = businessId ? `elevate_b2b_dismissed_${businessId}` : 'elevate_b2b_dismissed'
   const [hiddenIds, setHiddenIds] = useState<string[]>(() => readHiddenIds(storageKey))
   const seenIdsRef = useRef<Set<string>>(new Set())
+  const initializedRef = useRef(false)
   const isOpenRef = useRef(isOpen)
+  const popupTimerRef = useRef<number | null>(null)
   isOpenRef.current = isOpen
 
   useEffect(() => {
@@ -54,7 +145,56 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
   const hiddenSet = useMemo(() => new Set(hiddenIds), [hiddenIds])
   const visibleItems = useMemo(() => items.filter(n => !hiddenSet.has(n.id)), [items, hiddenSet])
 
-  const fetchNotifications = useCallback(async (): Promise<AppNotification[]> => {
+  const triggerAlertPopup = useCallback((notif: AppNotification) => {
+    setPopup(notif)
+    playAlertChime()
+    if (popupTimerRef.current) {
+      window.clearTimeout(popupTimerRef.current)
+    }
+    popupTimerRef.current = window.setTimeout(() => {
+      setPopup(prev => (prev?.id === notif.id ? null : prev))
+    }, 9000)
+
+    if (
+      typeof document !== 'undefined' &&
+      document.visibilityState !== 'visible' &&
+      typeof Notification !== 'undefined' &&
+      Notification.permission === 'granted' &&
+      'serviceWorker' in navigator
+    ) {
+      navigator.serviceWorker.ready
+        .then(reg =>
+          reg.showNotification(notif.title, {
+            body: notif.body,
+            icon: '/icon-192.png?v=2',
+            badge: '/icon-192.png?v=2',
+            tag: notif.id,
+            renotify: true,
+            data: { url: notif.action_url || '/?section=agenda', id: notif.id },
+          } as NotificationOptions)
+        )
+        .catch(() => {})
+    }
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      if (popupTimerRef.current) window.clearTimeout(popupTimerRef.current)
+    }
+  }, [])
+
+  // Silent auto-sync of Web Push subscription when permission is already granted
+  useEffect(() => {
+    if (!businessId || !UUID_REGEX.test(businessId)) return
+    if (typeof Notification !== 'undefined') {
+      setPushPerm(Notification.permission)
+      if (Notification.permission === 'granted') {
+        void syncBusinessPushSubscription(businessId)
+      }
+    }
+  }, [businessId])
+
+  const fetchNotifications = useCallback(async (triggerPopup = false): Promise<AppNotification[]> => {
     if (!businessId || !UUID_REGEX.test(businessId)) {
       setItems([])
       onUnreadChange(0)
@@ -70,14 +210,23 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
 
     if (!error && Array.isArray(data)) {
       const list = data as AppNotification[]
-      list.forEach(n => seenIdsRef.current.add(n.id))
-      setItems(list)
       const hidden = new Set(readHiddenIds(storageKey))
+
+      if (triggerPopup && initializedRef.current && !isOpenRef.current) {
+        const newest = list.find(n => !n.is_read && !hidden.has(n.id) && !seenIdsRef.current.has(n.id))
+        if (newest) {
+          triggerAlertPopup(newest)
+        }
+      }
+
+      list.forEach(n => seenIdsRef.current.add(n.id))
+      initializedRef.current = true
+      setItems(list)
       onUnreadChange(list.filter(n => !n.is_read && !hidden.has(n.id)).length)
       return list
     }
     return []
-  }, [businessId, onUnreadChange, storageKey])
+  }, [businessId, onUnreadChange, storageKey, triggerAlertPopup])
 
   const markAllRead = useCallback(async () => {
     setPopup(null)
@@ -96,7 +245,9 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
   }, [businessId, onUnreadChange])
 
   useEffect(() => {
-    fetchNotifications()
+    initializedRef.current = false
+    seenIdsRef.current.clear()
+    fetchNotifications(false)
 
     if (!businessId || !UUID_REGEX.test(businessId)) return
     const channel = supabase
@@ -110,10 +261,10 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
           const normalized: AppNotification = isOpenRef.current ? { ...notif, is_read: true } : notif
           if (isOpenRef.current && !notif.is_read) {
             supabase.from('notifications').update({ is_read: true }).eq('id', notif.id)
+            seenIdsRef.current.add(notif.id)
           } else if (!seenIdsRef.current.has(notif.id)) {
             seenIdsRef.current.add(notif.id)
-            setPopup(notif)
-            setTimeout(() => setPopup(prev => (prev?.id === notif.id ? null : prev)), 6500)
+            triggerAlertPopup(notif)
           }
           setItems(prev => {
             const next = [normalized, ...prev.filter(i => i.id !== normalized.id)]
@@ -139,16 +290,48 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
       )
       .subscribe()
 
+    // Fallback polling + tab visibility/focus sync + Service Worker bridge
+    const pollTimer = window.setInterval(() => {
+      void fetchNotifications(true)
+    }, 25000)
+
+    const onVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void fetchNotifications(true)
+      }
+    }
+    const onSwMessage = (event: MessageEvent) => {
+      const msg = event.data
+      if (!msg || typeof msg !== 'object') return
+      if (msg.type === 'ELEVATE_PUSH_RECEIVED') {
+        void fetchNotifications(true)
+      } else if (msg.type === 'ELEVATE_NOTIFICATION_CLICK') {
+        if (onNavigateToAgenda) onNavigateToAgenda()
+      }
+    }
+
+    document.addEventListener('visibilitychange', onVisibilityOrFocus)
+    window.addEventListener('focus', onVisibilityOrFocus)
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', onSwMessage)
+    }
+
     return () => {
+      window.clearInterval(pollTimer)
+      document.removeEventListener('visibilitychange', onVisibilityOrFocus)
+      window.removeEventListener('focus', onVisibilityOrFocus)
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('message', onSwMessage)
+      }
       supabase.removeChannel(channel)
     }
-  }, [businessId, fetchNotifications, onUnreadChange, storageKey])
+  }, [businessId, fetchNotifications, onUnreadChange, storageKey, triggerAlertPopup, onNavigateToAgenda])
 
   // Marcar como leídas automáticamente al abrir el panel de avisos
   useEffect(() => {
     if (!isOpen) return
     setPopup(null)
-    fetchNotifications().then((list) => {
+    fetchNotifications(false).then((list) => {
       if (list.some(n => !n.is_read)) {
         markAllRead()
       } else {
@@ -156,6 +339,32 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
       }
     })
   }, [isOpen, fetchNotifications, markAllRead, onUnreadChange])
+
+  const handleEnablePushFromDrawer = async () => {
+    if (typeof Notification === 'undefined') {
+      setPushNotice('Este navegador no admite notificaciones del sistema.')
+      return
+    }
+    setEnablingPush(true)
+    setPushNotice(null)
+    try {
+      const perm = await Notification.requestPermission()
+      setPushPerm(perm)
+      iosState.refreshPermission()
+      if (perm !== 'granted') {
+        setPushNotice('Permiso denegado. Puedes activarlo en los ajustes del navegador.')
+        return
+      }
+      if (businessId && UUID_REGEX.test(businessId)) {
+        const ok = await syncBusinessPushSubscription(businessId)
+        setPushNotice(ok ? 'Alertas emergentes activadas en este dispositivo.' : 'Alertas en pantalla activadas.')
+      } else {
+        setPushNotice('Alertas en pantalla activadas.')
+      }
+    } finally {
+      setEnablingPush(false)
+    }
+  }
 
   const handleDismissOne = (id: string, e: React.MouseEvent) => {
     e.stopPropagation()
@@ -194,14 +403,19 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
             if (onNavigateToAgenda) onNavigateToAgenda()
             setPopup(null)
           }}
-          className="fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-50 glass-card-gold rounded-2xl p-4 shadow-2xl flex items-start gap-3 cursor-pointer"
+          role="alert"
+          className="fixed top-4 right-4 left-4 sm:left-auto sm:w-[400px] z-[80] glass-card-gold border-2 border-[#D8B25A]/70 rounded-2xl p-4 shadow-[0_20px_60px_rgba(0,0,0,0.65)] flex items-start gap-3 cursor-pointer transition-all duration-300"
         >
-          <div className="w-9 h-9 rounded-xl bg-[#D8B25A]/15 text-[#D8B25A] flex items-center justify-center shrink-0">
-            <Bell className="w-4 h-4" />
+          <div className="w-10 h-10 rounded-xl bg-[#D8B25A]/20 text-[#F4D584] flex items-center justify-center shrink-0 ring-1 ring-[#D8B25A]/40">
+            <BellRing className="w-5 h-5" />
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-[11px] font-bold text-[#D8B25A] uppercase tracking-wider">{popup.title}</p>
+            <p className="text-[11px] font-bold text-[#F4D584] uppercase tracking-wider">{popup.title}</p>
             <p className="text-xs text-white mt-0.5 leading-snug">{popup.body}</p>
+            <span className="inline-flex items-center gap-1 mt-2 px-2.5 py-1 rounded-full bg-[#D8B25A] text-[#0B0C10] text-[10px] font-bold">
+              <span>Abrir agenda</span>
+              <ArrowRight className="w-3 h-3" />
+            </span>
           </div>
           <button
             type="button"
@@ -209,7 +423,8 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
               e.stopPropagation()
               setPopup(null)
             }}
-            className="text-[#8B93A7] hover:text-white p-1 cursor-pointer"
+            className="text-[#9AA3B8] hover:text-white p-1 cursor-pointer shrink-0"
+            aria-label="Cerrar notificación"
           >
             <X className="w-4 h-4" />
           </button>
@@ -263,7 +478,39 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
             </div>
 
             <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
-              <IOSPushGuide compact />
+              <IOSPushGuide compact onEnablePush={handleEnablePushFromDrawer} busy={enablingPush} />
+
+              {!iosState.isIOS && pushPerm === 'default' && (
+                <div className="glass-card-gold rounded-2xl p-3.5 space-y-2.5 border border-[#D8B25A]/35">
+                  <div className="flex items-start gap-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-[#D8B25A]/20 text-[#F4D584] flex items-center justify-center shrink-0">
+                      <BellRing className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold text-white">Activar notificaciones emergentes</p>
+                      <p className="text-[11px] text-[#C7CFDF] leading-snug mt-0.5">
+                        Recibe un pop-up inmediato en tu pantalla aunque la app esté cerrada o en segundo plano.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={enablingPush}
+                    onClick={handleEnablePushFromDrawer}
+                    className="w-full py-2.5 rounded-xl btn-gold text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    {enablingPush ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <BellRing className="w-3.5 h-3.5" />}
+                    <span>Activar ahora</span>
+                  </button>
+                </div>
+              )}
+
+              {pushNotice && (
+                <div className="px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-[11px] text-emerald-200 font-medium">
+                  {pushNotice}
+                </div>
+              )}
+
               {visibleItems.length === 0 ? (
                 <div className="py-16 text-center space-y-2">
                   <Bell className="w-10 h-10 text-white/15 mx-auto" />

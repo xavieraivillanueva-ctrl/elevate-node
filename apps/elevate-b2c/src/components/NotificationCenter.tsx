@@ -5,6 +5,8 @@ import { ElevateLogo } from './ElevateLogo'
 import { IOSPushGuide } from './IOSPushGuide'
 import type { AppNotification } from '../types'
 
+const vapidPublicKey = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined
+
 interface NotificationCenterProps {
   userId?: string
   clientPhone?: string
@@ -39,6 +41,53 @@ function writeHiddenIds(storageKey: string, ids: string[]) {
   }
 }
 
+function urlBase64ToUint8Array(base64String: string) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4)
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/')
+  const rawData = window.atob(base64)
+  const outputArray = new Uint8Array(rawData.length)
+  for (let i = 0; i < rawData.length; ++i) outputArray[i] = rawData.charCodeAt(i)
+  return outputArray
+}
+
+async function syncClientPushSubscription(userId: string) {
+  if (
+    typeof window === 'undefined' ||
+    typeof Notification === 'undefined' ||
+    Notification.permission !== 'granted' ||
+    !('serviceWorker' in navigator) ||
+    !('PushManager' in window) ||
+    !vapidPublicKey ||
+    !userId
+  ) {
+    return
+  }
+  try {
+    const reg = await navigator.serviceWorker.ready
+    let sub = await reg.pushManager.getSubscription()
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
+      })
+    }
+    const json = sub.toJSON()
+    await supabase.from('push_subscriptions').upsert(
+      {
+        user_id: userId,
+        role: 'client',
+        endpoint: sub.endpoint,
+        p256dh: json.keys?.p256dh || '',
+        auth: json.keys?.auth || '',
+        user_agent: navigator.userAgent,
+      },
+      { onConflict: 'endpoint' }
+    )
+  } catch {
+    // ignore silent sync failures
+  }
+}
+
 export const NotificationCenter: React.FC<NotificationCenterProps> = ({
   userId,
   clientPhone,
@@ -52,6 +101,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
   const storageKey = userId ? `elevate_b2c_dismissed_${userId}` : 'elevate_b2c_dismissed'
   const [hiddenIds, setHiddenIds] = useState<string[]>(() => readHiddenIds(storageKey))
   const seenIdsRef = useRef<Set<string>>(new Set())
+  const initializedRef = useRef(false)
   const isTabRef = useRef(isTabView)
   isTabRef.current = isTabView
   const effectivePhone = (clientPhone || getStoredPhone()).trim()
@@ -59,6 +109,13 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
   useEffect(() => {
     setHiddenIds(readHiddenIds(storageKey))
   }, [storageKey])
+
+  // Silent Web Push auto-sync when permission is already granted
+  useEffect(() => {
+    if (userId) {
+      void syncClientPushSubscription(userId)
+    }
+  }, [userId])
 
   const hiddenSet = useMemo(() => new Set(hiddenIds), [hiddenIds])
   const visibleItems = useMemo(() => items.filter(n => !hiddenSet.has(n.id)), [items, hiddenSet])
@@ -79,14 +136,15 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
     if (!error && Array.isArray(data)) {
       const list = data as AppNotification[]
       const hidden = new Set(readHiddenIds(storageKey))
-      if (triggerPopup && list.length > 0 && !isTabRef.current) {
+      if (triggerPopup && initializedRef.current && list.length > 0 && !isTabRef.current) {
         const newestUnread = list.find(n => !n.is_read && !hidden.has(n.id) && !seenIdsRef.current.has(n.id))
         if (newestUnread) {
           setPopup(newestUnread)
-          setTimeout(() => setPopup(prev => (prev?.id === newestUnread.id ? null : prev)), 6000)
+          setTimeout(() => setPopup(prev => (prev?.id === newestUnread.id ? null : prev)), 7500)
         }
       }
       list.forEach(n => seenIdsRef.current.add(n.id))
+      initializedRef.current = true
       setItems(list)
       onUnreadChange?.(list.filter(n => !n.is_read && !hidden.has(n.id)).length)
       return list
@@ -108,57 +166,93 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
   }, [userId, effectivePhone, onUnreadChange])
 
   useEffect(() => {
+    initializedRef.current = false
+    seenIdsRef.current.clear()
     fetchNotifications(false)
   }, [fetchNotifications])
 
   useEffect(() => {
-    if (!userId) return
-    const channel = supabase
-      .channel(`b2c-notif-${userId}`)
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'notifications', filter: `recipient_user_id=eq.${userId}` },
-        (payload) => {
-          const newNotif = payload.new as AppNotification
-          if (!newNotif || !newNotif.id) return
-          seenIdsRef.current.add(newNotif.id)
-          const normalized: AppNotification = isTabRef.current ? { ...newNotif, is_read: true } : newNotif
-          if (isTabRef.current && !newNotif.is_read) {
-            supabase.rpc('mark_client_notifications_read', {
-              p_client_phone: effectivePhone || null,
+    // Fallback polling + tab visibility/focus sync + Service Worker bridge (works for guests & logged-in clients)
+    const pollTimer = window.setInterval(() => {
+      void fetchNotifications(true)
+    }, 30000)
+
+    const onVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void fetchNotifications(true)
+      }
+    }
+    const onSwMessage = (event: MessageEvent) => {
+      const msg = event.data
+      if (!msg || typeof msg !== 'object') return
+      if (msg.type === 'ELEVATE_PUSH_RECEIVED') {
+        void fetchNotifications(true)
+      } else if (msg.type === 'ELEVATE_NOTIFICATION_CLICK' && typeof msg.url === 'string' && onNavigate) {
+        onNavigate(msg.url)
+      }
+    }
+
+    document.addEventListener('visibilitychange', onVisibilityOrFocus)
+    window.addEventListener('focus', onVisibilityOrFocus)
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', onSwMessage)
+    }
+
+    let channel: ReturnType<typeof supabase.channel> | null = null
+    if (userId) {
+      channel = supabase
+        .channel(`b2c-notif-${userId}`)
+        .on(
+          'postgres_changes',
+          { event: 'INSERT', schema: 'public', table: 'notifications', filter: `recipient_user_id=eq.${userId}` },
+          (payload) => {
+            const newNotif = payload.new as AppNotification
+            if (!newNotif || !newNotif.id) return
+            seenIdsRef.current.add(newNotif.id)
+            const normalized: AppNotification = isTabRef.current ? { ...newNotif, is_read: true } : newNotif
+            if (isTabRef.current && !newNotif.is_read) {
+              supabase.rpc('mark_client_notifications_read', {
+                p_client_phone: effectivePhone || null,
+              })
+            } else {
+              setPopup(newNotif)
+              setTimeout(() => setPopup(prev => (prev?.id === newNotif.id ? null : prev)), 7500)
+            }
+            setItems(prev => {
+              const next = [normalized, ...prev.filter(i => i.id !== normalized.id)]
+              const hidden = new Set(readHiddenIds(storageKey))
+              onUnreadChange?.(next.filter(n => !n.is_read && !hidden.has(n.id)).length)
+              return next
             })
-          } else {
-            setPopup(newNotif)
-            setTimeout(() => setPopup(prev => (prev?.id === newNotif.id ? null : prev)), 6000)
           }
-          setItems(prev => {
-            const next = [normalized, ...prev.filter(i => i.id !== normalized.id)]
-            const hidden = new Set(readHiddenIds(storageKey))
-            onUnreadChange?.(next.filter(n => !n.is_read && !hidden.has(n.id)).length)
-            return next
-          })
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'notifications', filter: `recipient_user_id=eq.${userId}` },
-        (payload) => {
-          const updated = payload.new as AppNotification
-          if (!updated || !updated.id) return
-          setItems(prev => {
-            const next = prev.map(i => (i.id === updated.id ? updated : i))
-            const hidden = new Set(readHiddenIds(storageKey))
-            onUnreadChange?.(next.filter(n => !n.is_read && !hidden.has(n.id)).length)
-            return next
-          })
-        }
-      )
-      .subscribe()
+        )
+        .on(
+          'postgres_changes',
+          { event: 'UPDATE', schema: 'public', table: 'notifications', filter: `recipient_user_id=eq.${userId}` },
+          (payload) => {
+            const updated = payload.new as AppNotification
+            if (!updated || !updated.id) return
+            setItems(prev => {
+              const next = prev.map(i => (i.id === updated.id ? updated : i))
+              const hidden = new Set(readHiddenIds(storageKey))
+              onUnreadChange?.(next.filter(n => !n.is_read && !hidden.has(n.id)).length)
+              return next
+            })
+          }
+        )
+        .subscribe()
+    }
 
     return () => {
-      supabase.removeChannel(channel)
+      window.clearInterval(pollTimer)
+      document.removeEventListener('visibilitychange', onVisibilityOrFocus)
+      window.removeEventListener('focus', onVisibilityOrFocus)
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('message', onSwMessage)
+      }
+      if (channel) supabase.removeChannel(channel)
     }
-  }, [userId, effectivePhone, onUnreadChange, storageKey])
+  }, [userId, effectivePhone, fetchNotifications, onUnreadChange, onNavigate, storageKey])
 
   // Marcar como leídas automáticamente al entrar a la pestaña de Avisos
   useEffect(() => {
@@ -226,7 +320,8 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
           setPopup(null)
         }
       }}
-      className={`fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-50 bg-[#0A1628]/95 backdrop-blur-xl text-white border border-[#D8B25A]/45 rounded-2xl p-4 shadow-2xl flex items-start gap-3 ${
+      role="alert"
+      className={`fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-[80] bg-[#0A1628]/95 backdrop-blur-xl text-white border-2 border-[#D8B25A]/65 rounded-2xl p-4 shadow-[0_20px_60px_rgba(0,0,0,0.45)] flex items-start gap-3 ${
         popup.action_url ? 'cursor-pointer' : ''
       }`}
     >

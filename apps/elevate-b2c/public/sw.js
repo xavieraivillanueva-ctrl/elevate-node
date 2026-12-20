@@ -1,4 +1,4 @@
-const CACHE_NAME = 'elevate-b2c-v2'
+const CACHE_NAME = 'elevate-b2c-v3'
 
 self.addEventListener('install', (event) => {
   self.skipWaiting()
@@ -17,6 +17,8 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('push', (event) => {
   let payload = {
+    id: undefined,
+    type: 'new_booking',
     title: 'Elevate Node',
     body: 'Tienes una actualización en tu cita.',
     url: '/?tab=citas',
@@ -25,6 +27,8 @@ self.addEventListener('push', (event) => {
     if (event.data) {
       const parsed = event.data.json()
       payload = {
+        id: parsed.id || undefined,
+        type: parsed.type || payload.type,
         title: parsed.title || payload.title,
         body: parsed.body || payload.body,
         url: parsed.url || payload.url,
@@ -34,24 +38,45 @@ self.addEventListener('push', (event) => {
     if (event.data) payload.body = event.data.text()
   }
 
+  const tag = payload.id || payload.type || 'elevate-alert'
+
   event.waitUntil(
-    self.registration.showNotification(payload.title, {
-      body: payload.body,
-      icon: '/icon-192.png?v=2',
-      badge: '/icon-192.png?v=2',
-      data: { url: payload.url },
-    })
+    Promise.all([
+      self.registration.showNotification(payload.title, {
+        body: payload.body,
+        icon: '/icon-192.png?v=2',
+        badge: '/icon-192.png?v=2',
+        tag,
+        renotify: true,
+        vibrate: [180, 80, 180],
+        data: { url: payload.url, id: payload.id },
+      }),
+      self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientsArr) => {
+        for (const client of clientsArr) {
+          client.postMessage({ type: 'ELEVATE_PUSH_RECEIVED', payload })
+        }
+      }),
+    ])
   )
 })
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
-  const targetUrl = (event.notification.data && event.notification.data.url) || '/'
+  const targetUrl = (event.notification.data && event.notification.data.url) || '/?tab=citas'
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientsArr) => {
       for (const client of clientsArr) {
         if ('focus' in client) {
-          client.navigate(targetUrl)
+          client.postMessage({ type: 'ELEVATE_NOTIFICATION_CLICK', url: targetUrl })
+          try {
+            const current = new URL(client.url)
+            const next = new URL(targetUrl, self.location.origin)
+            if (current.pathname !== next.pathname || current.search !== next.search) {
+              client.navigate(next.href)
+            }
+          } catch {
+            // ignore URL errors
+          }
           return client.focus()
         }
       }
