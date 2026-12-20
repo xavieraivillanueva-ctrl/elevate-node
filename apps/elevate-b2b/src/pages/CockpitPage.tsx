@@ -30,7 +30,7 @@ import { useBusinessAnalytics } from '../hooks/useBusinessAnalytics'
 import { useManageInventory } from '../hooks/useManageInventory'
 import { useManageClients, isClientDueForRetouch } from '../hooks/useManageClients'
 import { useManagePromotions } from '../hooks/useManagePromotions'
-import { DEFAULT_WORKING_HOURS, getDefaultVerticalModules, type DayKey, type DepositType, type MediaType, type ServiceKind, type VerticalKey, type VerticalModulesConfig, type WorkingHours } from '../types'
+import { DEFAULT_WORKING_HOURS, getDefaultVerticalModules, type DayKey, type DepositType, type MediaType, type ServiceKind, type ServiceMediaItem, type VerticalKey, type VerticalModulesConfig, type WorkingHours } from '../types'
 
 const AppPreviewModal = lazy(() => import('../components/AppPreviewModal').then(m => ({ default: m.AppPreviewModal })))
 const AgendaSection = lazy(() => import('../components/AgendaSection').then(m => ({ default: m.AgendaSection })))
@@ -332,8 +332,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   const [newSvcKind, setNewSvcKind] = useState<ServiceKind>('base')
   const [newSvcParentId, setNewSvcParentId] = useState('')
   const [newSvcRenewalDays, setNewSvcRenewalDays] = useState('90')
-  const [newSvcMediaUrl, setNewSvcMediaUrl] = useState('')
-  const [newSvcMediaType, setNewSvcMediaType] = useState<MediaType>('image')
+  const [newSvcGallery, setNewSvcGallery] = useState<ServiceMediaItem[]>([])
   const svcNewFileRef = useRef<HTMLInputElement>(null)
   const svcCardFileRefs = useRef<{ [key: string]: HTMLInputElement | null }>({})
 
@@ -663,23 +662,63 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
   const handleNewServiceMediaUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (guardDemo()) return
-    const file = e.target.files?.[0]
-    if (!file) return
-    const res = await uploadRichMedia(file, 'services')
-    if (res) {
-      setNewSvcMediaUrl(res.url)
-      setNewSvcMediaType(res.mediaType)
+    const files = Array.from(e.target.files || [])
+    e.target.value = ''
+    if (files.length === 0) return
+    const remaining = Math.max(0, 8 - newSvcGallery.length)
+    const slice = files.slice(0, remaining)
+    const uploaded: ServiceMediaItem[] = []
+    for (const file of slice) {
+      const res = await uploadRichMedia(file, 'services')
+      if (res) {
+        uploaded.push({ url: res.url, mediaType: res.mediaType })
+      }
+    }
+    if (uploaded.length > 0) {
+      setNewSvcGallery(prev => [...prev, ...uploaded].slice(0, 8))
     }
   }
 
   const handleExistingServiceMediaUpload = async (serviceId: string, e: React.ChangeEvent<HTMLInputElement>) => {
     if (guardDemo()) return
-    const file = e.target.files?.[0]
-    if (!file) return
-    const res = await uploadRichMedia(file, 'services')
-    if (res) {
-      await updateServiceOptions(serviceId, { mediaUrl: res.url, mediaType: res.mediaType })
+    const files = Array.from(e.target.files || [])
+    e.target.value = ''
+    if (files.length === 0) return
+    const currentSvc = dbServices.find(s => s.id === serviceId)
+    const existingGallery: ServiceMediaItem[] = Array.isArray(currentSvc?.galleryUrls) && currentSvc!.galleryUrls!.length > 0
+      ? currentSvc!.galleryUrls!
+      : (currentSvc?.mediaUrl ? [{ url: currentSvc.mediaUrl, mediaType: currentSvc.mediaType || 'image' }] : [])
+    const remaining = Math.max(0, 8 - existingGallery.length)
+    if (remaining === 0) return
+    const uploaded: ServiceMediaItem[] = []
+    for (const file of files.slice(0, remaining)) {
+      const res = await uploadRichMedia(file, 'services')
+      if (res) {
+        uploaded.push({ url: res.url, mediaType: res.mediaType })
+      }
     }
+    if (uploaded.length > 0) {
+      const merged = [...existingGallery, ...uploaded].slice(0, 8)
+      await updateServiceOptions(serviceId, { galleryUrls: merged })
+    }
+  }
+
+  const handleRemoveServicePhoto = async (serviceId: string, idx: number) => {
+    if (guardDemo()) return
+    const currentSvc = dbServices.find(s => s.id === serviceId)
+    const existingGallery = currentSvc?.galleryUrls || []
+    const next = existingGallery.filter((_, i) => i !== idx)
+    await updateServiceOptions(serviceId, { galleryUrls: next })
+  }
+
+  const handleSetServiceCoverPhoto = async (serviceId: string, idx: number) => {
+    if (guardDemo() || idx <= 0) return
+    const currentSvc = dbServices.find(s => s.id === serviceId)
+    const existingGallery = currentSvc?.galleryUrls || []
+    if (!existingGallery[idx]) return
+    const chosen = existingGallery[idx]
+    const next = [chosen, ...existingGallery.filter((_, i) => i !== idx)]
+    await updateServiceOptions(serviceId, { galleryUrls: next })
   }
 
   const existingServiceCategories = useMemo(() => {
@@ -744,8 +783,9 @@ export const CockpitPage: React.FC<CockpitProps> = ({
       serviceKind: personality.supportsRetouches ? newSvcKind : 'base',
       parentServiceId: (newSvcKind === 'retouch_2w' || newSvcKind === 'retouch_3w') ? (newSvcParentId || null) : null,
       renewalCycleDays: Math.max(1, Number(newSvcRenewalDays) || 90),
-      mediaUrl: newSvcMediaUrl || undefined,
-      mediaType: newSvcMediaType,
+      mediaUrl: newSvcGallery[0]?.url || undefined,
+      mediaType: newSvcGallery[0]?.mediaType || 'image',
+      galleryUrls: newSvcGallery,
     })
     if (ok) {
       setNewSvcName('')
@@ -753,7 +793,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
       setNewSvcVip(false)
       setNewSvcKind('base')
       setNewSvcParentId('')
-      setNewSvcMediaUrl('')
+      setNewSvcGallery([])
       setShowNewCategoryInput(false)
       setShowAddService(false)
     }
@@ -2329,19 +2369,53 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   <input
                     ref={svcNewFileRef}
                     type="file"
+                    multiple
                     accept="image/*,video/mp4,video/webm"
                     onChange={handleNewServiceMediaUpload}
                     className="hidden"
                   />
                   <button
                     type="button"
-                    disabled={uploadingMedia}
+                    disabled={uploadingMedia || newSvcGallery.length >= 8}
                     onClick={() => svcNewFileRef.current?.click()}
-                    className="px-3 py-2 rounded-xl btn-glass text-xs font-semibold text-[#E8C875] flex items-center gap-1.5 cursor-pointer"
+                    className="px-3 py-2 rounded-xl btn-glass text-xs font-semibold text-[#E8C875] flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                   >
                     <Upload className="w-3.5 h-3.5" />
-                    <span>{newSvcMediaUrl ? 'Archivo cargado' : 'Foto o video'}</span>
+                    <span>
+                      {uploadingMedia
+                        ? 'Subiendo...'
+                        : newSvcGallery.length > 0
+                          ? `Agregar más modelos (${newSvcGallery.length}/8)`
+                          : 'Subir fotos / modelos (varias)'}
+                    </span>
                   </button>
+
+                  {newSvcGallery.length > 0 && (
+                    <div className="w-full flex items-center gap-2 overflow-x-auto pt-1 pb-0.5 scrollbar-none">
+                      {newSvcGallery.map((item, idx) => (
+                        <div key={`${item.url}-${idx}`} className="relative shrink-0 w-14 h-14 rounded-xl overflow-hidden border border-white/15 bg-black/30">
+                          {item.mediaType === 'video' ? (
+                            <video src={item.url} muted playsInline className="w-full h-full object-cover" />
+                          ) : (
+                            <img src={item.url} alt={`Modelo ${idx + 1}`} className="w-full h-full object-cover" />
+                          )}
+                          {idx === 0 && (
+                            <span className="absolute bottom-0 inset-x-0 bg-[#D8B25A] text-[#0B0C10] text-[8px] font-bold text-center py-0.5">
+                              Portada
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setNewSvcGallery(prev => prev.filter((_, i) => i !== idx))}
+                            className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/75 text-white flex items-center justify-center cursor-pointer"
+                            title="Quitar foto"
+                          >
+                            <X className="w-2.5 h-2.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div className="sm:col-span-2 flex items-end justify-end gap-2">
@@ -2520,6 +2594,68 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                       </div>
                     </div>
 
+                    {/* Galería multimodelo del servicio */}
+                    <div className="space-y-2 pt-2 border-t border-white/[0.06]">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-semibold uppercase tracking-wider text-[#9AA3B8]">
+                          Modelos / fotos ({(svc.galleryUrls || []).length}/8)
+                        </span>
+                        {(svc.galleryUrls || []).length > 1 && (
+                          <span className="text-[10px] font-semibold text-emerald-300">
+                            Carrusel activo · {(svc.galleryUrls || []).length} modelos
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+                        {(svc.galleryUrls || []).map((item, idx) => (
+                          <div
+                            key={`${svc.id}-gal-${idx}`}
+                            onClick={() => idx > 0 && handleSetServiceCoverPhoto(svc.id, idx)}
+                            title={idx === 0 ? 'Imagen de portada' : 'Toca para poner como portada'}
+                            className={`relative shrink-0 w-14 h-14 rounded-xl overflow-hidden border bg-black/30 transition ${
+                              idx === 0
+                                ? 'border-[#D8B25A] ring-1 ring-[#D8B25A]/50'
+                                : 'border-white/15 hover:border-[#D8B25A]/60 cursor-pointer'
+                            }`}
+                          >
+                            {item.mediaType === 'video' ? (
+                              <video src={item.url} muted playsInline className="w-full h-full object-cover" />
+                            ) : (
+                              <img src={item.url} alt={`${svc.name} ${idx + 1}`} className="w-full h-full object-cover" />
+                            )}
+                            {idx === 0 && (
+                              <span className="absolute bottom-0 inset-x-0 bg-[#D8B25A] text-[#0B0C10] text-[8px] font-bold text-center py-0.5 leading-none">
+                                Portada
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                void handleRemoveServicePhoto(svc.id, idx)
+                              }}
+                              className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/75 hover:bg-rose-600 text-white flex items-center justify-center cursor-pointer"
+                              title="Eliminar foto"
+                            >
+                              <X className="w-2.5 h-2.5" />
+                            </button>
+                          </div>
+                        ))}
+                        {(svc.galleryUrls || []).length < 8 && (
+                          <button
+                            type="button"
+                            disabled={uploadingMedia}
+                            onClick={() => svcCardFileRefs.current[svc.id]?.click()}
+                            className="shrink-0 w-14 h-14 rounded-xl border border-dashed border-[#D8B25A]/40 hover:border-[#D8B25A] bg-white/[0.03] hover:bg-white/[0.07] text-[#E8C875] flex flex-col items-center justify-center gap-0.5 text-[9px] font-semibold cursor-pointer disabled:opacity-40 transition"
+                            title="Subir una o varias fotos/videos de este servicio"
+                          >
+                            <Plus className="w-4 h-4" />
+                            <span>Modelo</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
                     {/* Nivel inferior: Precio + Acciones sin solapamiento */}
                     <div className="pt-3 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
                       {editingPriceId === svc.id ? (
@@ -2570,6 +2706,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <input
                           type="file"
+                          multiple
                           accept="image/*,video/mp4,video/webm"
                           ref={el => { svcCardFileRefs.current[svc.id] = el }}
                           onChange={e => handleExistingServiceMediaUpload(svc.id, e)}
@@ -2578,9 +2715,9 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                         <button
                           type="button"
                           onClick={() => svcCardFileRefs.current[svc.id]?.click()}
-                          disabled={uploadingMedia}
-                          className="p-1.5 rounded-lg btn-glass text-[#9AA3B8] hover:text-white cursor-pointer"
-                          title="Subir foto o video"
+                          disabled={uploadingMedia || (svc.galleryUrls || []).length >= 8}
+                          className="p-1.5 rounded-lg btn-glass text-[#9AA3B8] hover:text-white cursor-pointer disabled:opacity-40"
+                          title="Subir fotos o modelos (varias)"
                         >
                           <Camera className="w-3.5 h-3.5" />
                         </button>

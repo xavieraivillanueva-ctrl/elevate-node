@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
-import { DEFAULT_WORKING_HOURS, type Business, type Promotion, type Service, type StaffMember, type VerticalKey } from '../types'
+import { DEFAULT_WORKING_HOURS, type Business, type Promotion, type Service, type ServiceMediaItem, type StaffMember, type VerticalKey } from '../types'
 
 export function useLiveBusiness(identifier: string = 'dary-lashes') {
   const [business, setBusiness] = useState<Business | null>(null)
@@ -54,22 +54,39 @@ export function useLiveBusiness(identifier: string = 'dary-lashes') {
         const staffData = staffRes.data || []
         const promosData = promosRes.data || []
 
-        const mappedServices: Service[] = servicesData.map((s: any) => ({
-          id: s.id,
-          businessId: s.business_id,
-          category: s.category,
-          name: s.name,
-          price: Number(s.price),
-          durationMinutes: s.duration_minutes || 45,
-          bufferMinutes: Number(s.buffer_minutes ?? 10),
-          isVip: Boolean(s.is_vip),
-          description: s.description || '',
-          serviceKind: (s.service_kind || 'base') as any,
-          parentServiceId: s.parent_service_id || null,
-          renewalCycleDays: Number(s.renewal_cycle_days ?? 90),
-          mediaUrl: s.media_url || undefined,
-          mediaType: (s.media_type || 'image') as 'image' | 'video',
-        }))
+        const mappedServices: Service[] = servicesData.map((s: any) => {
+          const rawGallery = Array.isArray(s.gallery_urls) ? s.gallery_urls : []
+          const parsedGallery: ServiceMediaItem[] = rawGallery
+            .filter((item: any) => item && typeof item.url === 'string' && item.url.trim().length > 0)
+            .map((item: any) => ({
+              url: String(item.url).trim(),
+              mediaType: (item.mediaType === 'video' || item.media_type === 'video' ? 'video' : 'image') as 'image' | 'video',
+              caption: typeof item.caption === 'string' ? item.caption : undefined,
+            }))
+          const fallbackUrl = typeof s.media_url === 'string' && s.media_url.trim().length > 0 ? s.media_url.trim() : undefined
+          const fallbackType = (s.media_type === 'video' ? 'video' : 'image') as 'image' | 'video'
+          const galleryUrls: ServiceMediaItem[] = parsedGallery.length > 0
+            ? parsedGallery
+            : (fallbackUrl ? [{ url: fallbackUrl, mediaType: fallbackType }] : [])
+
+          return {
+            id: s.id,
+            businessId: s.business_id,
+            category: s.category,
+            name: s.name,
+            price: Number(s.price),
+            durationMinutes: s.duration_minutes || 45,
+            bufferMinutes: Number(s.buffer_minutes ?? 10),
+            isVip: Boolean(s.is_vip),
+            description: s.description || '',
+            serviceKind: (s.service_kind || 'base') as any,
+            parentServiceId: s.parent_service_id || null,
+            renewalCycleDays: Number(s.renewal_cycle_days ?? 90),
+            mediaUrl: galleryUrls[0]?.url || fallbackUrl,
+            mediaType: galleryUrls[0]?.mediaType || fallbackType,
+            galleryUrls,
+          }
+        })
 
         const mappedStaff: StaffMember[] = staffData.map((st: any) => ({
           id: st.id,

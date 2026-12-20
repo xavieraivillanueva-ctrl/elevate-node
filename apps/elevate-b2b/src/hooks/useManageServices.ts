@@ -1,6 +1,6 @@
 ﻿import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
-import type { MediaType, ServiceKind } from '../types'
+import type { MediaType, ServiceKind, ServiceMediaItem } from '../types'
 import { DEMO_SERVICES } from '../data/demoSandbox'
 import { translateUserError } from '../lib/uiUtils'
 
@@ -22,6 +22,23 @@ export interface ServiceItem {
   renewalCycleDays: number
   mediaUrl?: string
   mediaType: MediaType
+  galleryUrls?: ServiceMediaItem[]
+}
+
+function normalizeServiceGallery(raw: unknown, fallbackUrl?: string | null, fallbackType?: string | null): ServiceMediaItem[] {
+  const list = Array.isArray(raw) ? raw : []
+  const parsed: ServiceMediaItem[] = list
+    .filter((item: any) => item && typeof item.url === 'string' && item.url.trim().length > 0)
+    .map((item: any) => ({
+      url: String(item.url).trim(),
+      mediaType: (item.mediaType === 'video' || item.media_type === 'video' ? 'video' : 'image') as MediaType,
+      caption: typeof item.caption === 'string' ? item.caption : undefined,
+    }))
+  if (parsed.length > 0) return parsed
+  if (fallbackUrl && fallbackUrl.trim().length > 0) {
+    return [{ url: fallbackUrl.trim(), mediaType: fallbackType === 'video' ? 'video' : 'image' }]
+  }
+  return []
 }
 
 export function useManageServices(businessId?: string) {
@@ -32,7 +49,10 @@ export function useManageServices(businessId?: string) {
 
   const fetchServices = async () => {
     if (businessId === 'demo-sandbox') {
-      setServices(DEMO_SERVICES)
+      setServices(DEMO_SERVICES.map(s => ({
+        ...s,
+        galleryUrls: normalizeServiceGallery((s as any).galleryUrls, s.mediaUrl, s.mediaType),
+      })))
       setLoading(false)
       return
     }
@@ -53,23 +73,27 @@ export function useManageServices(businessId?: string) {
       if (sbError) throw sbError
       if (data) {
         setServices(
-          data.map((s: any) => ({
-            id: s.id,
-            businessId: s.business_id,
-            category: s.category,
-            name: s.name,
-            price: Number(s.price),
-            durationMinutes: s.duration_minutes,
-            bufferMinutes: Number(s.buffer_minutes ?? 10),
-            isVip: Boolean(s.is_vip),
-            description: s.description || '',
-            isActive: s.is_active,
-            serviceKind: (s.service_kind || 'base') as ServiceKind,
-            parentServiceId: s.parent_service_id || null,
-            renewalCycleDays: Number(s.renewal_cycle_days ?? 90),
-            mediaUrl: s.media_url || undefined,
-            mediaType: (s.media_type || 'image') as MediaType,
-          }))
+          data.map((s: any) => {
+            const galleryUrls = normalizeServiceGallery(s.gallery_urls, s.media_url, s.media_type)
+            return {
+              id: s.id,
+              businessId: s.business_id,
+              category: s.category,
+              name: s.name,
+              price: Number(s.price),
+              durationMinutes: s.duration_minutes,
+              bufferMinutes: Number(s.buffer_minutes ?? 10),
+              isVip: Boolean(s.is_vip),
+              description: s.description || '',
+              isActive: s.is_active,
+              serviceKind: (s.service_kind || 'base') as ServiceKind,
+              parentServiceId: s.parent_service_id || null,
+              renewalCycleDays: Number(s.renewal_cycle_days ?? 90),
+              mediaUrl: galleryUrls[0]?.url || s.media_url || undefined,
+              mediaType: galleryUrls[0]?.mediaType || ((s.media_type || 'image') as MediaType),
+              galleryUrls,
+            }
+          })
         )
       }
     } catch (err: any) {
@@ -112,27 +136,54 @@ export function useManageServices(businessId?: string) {
       renewalCycleDays?: number
       mediaUrl?: string
       mediaType?: MediaType
+      galleryUrls?: ServiceMediaItem[]
     }
   ) => {
     setSaving(true)
     try {
       const payload: Record<string, any> = {}
       const normalizedCat = opts.category !== undefined ? (opts.category.trim() || 'General') : undefined
+      const normalizedGallery = opts.galleryUrls !== undefined
+        ? normalizeServiceGallery(opts.galleryUrls)
+        : undefined
       if (normalizedCat !== undefined) payload.category = normalizedCat
       if (opts.bufferMinutes !== undefined) payload.buffer_minutes = opts.bufferMinutes
       if (opts.isVip !== undefined) payload.is_vip = opts.isVip
       if (opts.serviceKind !== undefined) payload.service_kind = opts.serviceKind
       if (opts.parentServiceId !== undefined) payload.parent_service_id = opts.parentServiceId || null
       if (opts.renewalCycleDays !== undefined) payload.renewal_cycle_days = opts.renewalCycleDays
-      if (opts.mediaUrl !== undefined) payload.media_url = opts.mediaUrl || null
-      if (opts.mediaType !== undefined) payload.media_type = opts.mediaType
+      if (normalizedGallery !== undefined) {
+        payload.gallery_urls = normalizedGallery
+        payload.media_url = normalizedGallery[0]?.url || null
+        payload.media_type = normalizedGallery[0]?.mediaType || 'image'
+      } else {
+        if (opts.mediaUrl !== undefined) payload.media_url = opts.mediaUrl || null
+        if (opts.mediaType !== undefined) payload.media_type = opts.mediaType
+      }
 
       const { error: updateError } = await supabase
         .from('services')
         .update(payload)
         .eq('id', serviceId)
       if (updateError) throw updateError
-      setServices(prev => prev.map(s => s.id === serviceId ? { ...s, ...opts, ...(normalizedCat !== undefined ? { category: normalizedCat } : {}) } : s))
+      setServices(prev =>
+        prev.map(s =>
+          s.id === serviceId
+            ? {
+                ...s,
+                ...opts,
+                ...(normalizedCat !== undefined ? { category: normalizedCat } : {}),
+                ...(normalizedGallery !== undefined
+                  ? {
+                      galleryUrls: normalizedGallery,
+                      mediaUrl: normalizedGallery[0]?.url,
+                      mediaType: normalizedGallery[0]?.mediaType || 'image',
+                    }
+                  : {}),
+              }
+            : s
+        )
+      )
       return true
     } catch (err: any) {
       setError(err.message)
@@ -174,10 +225,19 @@ export function useManageServices(businessId?: string) {
     renewalCycleDays?: number
     mediaUrl?: string
     mediaType?: MediaType
+    galleryUrls?: ServiceMediaItem[]
   }) => {
     if (!UUID_REGEX.test(service.businessId)) return false
     setSaving(true)
     try {
+      const normalizedGallery = normalizeServiceGallery(
+        service.galleryUrls,
+        service.mediaUrl,
+        service.mediaType
+      )
+      const coverUrl = normalizedGallery[0]?.url || null
+      const coverType: MediaType = normalizedGallery[0]?.mediaType || service.mediaType || 'image'
+
       const { data, error: insertError } = await supabase
         .from('services')
         .insert({
@@ -192,8 +252,9 @@ export function useManageServices(businessId?: string) {
           service_kind: service.serviceKind || 'base',
           parent_service_id: service.parentServiceId || null,
           renewal_cycle_days: service.renewalCycleDays ?? 90,
-          media_url: service.mediaUrl || null,
-          media_type: service.mediaType || 'image',
+          media_url: coverUrl,
+          media_type: coverType,
+          gallery_urls: normalizedGallery,
           is_active: true,
         })
         .select()
@@ -201,6 +262,7 @@ export function useManageServices(businessId?: string) {
 
       if (insertError) throw insertError
       if (data) {
+        const savedGallery = normalizeServiceGallery(data.gallery_urls, data.media_url, data.media_type)
         setServices(prev => [
           ...prev,
           {
@@ -217,8 +279,9 @@ export function useManageServices(businessId?: string) {
             serviceKind: (data.service_kind || 'base') as ServiceKind,
             parentServiceId: data.parent_service_id || null,
             renewalCycleDays: Number(data.renewal_cycle_days ?? 90),
-            mediaUrl: data.media_url || undefined,
-            mediaType: (data.media_type || 'image') as MediaType,
+            mediaUrl: savedGallery[0]?.url || undefined,
+            mediaType: savedGallery[0]?.mediaType || 'image',
+            galleryUrls: savedGallery,
           },
         ])
       }

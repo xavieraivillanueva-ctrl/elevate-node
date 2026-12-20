@@ -3,13 +3,14 @@ import {
   ArrowLeft, MapPin, Clock, Star, ChevronLeft, ChevronRight, Check, Calendar,
   Loader2, Crown, BellRing, CreditCard, Store, AlertTriangle, Copy,
   Lock, ShieldCheck, Tag, Landmark, Upload, CheckCircle2, Info,
-  Download, Settings2
+  Download, Settings2, LayoutGrid, List, Maximize2, Images
 } from 'lucide-react'
 import { ElevateLogo } from '../components/ElevateLogo'
 import { CategoryIcon } from '../components/CategoryIcon'
 import { DirectionsButton } from '../components/DirectionsButton'
 import { IOSPushGuide } from '../components/IOSPushGuide'
 import { BookingCalendar } from '../components/BookingCalendar'
+import { ServiceExpressModal, getServiceGallery } from '../components/ServiceExpressModal'
 import { useIOSInstallState } from '../hooks/useIOSInstallState'
 import { downloadAppointmentICS } from '../lib/calendarIcs'
 import { subscribeClientWebPush } from '../lib/pushSubscription'
@@ -344,6 +345,24 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   )
 
   const [selectedServiceCategory, setSelectedServiceCategory] = useState<string>('all')
+  const [catalogLayout, setCatalogLayout] = useState<'grid' | 'list'>('grid')
+  const [expressService, setExpressService] = useState<Service | null>(null)
+  const [expressZoomIndex, setExpressZoomIndex] = useState<number | null>(null)
+
+  const openServiceExpress = (svc: Service, zoomIdx: number | null = null) => {
+    setExpressService(svc)
+    setExpressZoomIndex(zoomIdx)
+    if (getRetouchChildren(svc.id).length > 0) {
+      setExpandedBaseService(svc)
+    }
+  }
+
+  const handleBookFromExpress = (svc: Service) => {
+    setExpressService(null)
+    setExpressZoomIndex(null)
+    setSelectedService(svc)
+    setStep('step2')
+  }
 
   const serviceCategories = useMemo(() => {
     const counts = new Map<string, number>()
@@ -507,17 +526,6 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
       onBackRef.current = null
     }
   })
-
-  const handleSelectBaseService = (svc: Service) => {
-    const children = getRetouchChildren(svc.id)
-    if (children.length === 0) {
-      setExpandedBaseService(null)
-      setSelectedService(svc)
-      setStep('step2')
-      return
-    }
-    setExpandedBaseService(prev => (prev?.id === svc.id ? prev : svc))
-  }
 
   const handlePickVariant = (svc: Service) => {
     setSelectedService(svc)
@@ -762,6 +770,140 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   }
 
   /* ── BOOKING FLOW ───────────────────────────────── */
+  const renderServiceGridCard = (svc: Service, keyPrefix: string) => {
+    const gallery = getServiceGallery(svc)
+    const cover = gallery[0]
+    const hasRetouches = getRetouchChildren(svc.id).length > 0
+    const tileEl = (
+      <div
+        onClick={() => openServiceExpress(svc, null)}
+        className={`group overflow-hidden cursor-pointer flex flex-col h-full transition active:scale-[0.98] ${
+          svc.isVip
+            ? 'bg-white rounded-[15.5px]'
+            : 'bg-white/90 hover:bg-white border border-[#0A1628]/10 hover:border-[#0A1628]/30 rounded-2xl shadow-sm'
+        }`}
+      >
+        <div className="relative aspect-[4/5] w-full overflow-hidden bg-[#0A1628]/[0.05]">
+          {cover ? (
+            cover.mediaType === 'video' ? (
+              <video
+                src={cover.url}
+                autoPlay
+                muted
+                loop
+                playsInline
+                controls={false}
+                className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+              />
+            ) : (
+              <img
+                src={cover.url}
+                alt={svc.name}
+                className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+              />
+            )
+          ) : (
+            <div
+              className="w-full h-full flex flex-col items-center justify-center gap-2 p-3 text-center"
+              style={{
+                background: `linear-gradient(145deg, ${primaryCol}18, ${accentCol}22)`,
+                color: primaryCol,
+              }}
+            >
+              <div
+                className="w-11 h-11 rounded-2xl flex items-center justify-center shadow-sm"
+                style={{ backgroundColor: 'rgba(255,255,255,0.85)', color: svc.isVip ? accentCol : primaryCol }}
+              >
+                {svc.isVip ? <Crown className="w-5 h-5" /> : <CategoryIcon iconKey={catInfo?.iconKey || 'store'} className="w-5 h-5" />}
+              </div>
+              <span className="text-[10px] font-semibold opacity-65">Ver detalle</span>
+            </div>
+          )}
+
+          {/* Top-left badges */}
+          <div className="absolute top-2 left-2 flex flex-col gap-1 items-start">
+            {svc.isVip && (
+              <span
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold shadow-sm"
+                style={{ backgroundColor: accentCol, color: accentTextCol }}
+              >
+                <Crown className="w-2.5 h-2.5" /> VIP
+              </span>
+            )}
+            {gallery.length > 1 && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-sm text-white text-[9px] font-bold tabular-nums">
+                <Images className="w-2.5 h-2.5" /> {gallery.length}
+              </span>
+            )}
+          </div>
+
+          {/* Enlarge button */}
+          {cover && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                openServiceExpress(svc, 0)
+              }}
+              aria-label={`Agrandar foto de ${svc.name}`}
+              title="Agrandar foto"
+              className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/55 hover:bg-black/80 backdrop-blur-sm text-white flex items-center justify-center transition cursor-pointer shadow-sm"
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+
+        <div className="p-2.5 sm:p-3 flex flex-col justify-between flex-1 gap-1.5">
+          <div>
+            <p className="text-xs sm:text-[13px] font-bold text-[#0A1628] leading-snug line-clamp-2">
+              {svc.name}
+            </p>
+            {hasRetouches && (
+              <span className="inline-block mt-1 px-1.5 py-0.5 rounded-md text-[9px] font-semibold bg-[#0A1628]/[0.06] text-[#5C6D85]">
+                Con retoques
+              </span>
+            )}
+          </div>
+          <div className="flex items-end justify-between gap-1 pt-1 border-t border-[#0A1628]/6 tabular-nums">
+            <span className="text-sm font-bold text-[#0A1628]">${svc.price.toLocaleString()}</span>
+            <span className="text-[10px] font-medium text-[#7D8DA3]">{svc.durationMinutes} min</span>
+          </div>
+        </div>
+      </div>
+    )
+    return svc.isVip ? (
+      <div key={`${keyPrefix}-${svc.id}`} className="fx-vip-border shadow-sm h-full">{tileEl}</div>
+    ) : (
+      <React.Fragment key={`${keyPrefix}-${svc.id}`}>{tileEl}</React.Fragment>
+    )
+  }
+
+  const expressModalEl = (
+    <ServiceExpressModal
+      service={expressService}
+      initialZoomIndex={expressZoomIndex}
+      onClose={() => {
+        setExpressService(null)
+        setExpressZoomIndex(null)
+      }}
+      onBookService={handleBookFromExpress}
+      businessName={biz.name}
+      primaryCol={primaryCol}
+      primaryTextCol={primaryTextCol}
+      accentCol={accentCol}
+      accentTextCol={accentTextCol}
+      categoryIconKey={catInfo?.iconKey || 'store'}
+      retouchChildren={expressService ? getRetouchChildren(expressService.id) : []}
+      clientPhone={clientPhone}
+      onClientPhoneChange={setClientPhone}
+      checkingElig={checkingElig}
+      eligibility={eligibility}
+      claimExistingSet={claimExistingSet}
+      onToggleClaimExistingSet={() => setClaimExistingSet(v => !v)}
+    />
+  )
+
   if (step !== 'home') {
     const eligStatus = eligibility?.status || 'new_client'
     const isRenewalRequired = eligStatus === 'renewal_required'
@@ -820,13 +962,39 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
           {/* STEP 1 */}
           {step === 'step1' && (
             <div className="space-y-4">
-              <div>
-                <h2 className="text-lg font-bold text-[#0A1628]">Elige tu servicio</h2>
-                <p className="text-xs text-[#5C6D85] mt-0.5">
-                  {hasAnyRetouches
-                    ? 'Ingresa tu teléfono si ya nos visitaste antes para habilitar tus opciones de retoque.'
-                    : 'Selecciona el servicio que deseas agendar.'}
-                </p>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-bold text-[#0A1628]">Elige tu servicio</h2>
+                  <p className="text-xs text-[#5C6D85] mt-0.5">
+                    {hasAnyRetouches
+                      ? 'Toca cualquier servicio para ver sus fotos, modelos y opciones de retoque.'
+                      : 'Toca un servicio para ver fotos, detalles y reservar.'}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1 p-1 rounded-xl bg-[#0A1628]/[0.06] shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setCatalogLayout('grid')}
+                    aria-label="Vista cuadrícula"
+                    title="Vista cuadrícula"
+                    className={`p-1.5 rounded-lg transition cursor-pointer ${
+                      catalogLayout === 'grid' ? 'bg-white text-[#0A1628] shadow-sm' : 'text-[#5C6D85] hover:text-[#0A1628]'
+                    }`}
+                  >
+                    <LayoutGrid className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCatalogLayout('list')}
+                    aria-label="Vista lista"
+                    title="Vista lista"
+                    className={`p-1.5 rounded-lg transition cursor-pointer ${
+                      catalogLayout === 'list' ? 'bg-white text-[#0A1628] shadow-sm' : 'text-[#5C6D85] hover:text-[#0A1628]'
+                    }`}
+                  >
+                    <List className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
 
               {hasAnyRetouches && (
@@ -910,8 +1078,10 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                       </span>
                       <div className="flex-1 h-px bg-[#0A1628]/10" />
                     </div>
-                    <div className="space-y-3">
-                      {group.items.map(svc => {
+                    <div className={catalogLayout === 'grid' ? 'grid grid-cols-2 sm:grid-cols-3 gap-3' : 'space-y-3'}>
+                      {catalogLayout === 'grid'
+                        ? group.items.map(svc => renderServiceGridCard(svc, 's1-grid'))
+                        : group.items.map(svc => {
                   const children = getRetouchChildren(svc.id)
                   const isExpanded = expandedBaseService?.id === svc.id
                   const retouch2w = children.find(c => c.serviceKind === 'retouch_2w')
@@ -920,7 +1090,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                   const btnEl = (
                     <button
                       type="button"
-                      onClick={() => handleSelectBaseService(svc)}
+                      onClick={() => openServiceExpress(svc, null)}
                       className={`card-hover ${svc.isVip ? 'bg-white/95 rounded-[15.5px]' : 'glass-card-light rounded-2xl'} w-full p-4 text-left flex items-center gap-3.5 transition cursor-pointer active:scale-[0.99] ${
                         !svc.isVip && (isExpanded || selectedService?.id === svc.id) ? 'border-[#0A1628]/40' : ''
                       }`}
@@ -1905,6 +2075,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
             </div>
           )}
         </main>
+        {expressModalEl}
       </div>
     )
   }
@@ -2221,9 +2392,35 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
         {/* Servicios */}
         {(activePromotions.length === 0 || homeTab === 'servicios') && (
         <section className="glass-card-light rounded-3xl p-5 space-y-3">
-          <div className="flex items-center justify-between">
-            <h3 className="text-xs font-bold text-[#0A1628] uppercase tracking-wider">Servicios disponibles</h3>
-            <span className="text-xs text-[#5C6D85]">Toca uno para reservar</span>
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-xs font-bold text-[#0A1628] uppercase tracking-wider">Servicios disponibles</h3>
+              <p className="text-[11px] text-[#5C6D85]">Toca un servicio para ver fotos, modelos y agendar</p>
+            </div>
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-[#0A1628]/[0.06] shrink-0">
+              <button
+                type="button"
+                onClick={() => setCatalogLayout('grid')}
+                aria-label="Vista cuadrícula"
+                title="Vista cuadrícula"
+                className={`p-1.5 rounded-lg transition cursor-pointer ${
+                  catalogLayout === 'grid' ? 'bg-white text-[#0A1628] shadow-sm' : 'text-[#5C6D85] hover:text-[#0A1628]'
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setCatalogLayout('list')}
+                aria-label="Vista lista"
+                title="Vista lista"
+                className={`p-1.5 rounded-lg transition cursor-pointer ${
+                  catalogLayout === 'list' ? 'bg-white text-[#0A1628] shadow-sm' : 'text-[#5C6D85] hover:text-[#0A1628]'
+                }`}
+              >
+                <List className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
           {serviceCategories.length > 1 && (
             <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
@@ -2268,21 +2465,14 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                   </span>
                   <div className="flex-1 h-px bg-[#0A1628]/10" />
                 </div>
-                <div className="space-y-2.5">
-                  {group.items.map(svc => {
+                <div className={catalogLayout === 'grid' ? 'grid grid-cols-2 sm:grid-cols-3 gap-3' : 'space-y-2.5'}>
+                  {catalogLayout === 'grid'
+                    ? group.items.map(svc => renderServiceGridCard(svc, 'home-grid'))
+                    : group.items.map(svc => {
               const hasRetouches = getRetouchChildren(svc.id).length > 0
               const cardEl = (
                 <div
-                  onClick={() => {
-                    if (hasRetouches) {
-                      setExpandedBaseService(svc)
-                      setSelectedService(null)
-                    } else {
-                      setSelectedService(svc)
-                      setExpandedBaseService(null)
-                    }
-                    setStep('step1')
-                  }}
+                  onClick={() => openServiceExpress(svc, null)}
                   className={`flex items-center gap-3 text-sm cursor-pointer p-3 transition active:scale-[0.99] ${
                     svc.isVip
                       ? 'bg-white/95 rounded-[15.5px]'
@@ -2396,6 +2586,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
           </p>
         </div>
       </main>
+      {expressModalEl}
     </div>
   )
 }

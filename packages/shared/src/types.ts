@@ -233,6 +233,12 @@ export interface Banner {
   bgStyle: 'gold' | 'navy' | 'teal';
 }
 
+export interface ServiceMediaItem {
+  url: string;
+  mediaType: MediaType;
+  caption?: string;
+}
+
 export interface Service {
   id: string;
   businessId: string;
@@ -249,6 +255,7 @@ export interface Service {
   renewalCycleDays?: number;
   mediaUrl?: string;
   mediaType?: MediaType;
+  galleryUrls?: ServiceMediaItem[];
 }
 
 export interface StaffMember {
