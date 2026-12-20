@@ -104,6 +104,7 @@ export function useManageServices(businessId?: string) {
   const updateServiceOptions = async (
     serviceId: string,
     opts: {
+      category?: string
       bufferMinutes?: number
       isVip?: boolean
       serviceKind?: ServiceKind
@@ -116,6 +117,8 @@ export function useManageServices(businessId?: string) {
     setSaving(true)
     try {
       const payload: Record<string, any> = {}
+      const normalizedCat = opts.category !== undefined ? (opts.category.trim() || 'General') : undefined
+      if (normalizedCat !== undefined) payload.category = normalizedCat
       if (opts.bufferMinutes !== undefined) payload.buffer_minutes = opts.bufferMinutes
       if (opts.isVip !== undefined) payload.is_vip = opts.isVip
       if (opts.serviceKind !== undefined) payload.service_kind = opts.serviceKind
@@ -129,7 +132,7 @@ export function useManageServices(businessId?: string) {
         .update(payload)
         .eq('id', serviceId)
       if (updateError) throw updateError
-      setServices(prev => prev.map(s => s.id === serviceId ? { ...s, ...opts } : s))
+      setServices(prev => prev.map(s => s.id === serviceId ? { ...s, ...opts, ...(normalizedCat !== undefined ? { category: normalizedCat } : {}) } : s))
       return true
     } catch (err: any) {
       setError(err.message)

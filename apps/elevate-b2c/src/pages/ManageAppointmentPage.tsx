@@ -136,6 +136,7 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
   const [showCancelConfirm, setShowCancelConfirm] = useState(false)
   const [cancelReason, setCancelReason] = useState('')
   const [copiedClabe, setCopiedClabe] = useState(false)
+  const [copiedConcept, setCopiedConcept] = useState(false)
   const [finalMethodTab, setFinalMethodTab] = useState<'cash' | 'spei_direct'>('spei_direct')
   const [finalSpeiFile, setFinalSpeiFile] = useState<File | null>(null)
   const [finalSpeiPreview, setFinalSpeiPreview] = useState<string | null>(null)
@@ -251,6 +252,18 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
       setTimeout(() => setCopiedClabe(false), 2500)
     } catch {
       window.prompt('Copia la CLABE interbancaria:', appt.spei_clabe)
+    }
+  }
+
+  const handleCopyConcept = async () => {
+    const concept = (appt?.client_name || '').trim()
+    if (!concept) return
+    try {
+      await navigator.clipboard.writeText(concept)
+      setCopiedConcept(true)
+      setTimeout(() => setCopiedConcept(false), 2500)
+    } catch {
+      window.prompt('Copia el concepto de transferencia:', concept)
     }
   }
 
@@ -564,6 +577,23 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                           <span>{copiedClabe ? 'Copiada' : 'Copiar'}</span>
                         </button>
                       </div>
+                      <div className="bg-amber-50/90 border border-amber-200/90 rounded-lg p-2.5 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="text-[10px] font-bold text-amber-900 uppercase tracking-wider block">
+                            Concepto de transferencia
+                          </span>
+                          <span className="font-bold text-xs text-[#0A1628] break-words block">{appt.client_name}</span>
+                          <span className="text-[10px] text-[#5C6D85] block">Pon tu nombre y apellido en el concepto de tu banco.</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleCopyConcept}
+                          className="px-2.5 py-1.5 rounded-lg bg-[#0A1628] text-white text-[11px] font-semibold flex items-center gap-1 shrink-0 cursor-pointer"
+                        >
+                          <Copy className="w-3 h-3" />
+                          <span>{copiedConcept ? 'Copiado' : 'Copiar'}</span>
+                        </button>
+                      </div>
                     </div>
                   )}
 
@@ -698,6 +728,23 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                                   >
                                     <Copy className="w-3 h-3" />
                                     <span>{copiedClabe ? 'Copiada' : 'Copiar'}</span>
+                                  </button>
+                                </div>
+                                <div className="bg-amber-50/90 border border-amber-200/90 rounded-lg p-2.5 flex items-center justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <span className="text-[10px] font-bold text-amber-900 uppercase tracking-wider block">
+                                      Concepto de transferencia
+                                    </span>
+                                    <span className="font-bold text-xs text-[#0A1628] break-words block">{appt.client_name}</span>
+                                    <span className="text-[10px] text-[#5C6D85] block">Pon tu nombre y apellido en el concepto de tu banco.</span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={handleCopyConcept}
+                                    className="px-2.5 py-1.5 rounded-lg bg-[#0A1628] text-white text-[11px] font-semibold flex items-center gap-1 shrink-0 cursor-pointer"
+                                  >
+                                    <Copy className="w-3 h-3" />
+                                    <span>{copiedConcept ? 'Copiado' : 'Copiar'}</span>
                                   </button>
                                 </div>
                                 <div className="flex justify-between pt-1 border-t border-[#0A1628]/8 font-bold text-[#9E7312] tabular-nums">

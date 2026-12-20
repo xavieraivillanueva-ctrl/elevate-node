@@ -253,6 +253,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   const [claimExistingSet, setClaimExistingSet] = useState(false)
   const [slotConflictMsg, setSlotConflictMsg] = useState<string | null>(null)
   const [copiedClabe, setCopiedClabe] = useState(false)
+  const [copiedConcept, setCopiedConcept] = useState(false)
   const [speiFile, setSpeiFile] = useState<File | null>(null)
   const [speiPreviewUrl, setSpeiPreviewUrl] = useState<string | null>(null)
   const [speiReceiptUrl, setSpeiReceiptUrl] = useState<string | null>(null)
@@ -341,6 +342,38 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
     () => biz.services.filter(s => !s.serviceKind || s.serviceKind === 'base' || s.serviceKind === 'renewal'),
     [biz.services]
   )
+
+  const [selectedServiceCategory, setSelectedServiceCategory] = useState<string>('all')
+
+  const serviceCategories = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const svc of baseServices) {
+      const cat = (svc.category || 'General').trim() || 'General'
+      counts.set(cat, (counts.get(cat) || 0) + 1)
+    }
+    return Array.from(counts.entries()).map(([name, count]) => ({ name, count }))
+  }, [baseServices])
+
+  useEffect(() => {
+    if (selectedServiceCategory !== 'all' && !serviceCategories.some(c => c.name === selectedServiceCategory)) {
+      setSelectedServiceCategory('all')
+    }
+  }, [biz.id, serviceCategories, selectedServiceCategory])
+
+  const groupedBaseServices = useMemo(() => {
+    const map = new Map<string, Service[]>()
+    for (const svc of baseServices) {
+      const cat = (svc.category || 'General').trim() || 'General'
+      if (selectedServiceCategory !== 'all' && cat !== selectedServiceCategory) continue
+      const list = map.get(cat) || []
+      list.push(svc)
+      map.set(cat, list)
+    }
+    return Array.from(map.entries()).map(([category, items]) => ({
+      category,
+      items: items.slice().sort((a, b) => a.price - b.price),
+    }))
+  }, [baseServices, selectedServiceCategory])
 
   const getRetouchChildren = (baseId: string) =>
     biz.services.filter(s => s.parentServiceId === baseId && (s.serviceKind === 'retouch_2w' || s.serviceKind === 'retouch_3w'))
@@ -644,6 +677,18 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
     }
   }
 
+  const handleCopyConcept = async () => {
+    const concept = clientName.trim()
+    if (!concept) return
+    try {
+      await navigator.clipboard.writeText(concept)
+      setCopiedConcept(true)
+      setTimeout(() => setCopiedConcept(false), 2500)
+    } catch {
+      window.prompt('Copia el concepto de transferencia:', concept)
+    }
+  }
+
   const handleInstallAppFromReceipt = async () => {
     if (iosState.needsIOSInstallForPush) {
       setShowIOSModal(true)
@@ -821,8 +866,52 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                 </div>
               )}
 
-              <div className="space-y-3">
-                {baseServices.map(svc => {
+              {serviceCategories.length > 1 && (
+                <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedServiceCategory('all')}
+                    style={selectedServiceCategory === 'all' ? { backgroundColor: primaryCol, color: primaryTextCol, borderColor: primaryCol } : undefined}
+                    className={`shrink-0 px-3.5 py-2 rounded-full text-xs font-bold border transition cursor-pointer ${
+                      selectedServiceCategory === 'all'
+                        ? 'shadow-sm'
+                        : 'bg-white/80 text-[#0A1628] border-[#0A1628]/12 hover:border-[#0A1628]/30'
+                    }`}
+                  >
+                    Todas ({baseServices.length})
+                  </button>
+                  {serviceCategories.map(cat => (
+                    <button
+                      key={cat.name}
+                      type="button"
+                      onClick={() => setSelectedServiceCategory(cat.name)}
+                      style={selectedServiceCategory === cat.name ? { backgroundColor: primaryCol, color: primaryTextCol, borderColor: primaryCol } : undefined}
+                      className={`shrink-0 px-3.5 py-2 rounded-full text-xs font-bold border transition cursor-pointer whitespace-nowrap ${
+                        selectedServiceCategory === cat.name
+                          ? 'shadow-sm'
+                          : 'bg-white/80 text-[#0A1628] border-[#0A1628]/12 hover:border-[#0A1628]/30'
+                      }`}
+                    >
+                      {cat.name} ({cat.count})
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div className="space-y-5">
+                {groupedBaseServices.map(group => (
+                  <div key={group.category} className="space-y-2.5">
+                    <div className="flex items-center gap-2.5 pt-1">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#0A1628]">
+                        {group.category}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#0A1628]/[0.07] text-[#5C6D85] tabular-nums">
+                        {group.items.length}
+                      </span>
+                      <div className="flex-1 h-px bg-[#0A1628]/10" />
+                    </div>
+                    <div className="space-y-3">
+                      {group.items.map(svc => {
                   const children = getRetouchChildren(svc.id)
                   const isExpanded = expandedBaseService?.id === svc.id
                   const retouch2w = children.find(c => c.serviceKind === 'retouch_2w')
@@ -1002,7 +1091,10 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                       )}
                     </div>
                   )
-                })}
+                      })}
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           )}
@@ -1449,6 +1541,31 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                         </button>
                       )}
                     </div>
+                    <div className="bg-amber-50/90 border border-amber-200/90 rounded-lg p-2.5 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-bold text-amber-900 uppercase tracking-wider block">
+                          Concepto de transferencia (nombre y apellido)
+                        </span>
+                        <span className={`block text-xs mt-0.5 break-words ${
+                          clientName.trim() ? 'font-bold text-[#0A1628]' : 'italic text-amber-700'
+                        }`}>
+                          {clientName.trim() || 'Escribe tu nombre y apellido arriba'}
+                        </span>
+                        <span className="text-[10px] text-[#5C6D85] block mt-0.5 leading-snug">
+                          Pon tu nombre y apellido exacto en el concepto de tu banco para identificar tu pago al instante.
+                        </span>
+                      </div>
+                      {clientName.trim() && (
+                        <button
+                          type="button"
+                          onClick={handleCopyConcept}
+                          className="px-3 py-2 rounded-xl bg-[#0A1628] text-white text-[11px] font-semibold flex items-center gap-1 shrink-0 cursor-pointer"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>{copiedConcept ? 'Copiado' : 'Copiar'}</span>
+                        </button>
+                      )}
+                    </div>
                     <div className="flex justify-between pt-1 border-t border-[#0A1628]/8 text-sm tabular-nums">
                       <span className="font-semibold text-[#0A1628]">
                         {effectiveSpeiPlan === 'deposit' ? 'Anticipo a transferir hoy' : 'Total a transferir hoy'}
@@ -1487,7 +1604,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                       </div>
                     )}
                     <p className="text-[11px] text-[#5C6D85] leading-snug">
-                      Sube la captura de tu transferencia y <strong>{biz.name}</strong> recibirá un aviso para confirmar tu depósito y validar tu reserva.
+                      Incluye tu <strong>nombre y apellido</strong> en el concepto del banco, sube la captura de tu transferencia y <strong>{biz.name}</strong> recibirá un aviso para confirmar tu depósito y validar tu reserva.
                     </p>
                   </div>
 
@@ -2108,8 +2225,51 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
             <h3 className="text-xs font-bold text-[#0A1628] uppercase tracking-wider">Servicios disponibles</h3>
             <span className="text-xs text-[#5C6D85]">Toca uno para reservar</span>
           </div>
-          <div className="space-y-2.5">
-            {baseServices.map(svc => {
+          {serviceCategories.length > 1 && (
+            <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
+              <button
+                type="button"
+                onClick={() => setSelectedServiceCategory('all')}
+                style={selectedServiceCategory === 'all' ? { backgroundColor: primaryCol, color: primaryTextCol, borderColor: primaryCol } : undefined}
+                className={`shrink-0 px-3 py-1.5 rounded-full text-[11px] font-bold border transition cursor-pointer ${
+                  selectedServiceCategory === 'all'
+                    ? 'shadow-sm'
+                    : 'bg-white/75 text-[#0A1628] border-[#0A1628]/12 hover:border-[#0A1628]/30'
+                }`}
+              >
+                Todas ({baseServices.length})
+              </button>
+              {serviceCategories.map(cat => (
+                <button
+                  key={cat.name}
+                  type="button"
+                  onClick={() => setSelectedServiceCategory(cat.name)}
+                  style={selectedServiceCategory === cat.name ? { backgroundColor: primaryCol, color: primaryTextCol, borderColor: primaryCol } : undefined}
+                  className={`shrink-0 px-3 py-1.5 rounded-full text-[11px] font-bold border transition cursor-pointer whitespace-nowrap ${
+                    selectedServiceCategory === cat.name
+                      ? 'shadow-sm'
+                      : 'bg-white/75 text-[#0A1628] border-[#0A1628]/12 hover:border-[#0A1628]/30'
+                  }`}
+                >
+                  {cat.name} ({cat.count})
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="space-y-4">
+            {groupedBaseServices.map(group => (
+              <div key={group.category} className="space-y-2">
+                <div className="flex items-center gap-2 pt-1">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#0A1628]">
+                    {group.category}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#0A1628]/[0.07] text-[#5C6D85] tabular-nums">
+                    {group.items.length}
+                  </span>
+                  <div className="flex-1 h-px bg-[#0A1628]/10" />
+                </div>
+                <div className="space-y-2.5">
+                  {group.items.map(svc => {
               const hasRetouches = getRetouchChildren(svc.id).length > 0
               const cardEl = (
                 <div
@@ -2172,7 +2332,10 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
               ) : (
                 <React.Fragment key={svc.id}>{cardEl}</React.Fragment>
               )
-            })}
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
         </section>
         )}

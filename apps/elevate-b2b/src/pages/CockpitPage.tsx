@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, Suspense, lazy } from 'react'
+import React, { useState, useEffect, useRef, useMemo, Suspense, lazy } from 'react'
 import { supabase } from '../lib/supabase'
 import { ElevateLogo } from '../components/ElevateLogo'
 import { CategoryIcon } from '../components/CategoryIcon'
@@ -8,7 +8,7 @@ import {
   Smartphone, Pencil, Upload, Plus, Globe, PauseCircle, Rocket, Camera, X,
   Palette, Image as ImageIcon, MousePointerClick, Copy, Crown, Menu, Landmark,
   TrendingUp, Activity, Building2, ArrowRight, Lock, Unlock, QrCode, Navigation,
-  Trash2, ShieldCheck, Sparkles
+  Trash2, ShieldCheck, Sparkles, Tag
 } from 'lucide-react'
 import { extractPaletteFromFile, extractPaletteFromUrl, type ExtractedPalette } from '../lib/colorExtractor'
 import { QRCodeCanvas } from 'qrcode.react'
@@ -316,6 +316,12 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
   const [editingPriceId, setEditingPriceId] = useState<string | null>(null)
   const [tempPrice, setTempPrice] = useState<number>(0)
+  const [selectedSvcCategoryFilter, setSelectedSvcCategoryFilter] = useState<string>('all')
+  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null)
+  const [tempCategory, setTempCategory] = useState<string>('')
+  const [showNewCategoryInput, setShowNewCategoryInput] = useState(false)
+  const newSvcCatInputRef = useRef<HTMLInputElement>(null)
+  const addSvcFormRef = useRef<HTMLFormElement>(null)
   const [showAddService, setShowAddService] = useState(false)
   const [newSvcName, setNewSvcName] = useState('')
   const [newSvcPrice, setNewSvcPrice] = useState('')
@@ -676,6 +682,54 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     }
   }
 
+  const existingServiceCategories = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const svc of dbServices) {
+      const cat = (svc.category || 'General').trim() || 'General'
+      counts.set(cat, (counts.get(cat) || 0) + 1)
+    }
+    return Array.from(counts.entries()).map(([name, count]) => ({ name, count }))
+  }, [dbServices])
+
+  useEffect(() => {
+    if (
+      selectedSvcCategoryFilter !== 'all' &&
+      !existingServiceCategories.some(c => c.name === selectedSvcCategoryFilter)
+    ) {
+      setSelectedSvcCategoryFilter('all')
+    }
+  }, [existingServiceCategories, selectedSvcCategoryFilter])
+
+  const groupedDbServices = useMemo(() => {
+    const kindOrder: Record<string, number> = { base: 0, renewal: 1, retouch_2w: 2, retouch_3w: 3 }
+    const map = new Map<string, typeof dbServices>()
+    for (const svc of dbServices) {
+      const cat = (svc.category || 'General').trim() || 'General'
+      if (selectedSvcCategoryFilter !== 'all' && cat !== selectedSvcCategoryFilter) continue
+      const list = map.get(cat) || []
+      list.push(svc)
+      map.set(cat, list)
+    }
+    return Array.from(map.entries()).map(([category, items]) => ({
+      category,
+      items: items.slice().sort((a, b) => {
+        const ka = kindOrder[a.serviceKind] ?? 0
+        const kb = kindOrder[b.serviceKind] ?? 0
+        if (ka !== kb) return ka - kb
+        return a.price - b.price
+      }),
+    }))
+  }, [dbServices, selectedSvcCategoryFilter])
+
+  const openAddServiceInCategory = (category?: string) => {
+    setNewSvcCategory(category || (selectedSvcCategoryFilter !== 'all' ? selectedSvcCategoryFilter : (existingServiceCategories[0]?.name || personality.defaultServiceCategory)))
+    setShowNewCategoryInput(false)
+    setShowAddService(true)
+    window.setTimeout(() => {
+      addSvcFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }, 60)
+  }
+
   const handleCreateNewService = async (e: React.FormEvent) => {
     e.preventDefault()
     if (guardDemo() || !business?.id || !newSvcName.trim() || !newSvcPrice) return
@@ -700,6 +754,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
       setNewSvcKind('base')
       setNewSvcParentId('')
       setNewSvcMediaUrl('')
+      setShowNewCategoryInput(false)
       setShowAddService(false)
     }
   }
@@ -2085,16 +2140,36 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   Define precios, duración y disponibilidad para tus {personality.clientPlural.toLowerCase()}.
                 </p>
               </div>
-              <button
-                onClick={() => setShowAddService(!showAddService)}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl btn-gold text-xs cursor-pointer"
-              >
-                <Plus className="w-4 h-4" /> Nuevo servicio
-              </button>
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewSvcCategory('')
+                    setShowNewCategoryInput(true)
+                    setShowAddService(true)
+                    window.setTimeout(() => newSvcCatInputRef.current?.focus(), 80)
+                  }}
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl btn-glass text-[#E8C875] text-xs font-semibold cursor-pointer"
+                >
+                  <Tag className="w-3.5 h-3.5" /> Nueva categoría
+                </button>
+                <button
+                  onClick={() => {
+                    if (showAddService) {
+                      setShowAddService(false)
+                    } else {
+                      openAddServiceInCategory()
+                    }
+                  }}
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl btn-gold text-xs cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" /> Nuevo servicio
+                </button>
+              </div>
             </div>
 
             {showAddService && (
-              <form onSubmit={handleCreateNewService} className="glass-card-gold rounded-2xl p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+              <form ref={addSvcFormRef} onSubmit={handleCreateNewService} className="glass-card-gold rounded-2xl p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                 <div className="sm:col-span-2">
                   <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">Nombre del servicio *</label>
                   <input
@@ -2118,14 +2193,59 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                     className="w-full glass-input rounded-xl px-3 py-2 text-xs"
                   />
                 </div>
-                <div>
-                  <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">Categoría</label>
-                  <input
-                    type="text"
-                    value={newSvcCategory}
-                    onChange={e => setNewSvcCategory(e.target.value)}
-                    className="w-full glass-input rounded-xl px-3 py-2 text-xs"
-                  />
+                <div className="sm:col-span-2 lg:col-span-4 space-y-2">
+                  <label className="text-[11px] font-medium text-[#9AA3B8] block">
+                    Categoría * <span className="text-[#7D93B2]">(elige una existente o crea una nueva)</span>
+                  </label>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {existingServiceCategories.map(cat => {
+                      const active = !showNewCategoryInput && newSvcCategory.trim() === cat.name
+                      return (
+                        <button
+                          key={cat.name}
+                          type="button"
+                          onClick={() => {
+                            setNewSvcCategory(cat.name)
+                            setShowNewCategoryInput(false)
+                          }}
+                          className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer ${
+                            active
+                              ? 'bg-[#D8B25A] text-[#0B0C10] border-[#D8B25A] shadow-sm'
+                              : 'glass-subcard text-[#C7CFDF] hover:text-white border-white/10'
+                          }`}
+                        >
+                          {cat.name} ({cat.count})
+                        </button>
+                      )
+                    })}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowNewCategoryInput(true)
+                        setNewSvcCategory('')
+                        window.setTimeout(() => newSvcCatInputRef.current?.focus(), 40)
+                      }}
+                      className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition flex items-center gap-1 cursor-pointer ${
+                        showNewCategoryInput || !existingServiceCategories.some(c => c.name === newSvcCategory.trim())
+                          ? 'bg-[#D8B25A]/20 text-[#F4D584] border-[#D8B25A]/55'
+                          : 'glass-subcard text-[#E8C875] border-dashed border-[#D8B25A]/40 hover:border-[#D8B25A]'
+                      }`}
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>Nueva categoría</span>
+                    </button>
+                  </div>
+                  {(showNewCategoryInput || existingServiceCategories.length === 0 || !existingServiceCategories.some(c => c.name === newSvcCategory.trim())) && (
+                    <input
+                      ref={newSvcCatInputRef}
+                      type="text"
+                      required
+                      placeholder={`Ej. ${personality.defaultServiceCategory}, Cejas, Pestañas Naturales...`}
+                      value={newSvcCategory}
+                      onChange={e => setNewSvcCategory(e.target.value)}
+                      className="w-full sm:max-w-sm glass-input rounded-xl px-3 py-2 text-xs"
+                    />
+                  )}
                 </div>
                 <div>
                   <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">Duración (min)</label>
@@ -2252,8 +2372,61 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                {dbServices.map(svc => {
+              <div className="space-y-5">
+                {existingServiceCategories.length > 0 && (
+                  <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSvcCategoryFilter('all')}
+                      className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer ${
+                        selectedSvcCategoryFilter === 'all'
+                          ? 'bg-[#D8B25A] text-[#0B0C10] border-[#D8B25A] shadow-sm'
+                          : 'glass-subcard text-[#C7CFDF] hover:text-white border-white/10'
+                      }`}
+                    >
+                      Todas ({dbServices.length})
+                    </button>
+                    {existingServiceCategories.map(cat => (
+                      <button
+                        key={cat.name}
+                        type="button"
+                        onClick={() => setSelectedSvcCategoryFilter(cat.name)}
+                        className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer whitespace-nowrap ${
+                          selectedSvcCategoryFilter === cat.name
+                            ? 'bg-[#D8B25A] text-[#0B0C10] border-[#D8B25A] shadow-sm'
+                            : 'glass-subcard text-[#C7CFDF] hover:text-white border-white/10'
+                        }`}
+                      >
+                        {cat.name} ({cat.count})
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {groupedDbServices.map(group => (
+                  <div key={group.category} className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-white/[0.08]">
+                      <div className="flex items-center gap-2">
+                        <Tag className="w-3.5 h-3.5 text-[#D8B25A]" />
+                        <h3 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-white">
+                          {group.category}
+                        </h3>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#D8B25A]/15 text-[#F4D584] border border-[#D8B25A]/30 tabular-nums">
+                          {group.items.length}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openAddServiceInCategory(group.category)}
+                        className="px-2.5 py-1 rounded-lg btn-glass text-[#E8C875] text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>Agregar en {group.category}</span>
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                      {group.items.map(svc => {
                   const innerCard = (
                     <div className={`${svc.isVip ? 'rounded-[15.5px] bg-[#12141A]' : 'glass-card rounded-2xl'} p-4 sm:p-5 flex flex-col justify-between gap-4 h-full`}>
                     {/* Nivel superior: media + nombre completo + metadatos */}
@@ -2289,8 +2462,61 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                           </div>
                         </div>
                         <p className="text-xs text-[#8B93A7] mt-1">
-                          {svc.durationMinutes} min{svc.bufferMinutes > 0 ? ` · ${svc.bufferMinutes} min entre citas` : ''} · {svc.category || 'General'}
+                          {svc.durationMinutes} min{svc.bufferMinutes > 0 ? ` · ${svc.bufferMinutes} min entre citas` : ''}
                         </p>
+                        {editingCategoryId === svc.id ? (
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                            <input
+                              type="text"
+                              list="b2b-service-categories-list"
+                              value={tempCategory}
+                              onChange={e => setTempCategory(e.target.value)}
+                              placeholder="Nombre de categoría"
+                              className="w-40 glass-input rounded-lg px-2 py-1 text-[11px]"
+                              autoFocus
+                            />
+                            <datalist id="b2b-service-categories-list">
+                              {existingServiceCategories.map(c => (
+                                <option key={c.name} value={c.name} />
+                              ))}
+                            </datalist>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (!guardDemo()) {
+                                  await updateServiceOptions(svc.id, { category: tempCategory })
+                                  setEditingCategoryId(null)
+                                }
+                              }}
+                              className="p-1 rounded-md btn-gold cursor-pointer"
+                              title="Guardar categoría"
+                            >
+                              <Check className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingCategoryId(null)}
+                              className="p-1 rounded-md btn-glass text-white cursor-pointer"
+                              title="Cancelar"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingCategoryId(svc.id)
+                              setTempCategory(svc.category || 'General')
+                            }}
+                            className="mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-[10px] font-semibold text-[#C7CFDF] cursor-pointer transition"
+                            title="Cambiar categoría"
+                          >
+                            <Tag className="w-2.5 h-2.5 text-[#D8B25A]" />
+                            <span>{svc.category || 'General'}</span>
+                            <Pencil className="w-2.5 h-2.5 opacity-60" />
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -2390,7 +2616,10 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   ) : (
                     <React.Fragment key={svc.id}>{innerCard}</React.Fragment>
                   )
-                })}
+                      })}
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </main>
