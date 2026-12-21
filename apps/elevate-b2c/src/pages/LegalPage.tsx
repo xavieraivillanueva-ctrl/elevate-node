@@ -107,7 +107,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({
               </p>
               <div className="flex flex-wrap gap-3 text-xs text-[#5C6D85] pt-1">
                 <span className="inline-flex items-center gap-1"><MapPin className="w-3.5 h-3.5 text-[#C89624]" /> Monterrey, Nuevo León, México</span>
-                <span className="inline-flex items-center gap-1"><Mail className="w-3.5 h-3.5 text-[#C89624]" /> privacidad@elevatenode.mx</span>
+                <span className="inline-flex items-center gap-1"><Mail className="w-3.5 h-3.5 text-[#C89624]" /> Xavieraivillanueva@gmail.com</span>
               </div>
             </section>
 
@@ -153,7 +153,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({
                 <li>Generar estadísticas agregadas y anónimas para mejorar la calidad de la plataforma.</li>
               </ul>
               <p className="text-xs text-[#5C6D85]">
-                Puedes oponerte a las finalidades secundarias en cualquier momento escribiendo a <strong>privacidad@elevatenode.mx</strong> o desactivando las notificaciones en tu dispositivo.
+                Puedes oponerte a las finalidades secundarias en cualquier momento escribiendo a <strong>Xavieraivillanueva@gmail.com</strong> o desactivando las notificaciones en tu dispositivo.
               </p>
             </section>
 
@@ -167,7 +167,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({
             <section className="space-y-2 text-sm leading-relaxed">
               <h2 className="text-base font-bold text-[#0A1628]">6. Derechos ARCO y revocación del consentimiento</h2>
               <p>
-                Tienes derecho a <strong>Acceder, Rectificar, Cancelar u Oponerte (Derechos ARCO)</strong> al tratamiento de tus datos personales, así como a revocar el consentimiento otorgado. Para ejercerlos, envía una solicitud al correo <strong>privacidad@elevatenode.mx</strong> indicando:
+                Tienes derecho a <strong>Acceder, Rectificar, Cancelar u Oponerte (Derechos ARCO)</strong> al tratamiento de tus datos personales, así como a revocar el consentimiento otorgado. Para ejercerlos, envía una solicitud al correo <strong>Xavieraivillanueva@gmail.com</strong> indicando:
               </p>
               <ul className="list-disc pl-5 space-y-1 text-sm">
                 <li>Tu nombre completo, teléfono o correo asociado a tu cuenta/reserva.</li>
@@ -256,7 +256,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({
 
         <footer className="text-center text-[11px] text-[#7D8DA3] pb-6 space-y-1">
           <p>Elevate Node · Infraestructura SaaS para reservas en línea · Monterrey, N.L., México</p>
-          <p>Contacto legal y privacidad: <a href="mailto:privacidad@elevatenode.mx" className="underline hover:text-[#0A1628]">privacidad@elevatenode.mx</a></p>
+          <p>Contacto legal y privacidad: <a href="mailto:Xavieraivillanueva@gmail.com" className="underline hover:text-[#0A1628]">Xavieraivillanueva@gmail.com</a></p>
         </footer>
       </main>
     </div>

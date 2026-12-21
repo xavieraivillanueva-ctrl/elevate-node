@@ -194,7 +194,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({
               </p>
               <div className="flex flex-wrap gap-3 text-xs text-[#9AA3B8] pt-1">
                 <span className="inline-flex items-center gap-1"><MapPin className="w-3.5 h-3.5 text-[#D8B25A]" /> Monterrey, Nuevo León, México</span>
-                <span className="inline-flex items-center gap-1"><Mail className="w-3.5 h-3.5 text-[#D8B25A]" /> privacidad@elevatenode.mx</span>
+                <span className="inline-flex items-center gap-1"><Mail className="w-3.5 h-3.5 text-[#D8B25A]" /> Xavieraivillanueva@gmail.com</span>
               </div>
             </section>
 
@@ -217,7 +217,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({
             <section className="space-y-2 text-sm leading-relaxed">
               <h2 className="text-base font-bold text-white">3. Derechos ARCO y autoridad garante</h2>
               <p>
-                Puedes ejercer tus derechos de <strong>Acceso, Rectificación, Cancelación y Oposición (ARCO)</strong> o revocar tu consentimiento enviando un correo a <strong>privacidad@elevatenode.mx</strong>. Responderemos en un plazo máximo de <strong>20 días hábiles</strong>. Ante cualquier inconformidad puedes acudir a la <strong>Secretaría Anticorrupción y Buen Gobierno</strong>.
+                Puedes ejercer tus derechos de <strong>Acceso, Rectificación, Cancelación y Oposición (ARCO)</strong> o revocar tu consentimiento enviando un correo a <strong>Xavieraivillanueva@gmail.com</strong>. Responderemos en un plazo máximo de <strong>20 días hábiles</strong>. Ante cualquier inconformidad puedes acudir a la <strong>Secretaría Anticorrupción y Buen Gobierno</strong>.
               </p>
             </section>
           </article>
@@ -261,7 +261,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({
 
         <footer className="text-center text-[11px] text-[#7D93B2] pb-6 space-y-1">
           <p>Elevate Node · Plataforma de gestión y reservas B2B · Monterrey, N.L., México</p>
-          <p>Contacto legal y privacidad: <a href="mailto:privacidad@elevatenode.mx" className="underline hover:text-white">privacidad@elevatenode.mx</a></p>
+          <p>Contacto legal y privacidad: <a href="mailto:Xavieraivillanueva@gmail.com" className="underline hover:text-white">Xavieraivillanueva@gmail.com</a></p>
         </footer>
       </main>
     </div>
