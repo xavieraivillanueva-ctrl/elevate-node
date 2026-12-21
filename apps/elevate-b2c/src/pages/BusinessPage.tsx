@@ -1860,6 +1860,18 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                   El pago con tarjeta en línea no está disponible por el momento. Selecciona otra opción de pago.
                 </div>
               )}
+
+              <p className="text-[11px] text-center text-[#7D8DA3] leading-relaxed">
+                Al apartar tu cita aceptas el{' '}
+                <a href="/privacidad" target="_blank" rel="noopener noreferrer" className="underline hover:text-[#0A1628]">
+                  Aviso de Privacidad
+                </a>{' '}
+                y los{' '}
+                <a href="/terminos" target="_blank" rel="noopener noreferrer" className="underline hover:text-[#0A1628]">
+                  Términos de Uso
+                </a>
+                .
+              </p>
             </div>
           )}
 
@@ -2570,9 +2582,18 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
           </button>
         </div>
 
-        <div className="text-center pt-2">
+        <div className="text-center pt-2 space-y-1">
           <p className="text-[11px] text-[#7D8DA3]">
             Elevate Node · Reservas en línea
+          </p>
+          <p className="text-[10px] text-[#7D8DA3] flex items-center justify-center gap-2 flex-wrap">
+            <a href="/privacidad" target="_blank" rel="noopener noreferrer" className="hover:text-[#0A1628] underline">
+              Aviso de Privacidad
+            </a>
+            <span>·</span>
+            <a href="/terminos" target="_blank" rel="noopener noreferrer" className="hover:text-[#0A1628] underline">
+              Términos de Uso
+            </a>
           </p>
         </div>
       </main>

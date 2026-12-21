@@ -6,6 +6,21 @@ import { supabase } from './lib/supabase'
 import { translateUserError, consumeAuthUrlError } from './lib/uiUtils'
 
 const CockpitPage = lazy(() => import('./pages/CockpitPage').then(m => ({ default: m.CockpitPage })))
+const LegalPage = lazy(() => import('./pages/LegalPage').then(m => ({ default: m.LegalPage })))
+
+type LegalDocB2B = 'privacidad' | 'terminos' | 'contrato-b2b'
+
+function getLegalDocFromUrl(): LegalDocB2B | null {
+  try {
+    const q = (new URLSearchParams(window.location.search).get('legal') || '').trim().toLowerCase()
+    if (q === 'privacidad' || q === 'terminos' || q === 'contrato-b2b') return q
+    const path = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase()
+    if (path === 'privacidad' || path === 'terminos' || path === 'contrato-b2b') return path
+  } catch {
+    // ignore
+  }
+  return null
+}
 
 type Section = 'cockpit' | 'agenda' | 'clientas' | 'escaparate' | 'servicios' | 'staff' | 'contabilidad' | 'inventario' | 'sucursales' | 'perfil' | 'ajustes'
 
@@ -27,6 +42,7 @@ function readInitialSectionFromUrl(): Section {
 }
 
 export default function App() {
+  const [legalDoc, setLegalDoc] = useState<LegalDocB2B | null>(() => getLegalDocFromUrl())
   const [staffModeParams, setStaffModeParams] = useState<{
     active: boolean
     staffId: string | null
@@ -109,6 +125,40 @@ export default function App() {
       setRecoveryMode(false)
       setNewPassword('')
     }
+  }
+
+  useEffect(() => {
+    const onPopState = () => setLegalDoc(getLegalDocFromUrl())
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
+
+  if (legalDoc) {
+    return (
+      <Suspense
+        fallback={
+          <div className="min-h-screen obsidian-bg flex items-center justify-center">
+            <div className="glass-card rounded-2xl px-6 py-4 flex items-center gap-3">
+              <span className="w-4 h-4 border-2 border-[#D8B25A] border-t-transparent rounded-full animate-spin" />
+              <span className="text-sm font-medium text-[#E8EDF5]">Cargando documento legal...</span>
+            </div>
+          </div>
+        }
+      >
+        <LegalPage
+          initialDoc={legalDoc}
+          onSwitchDoc={(next) => setLegalDoc(next)}
+          onBack={() => {
+            setLegalDoc(null)
+            try {
+              window.history.replaceState({}, '', '/')
+            } catch {
+              // ignore
+            }
+          }}
+        />
+      </Suspense>
+    )
   }
 
   if (staffModeParams.active) {

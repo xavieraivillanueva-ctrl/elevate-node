@@ -1132,6 +1132,16 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
             )}
           </>
         )}
+
+        <footer className="text-center pt-3 text-[11px] text-[#7D8DA3] flex items-center justify-center gap-2 flex-wrap">
+          <a href="/privacidad" target="_blank" rel="noopener noreferrer" className="underline hover:text-[#0A1628]">
+            Aviso de Privacidad
+          </a>
+          <span>·</span>
+          <a href="/terminos" target="_blank" rel="noopener noreferrer" className="underline hover:text-[#0A1628]">
+            Términos de Uso
+          </a>
+        </footer>
       </main>
     </div>
   )

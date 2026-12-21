@@ -60,6 +60,8 @@ export const DEMO_BUSINESS: BusinessConfig = {
   speiBeneficiary: 'Atelier Norte S.A. de C.V.',
   platformBalanceDue: 0,
   whatsappPhone: '5510002000',
+  legalAcceptedAt: '2026-12-21T00:00:00Z',
+  legalAcceptedVersion: 'v1.0-2026-12',
 }
 
 export const DEMO_ANALYTICS: BusinessAnalytics = {

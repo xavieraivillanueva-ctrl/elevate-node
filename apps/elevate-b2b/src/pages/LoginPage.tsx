@@ -5,6 +5,7 @@ import { VERTICAL_LIST } from '../data/verticalPersonalities'
 import { translateUserError } from '../lib/uiUtils'
 import { Eye, EyeOff, Lock, Mail, ArrowRight, Building2, Check, Compass, ShieldCheck } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { LEGAL_VERSION_B2B } from './LegalPage'
 import type { VerticalKey } from '../types'
 
 interface LoginPageProps {
@@ -28,6 +29,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
   const [googleLoading, setGoogleLoading] = useState(false)
   const [resending, setResending] = useState(false)
   const [pendingConfirmEmail, setPendingConfirmEmail] = useState('')
+  const [acceptedLegal, setAcceptedLegal] = useState(false)
   const [errorMsg, setErrorMsg] = useState(initialError)
   const [successMsg, setSuccessMsg] = useState('')
 
@@ -146,6 +148,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
       return
     }
 
+    if (!acceptedLegal) {
+      setErrorMsg('Debes aceptar el Contrato SaaS B2B, Anexo DPA y Aviso de Privacidad para continuar.')
+      setLoading(false)
+      return
+    }
+
     try {
       const cleanEmail = email.trim()
       const { data, error } = await supabase.auth.signUp({
@@ -158,6 +166,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
             business_name: businessName.trim(),
             business_type: selectedVertical.dbType,
             vertical_key: selectedVertical.id,
+            legal_accepted_at: new Date().toISOString(),
+            legal_accepted_version: LEGAL_VERSION_B2B,
           },
         },
       })
@@ -559,9 +569,33 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
                 </div>
               </div>
 
+              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-white/[0.03] border border-white/[0.09] text-[11px] text-[#B8C7DC] leading-snug cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={acceptedLegal}
+                  onChange={e => setAcceptedLegal(e.target.checked)}
+                  className="mt-0.5 accent-[#D8B25A] rounded shrink-0"
+                />
+                <span>
+                  He leído y acepto el{' '}
+                  <a href="/contrato-b2b" target="_blank" rel="noopener noreferrer" className="text-[#E8C875] underline hover:text-white">
+                    Contrato SaaS B2B y Anexo DPA
+                  </a>
+                  , los{' '}
+                  <a href="/terminos" target="_blank" rel="noopener noreferrer" className="text-[#E8C875] underline hover:text-white">
+                    Términos de Uso
+                  </a>{' '}
+                  y el{' '}
+                  <a href="/privacidad" target="_blank" rel="noopener noreferrer" className="text-[#E8C875] underline hover:text-white">
+                    Aviso de Privacidad (LFPDPPP)
+                  </a>
+                  .
+                </span>
+              </label>
+
               <button
                 type="submit"
-                disabled={loading || !businessName || !email || !password}
+                disabled={loading || !businessName || !email || !password || !acceptedLegal}
                 className="w-full py-3.5 rounded-xl text-sm flex items-center justify-center gap-2 btn-gold disabled:opacity-50 cursor-pointer"
               >
                 {loading ? (
@@ -579,9 +613,22 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
       </div>
 
       {/* Footer */}
-      <footer className="pb-6 px-4 text-center relative z-10">
+      <footer className="pb-6 px-4 text-center relative z-10 space-y-1.5">
         <p className="text-[11px] text-[#7D93B2] tracking-wide">
           Elevate Node · Plataforma de gestión y reservas para todo tipo de negocios
+        </p>
+        <p className="text-[11px] text-[#7D93B2] flex items-center justify-center gap-2 flex-wrap">
+          <a href="/privacidad" target="_blank" rel="noopener noreferrer" className="hover:text-[#E8C875] underline">
+            Aviso de Privacidad
+          </a>
+          <span>·</span>
+          <a href="/terminos" target="_blank" rel="noopener noreferrer" className="hover:text-[#E8C875] underline">
+            Términos de Uso
+          </a>
+          <span>·</span>
+          <a href="/contrato-b2b" target="_blank" rel="noopener noreferrer" className="hover:text-[#E8C875] underline">
+            Contrato B2B &amp; DPA
+          </a>
         </p>
       </footer>
     </div>

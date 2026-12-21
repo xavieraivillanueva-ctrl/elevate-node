@@ -13,6 +13,9 @@ const AppointmentsPage = lazy(() => import('./pages/AppointmentsPage').then(m =>
 const ProfilePage = lazy(() => import('./pages/ProfilePage').then(m => ({ default: m.ProfilePage })))
 const ManageAppointmentPage = lazy(() => import('./pages/ManageAppointmentPage').then(m => ({ default: m.ManageAppointmentPage })))
 const NotificationCenter = lazy(() => import('./components/NotificationCenter').then(m => ({ default: m.NotificationCenter })))
+const LegalPage = lazy(() => import('./pages/LegalPage').then(m => ({ default: m.LegalPage })))
+
+type LegalDoc = 'privacidad' | 'terminos'
 
 type View = 'login' | 'lobby' | 'business'
 type BottomTab = 'inicio' | 'citas' | 'alertas' | 'perfil'
@@ -44,6 +47,19 @@ function getInitialTabFromUrl(): BottomTab {
   return 'inicio'
 }
 
+function getLegalDocFromUrl(): LegalDoc | null {
+  try {
+    const params = new URLSearchParams(window.location.search)
+    const q = (params.get('legal') || '').trim().toLowerCase()
+    if (q === 'privacidad' || q === 'terminos') return q
+    const path = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase()
+    if (path === 'privacidad' || path === 'terminos') return path
+  } catch {
+    // ignore
+  }
+  return null
+}
+
 function getDirectBusinessFromUrl(): string | null {
   try {
     const params = new URLSearchParams(window.location.search)
@@ -51,7 +67,7 @@ function getDirectBusinessFromUrl(): string | null {
     if (paramBiz && paramBiz.trim()) return paramBiz.trim()
 
     const pathSlug = window.location.pathname.replace(/^\/+|\/+$/g, '')
-    if (pathSlug && !['login', 'lobby', 'citas', 'perfil', 'ajustes', 'alertas'].includes(pathSlug.toLowerCase())) {
+    if (pathSlug && !['login', 'lobby', 'citas', 'perfil', 'ajustes', 'alertas', 'privacidad', 'terminos', 'legal'].includes(pathSlug.toLowerCase())) {
       return pathSlug
     }
   } catch {
@@ -61,8 +77,9 @@ function getDirectBusinessFromUrl(): string | null {
 }
 
 export default function App() {
+  const [legalDoc, setLegalDoc]       = useState<LegalDoc | null>(() => getLegalDocFromUrl())
   const [manageToken, setManageToken] = useState<string | null>(() => getManageTokenFromUrl())
-  const [directBiz, setDirectBiz]     = useState<string | null>(() => getDirectBusinessFromUrl())
+  const [directBiz, setDirectBiz]     = useState<string | null>(() => (getLegalDocFromUrl() ? null : getDirectBusinessFromUrl()))
   const directBizRef                  = useRef<string | null>(directBiz)
   directBizRef.current                = directBiz
   const [view, setView]               = useState<View>(() => (directBiz ? 'business' : 'login'))
@@ -113,6 +130,9 @@ export default function App() {
 
   useEffect(() => {
     const onPopState = () => {
+      const nextLegal = getLegalDocFromUrl()
+      setLegalDoc(nextLegal)
+      if (nextLegal) return
       const snap = navSnapshotRef.current
       if (snap.manageToken) {
         setManageToken(null)
@@ -288,6 +308,25 @@ export default function App() {
       setTab('citas')
     }
   }, [])
+
+  if (legalDoc) {
+    return (
+      <Suspense fallback={<div className="min-h-screen pearl-bg flex items-center justify-center text-[#0A1628] text-sm">Cargando documento legal...</div>}>
+        <LegalPage
+          initialDoc={legalDoc}
+          onSwitchDoc={(next) => setLegalDoc(next)}
+          onBack={() => {
+            setLegalDoc(null)
+            try {
+              window.history.replaceState({}, '', '/')
+            } catch {
+              // ignore
+            }
+          }}
+        />
+      </Suspense>
+    )
+  }
 
   if (recoveryMode) {
     return (

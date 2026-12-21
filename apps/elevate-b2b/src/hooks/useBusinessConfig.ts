@@ -65,6 +65,8 @@ export interface BusinessConfig {
   speiBeneficiary?: string | null
   platformBalanceDue: number
   whatsappPhone?: string
+  legalAcceptedAt?: string | null
+  legalAcceptedVersion?: string | null
 }
 
 const B2B_BUSINESS_COLS =
@@ -75,7 +77,7 @@ const B2B_BUSINESS_COLS =
   'monthly_fixed_fee, setup_total_amount, setup_paid_amount, setup_installment_per_booking, ' +
   'min_advance_booking_hours, max_advance_booking_days, noshow_grace_minutes, ' +
   'card_enabled, spei_hold_minutes, spei_enabled, spei_bank_name, spei_clabe, spei_beneficiary, ' +
-  'platform_balance_due'
+  'platform_balance_due, legal_accepted_at, legal_accepted_version'
 
 function mapRowToBusinessConfig(data: any): BusinessConfig {
   const theme = data.theme_config || {}
@@ -129,6 +131,8 @@ function mapRowToBusinessConfig(data: any): BusinessConfig {
     speiBeneficiary: data.spei_beneficiary || null,
     platformBalanceDue: Number(data.platform_balance_due ?? 0),
     whatsappPhone: theme.whatsapp_phone || undefined,
+    legalAcceptedAt: data.legal_accepted_at || null,
+    legalAcceptedVersion: data.legal_accepted_version || null,
   }
 }
 
@@ -223,7 +227,7 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
     if (found) setBusiness(found)
   }
 
-  const createInitialBusiness = async (payload: { name: string; verticalKey: VerticalKey }) => {
+  const createInitialBusiness = async (payload: { name: string; verticalKey: VerticalKey; legalAcceptedVersion?: string }) => {
     if (demoGuard()) return false
     const cleanName = payload.name.trim()
     if (!cleanName) {
@@ -255,6 +259,11 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
           schedule: 'Lun a Sáb: 10:00 – 20:00',
           is_open: false,
           enabled_modules: getDefaultVerticalModules(personality.id),
+          ...(payload.legalAcceptedVersion ? {
+            legal_accepted_at: new Date().toISOString(),
+            legal_accepted_version: payload.legalAcceptedVersion,
+            legal_accepted_by: userId,
+          } : {}),
           theme_config: {
             vertical_key: personality.id,
             primary_color: personality.primaryColor,
@@ -834,12 +843,36 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
     }
   }
 
+  const acceptLegalTerms = async (version = 'v1.0-2026-12') => {
+    if (demoGuard() || !business?.id) return false
+    setSaving(true)
+    setError(null)
+    try {
+      const { data, error: rpcErr } = await supabase.rpc('accept_business_legal_terms', {
+        p_business_id: business.id,
+        p_version: version,
+      })
+      if (rpcErr || !data?.ok) throw rpcErr || new Error('No se pudo registrar la aceptación legal.')
+      const acceptedAt = data.accepted_at || new Date().toISOString()
+      const acceptedVer = data.version || version
+      setBusiness(prev => prev ? { ...prev, legalAcceptedAt: acceptedAt, legalAcceptedVersion: acceptedVer } : null)
+      setLinkedBusinesses(prev => prev.map(b => b.id === business.id ? { ...b, legalAcceptedAt: acceptedAt, legalAcceptedVersion: acceptedVer } : b))
+      return true
+    } catch (err: any) {
+      setError(translateUserError(err?.message, 'No pudimos registrar la aceptación legal en este momento.'))
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return {
     business,
     linkedBusinesses,
     selectBusiness,
     needsSetup,
     createInitialBusiness,
+    acceptLegalTerms,
     createBranch,
     archiveBranch,
     updateEnabledModules,

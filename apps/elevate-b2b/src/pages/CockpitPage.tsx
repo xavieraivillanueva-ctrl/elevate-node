@@ -22,6 +22,7 @@ import {
 import { getVerticalPersonality, VERTICAL_LIST, MODULE_META } from '../data/verticalPersonalities'
 import { CATEGORY_PRESETS } from '../data/categoryPresets'
 import { useBusinessConfig, PromoBanner } from '../hooks/useBusinessConfig'
+import { LEGAL_VERSION_B2B } from './LegalPage'
 import { useManageStaff, type StaffSpecialist } from '../hooks/useManageStaff'
 import { useManageServices } from '../hooks/useManageServices'
 import { useStorageUpload } from '../hooks/useStorageUpload'
@@ -181,6 +182,9 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   // Setup state for real accounts without a linked business yet
   const [setupBizName, setSetupBizName] = useState('')
   const [setupVerticalKey, setSetupVerticalKey] = useState<VerticalKey>('general')
+  const [setupLegalAccepted, setSetupLegalAccepted] = useState(false)
+  const [legalModalOpen, setLegalModalOpen] = useState(false)
+  const [legalModalAccepted, setLegalModalAccepted] = useState(false)
 
   const {
     business,
@@ -188,6 +192,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     selectBusiness,
     needsSetup,
     createInitialBusiness,
+    acceptLegalTerms,
     createBranch,
     archiveBranch,
     updateEnabledModules,
@@ -897,7 +902,12 @@ export const CockpitPage: React.FC<CockpitProps> = ({
         <form
           onSubmit={async (e) => {
             e.preventDefault()
-            await createInitialBusiness({ name: setupBizName, verticalKey: setupVerticalKey })
+            if (!setupLegalAccepted) return
+            await createInitialBusiness({
+              name: setupBizName,
+              verticalKey: setupVerticalKey,
+              legalAcceptedVersion: LEGAL_VERSION_B2B,
+            })
           }}
           className="w-full max-w-xl glass-card rounded-3xl p-6 sm:p-8 space-y-5"
         >
@@ -974,10 +984,34 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             </div>
           </div>
 
+          <label className="flex items-start gap-2.5 p-3 rounded-xl bg-white/[0.03] border border-white/[0.09] text-[11px] text-[#B8C7DC] leading-snug cursor-pointer">
+            <input
+              type="checkbox"
+              checked={setupLegalAccepted}
+              onChange={e => setSetupLegalAccepted(e.target.checked)}
+              className="mt-0.5 accent-[#D8B25A] rounded shrink-0"
+            />
+            <span>
+              Acepto el{' '}
+              <a href="/contrato-b2b" target="_blank" rel="noopener noreferrer" className="text-[#E8C875] underline hover:text-white">
+                Contrato SaaS B2B y Anexo DPA
+              </a>
+              , los{' '}
+              <a href="/terminos" target="_blank" rel="noopener noreferrer" className="text-[#E8C875] underline hover:text-white">
+                Términos de Uso
+              </a>{' '}
+              y el{' '}
+              <a href="/privacidad" target="_blank" rel="noopener noreferrer" className="text-[#E8C875] underline hover:text-white">
+                Aviso de Privacidad (LFPDPPP)
+              </a>
+              .
+            </span>
+          </label>
+
           <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
             <button
               type="submit"
-              disabled={savingConfig || !setupBizName.trim()}
+              disabled={savingConfig || !setupBizName.trim() || !setupLegalAccepted}
               className="flex-1 py-3 rounded-xl btn-gold text-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
               {savingConfig ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowRight className="w-4 h-4" />}
@@ -1090,7 +1124,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
           ))}
         </nav>
 
-        <div className="p-3 border-t border-[#222631]">
+        <div className="p-3 border-t border-[#222631] space-y-2">
           <button
             type="button"
             onClick={onLogout}
@@ -1099,6 +1133,13 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             <LogOut className="w-4 h-4" />
             <span>Cerrar sesión</span>
           </button>
+          <p className="px-2 text-[10px] text-[#6B7387] flex items-center flex-wrap gap-x-1.5 gap-y-0.5">
+            <a href="/privacidad" target="_blank" rel="noopener noreferrer" className="hover:text-[#D8B25A] underline">Privacidad</a>
+            <span>·</span>
+            <a href="/terminos" target="_blank" rel="noopener noreferrer" className="hover:text-[#D8B25A] underline">Términos</a>
+            <span>·</span>
+            <a href="/contrato-b2b" target="_blank" rel="noopener noreferrer" className="hover:text-[#D8B25A] underline">Contrato B2B</a>
+          </p>
         </div>
       </aside>
 
@@ -1228,6 +1269,24 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               className="px-3 py-1 rounded-lg btn-gold text-[11px] shrink-0 cursor-pointer"
             >
               Iniciar sesión
+            </button>
+          </div>
+        )}
+
+        {!isDemoMode && business && !business.legalAcceptedAt && (
+          <div className="mx-4 md:mx-6 mt-4 p-3.5 rounded-xl bg-[#D8B25A]/12 border border-[#D8B25A]/35 text-xs text-[#F4D584] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+            <span className="flex items-start sm:items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-[#D8B25A] shrink-0 mt-0.5 sm:mt-0" />
+              <span className="leading-snug">
+                Actualización legal LFPDPPP y Contrato SaaS B2B ({LEGAL_VERSION_B2B}) disponible. Revísalo y registra tu aceptación digital sin interrumpir tu operación.
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() => { setLegalModalAccepted(false); setLegalModalOpen(true) }}
+              className="px-3 py-1.5 rounded-lg btn-gold text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Revisar y aceptar
             </button>
           </div>
         )}
@@ -3561,6 +3620,89 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 <LogOut className="w-4 h-4" />
                 <span>Cerrar sesión</span>
               </button>
+              <p className="text-center text-[11px] text-[#7D93B2] flex items-center justify-center gap-2 flex-wrap pt-1">
+                <a href="/privacidad" target="_blank" rel="noopener noreferrer" className="hover:text-[#D8B25A] underline">Aviso de Privacidad</a>
+                <span>·</span>
+                <a href="/terminos" target="_blank" rel="noopener noreferrer" className="hover:text-[#D8B25A] underline">Términos</a>
+                <span>·</span>
+                <a href="/contrato-b2b" target="_blank" rel="noopener noreferrer" className="hover:text-[#D8B25A] underline">Contrato B2B &amp; DPA</a>
+              </p>
+            </div>
+          </div>
+        )}
+
+        {legalModalOpen && business && (
+          <div
+            className="fixed inset-0 z-[90] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+            onClick={() => setLegalModalOpen(false)}
+          >
+            <div
+              className="w-full max-w-lg glass-card rounded-3xl p-6 space-y-4 border border-[#D8B25A]/30"
+              onClick={e => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-[11px] font-bold text-[#D8B25A] uppercase tracking-wider">Marco Legal · {LEGAL_VERSION_B2B}</p>
+                  <h3 className="text-lg font-bold text-white mt-0.5">Contrato SaaS B2B, DPA y Privacidad</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setLegalModalOpen(false)}
+                  aria-label="Cerrar"
+                  className="p-1.5 rounded-lg text-[#8B93A7] hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/10 text-xs text-[#C7CFDF] space-y-2 leading-relaxed">
+                <p>Al registrar tu aceptación digital para <strong className="text-white">{business.name}</strong> confirmas lo siguiente:</p>
+                <ul className="list-disc pl-4 space-y-1">
+                  <li>Elevate Node opera como <strong>infraestructura SaaS</strong> (no intermediación fiscal Art. 113-A LISR en SPEI directo).</li>
+                  <li>Tu negocio es <em>Responsable</em> de los datos de tus clientas y Elevate Node actúa como <em>Encargado</em> (LFPDPPP / Anexo DPA).</li>
+                  <li>La verificación final del depósito SPEI en tu cuenta bancaria corresponde a tu negocio.</li>
+                </ul>
+                <div className="flex flex-wrap gap-3 pt-1 text-[11px]">
+                  <a href="/contrato-b2b" target="_blank" rel="noopener noreferrer" className="text-[#E8C875] underline hover:text-white">Ver Contrato B2B &amp; DPA</a>
+                  <a href="/privacidad" target="_blank" rel="noopener noreferrer" className="text-[#E8C875] underline hover:text-white">Ver Aviso de Privacidad</a>
+                  <a href="/terminos" target="_blank" rel="noopener noreferrer" className="text-[#E8C875] underline hover:text-white">Ver Términos de Uso</a>
+                </div>
+              </div>
+
+              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-white/[0.03] border border-white/10 text-xs text-[#D6E1F0] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={legalModalAccepted}
+                  onChange={e => setLegalModalAccepted(e.target.checked)}
+                  className="mt-0.5 accent-[#D8B25A] rounded shrink-0"
+                />
+                <span>He leído y acepto electrónicamente los documentos legales versión <strong>{LEGAL_VERSION_B2B}</strong> en representación de {business.name}.</span>
+              </label>
+
+              <div className="flex flex-col sm:flex-row gap-2">
+                <button
+                  type="button"
+                  disabled={!legalModalAccepted || savingConfig}
+                  onClick={async () => {
+                    const ok = await acceptLegalTerms(LEGAL_VERSION_B2B)
+                    if (ok) {
+                      setLegalModalOpen(false)
+                      setLegalModalAccepted(false)
+                    }
+                  }}
+                  className="flex-1 py-3 rounded-xl btn-gold text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                >
+                  {savingConfig ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
+                  <span>Aceptar y firmar digitalmente</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLegalModalOpen(false)}
+                  className="px-4 py-3 rounded-xl btn-glass text-xs font-semibold text-[#C7CFDF] cursor-pointer"
+                >
+                  Después
+                </button>
+              </div>
             </div>
           </div>
         )}

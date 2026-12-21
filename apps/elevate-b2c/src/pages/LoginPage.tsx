@@ -332,7 +332,15 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onGuestLogin, initialError
 
       <footer className="pb-6 px-4 text-center">
         <p className="text-[11px] text-[#7D8DA3]">
-          Al continuar aceptas nuestros Términos de Servicio y Política de Privacidad · Elevate Node
+          Al continuar aceptas nuestros{' '}
+          <a href="/terminos" target="_blank" rel="noopener noreferrer" className="underline hover:text-[#0A1628]">
+            Términos de Uso
+          </a>{' '}
+          y{' '}
+          <a href="/privacidad" target="_blank" rel="noopener noreferrer" className="underline hover:text-[#0A1628]">
+            Aviso de Privacidad
+          </a>{' '}
+          · Elevate Node
         </p>
       </footer>
     </div>
