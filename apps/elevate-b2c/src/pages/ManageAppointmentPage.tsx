@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react'
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import {
   Calendar, Clock, MapPin, User, CheckCircle2, XCircle,
   Loader2, ArrowLeft, RefreshCw, AlertTriangle, Upload,
@@ -144,6 +144,25 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
   const [changingFinalMethod, setChangingFinalMethod] = useState(false)
   const [iosPushBusy, setIosPushBusy] = useState(false)
   const [manageUserId, setManageUserId] = useState<string | undefined>(undefined)
+  const interactiveOpenRef = useRef(false)
+  const rescheduleSectionRef = useRef<HTMLDivElement>(null)
+  const cancelSectionRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    interactiveOpenRef.current = showReschedule || showCancelConfirm
+    if (showReschedule) {
+      const t = window.setTimeout(() => {
+        rescheduleSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+      }, 60)
+      return () => window.clearTimeout(t)
+    }
+    if (showCancelConfirm) {
+      const t = window.setTimeout(() => {
+        cancelSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+      }, 60)
+      return () => window.clearTimeout(t)
+    }
+  }, [showReschedule, showCancelConfirm])
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
@@ -162,7 +181,8 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
       setErrorMsg('Cita no encontrada o enlace inválido.')
       setAppt(null)
     } else {
-      setAppt(data as ManagedAppointment)
+      const next = data as ManagedAppointment
+      setAppt(prev => (prev && JSON.stringify(prev) === JSON.stringify(next) ? prev : next))
     }
     if (!silent) setLoading(false)
   }, [token])
@@ -176,7 +196,9 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
     const shouldSync = appt.status === 'confirmada' || appt.status === 'en_curso'
     if (!shouldSync) return
 
-    const onFocus = () => loadAppointment(true)
+    const onFocus = () => {
+      if (!interactiveOpenRef.current) void loadAppointment(true)
+    }
     window.addEventListener('focus', onFocus)
 
     const channel = supabase
@@ -184,17 +206,19 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
       .on(
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'appointments', filter: `id=eq.${appt.id}` },
-        () => { loadAppointment(true) }
+        () => {
+          if (!interactiveOpenRef.current) void loadAppointment(true)
+        }
       )
       .subscribe()
 
     const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
+      if (document.visibilityState === 'visible' && !interactiveOpenRef.current) {
         void loadAppointment(true)
       }
     }, 8000)
     const onVisibility = () => {
-      if (document.visibilityState === 'visible') {
+      if (document.visibilityState === 'visible' && !interactiveOpenRef.current) {
         void loadAppointment(true)
       }
     }
@@ -217,13 +241,20 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
     return () => URL.revokeObjectURL(url)
   }, [finalSpeiFile])
 
-  const dateOptions = useMemo(() => buildDateOptions(appt?.working_hours), [appt?.working_hours])
+  const workingHoursKey = JSON.stringify(appt?.working_hours ?? null)
+  const stableWorkingHours = useMemo(
+    () => appt?.working_hours,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [workingHoursKey]
+  )
+
+  const dateOptions = useMemo(() => buildDateOptions(stableWorkingHours), [stableWorkingHours])
 
   const { slots: timeSlots, loading: availLoading, isClosedDay, availableCount } = useAvailability({
     businessId: appt?.business_id,
     dateStr: showReschedule ? newDateStr : undefined,
     specialistId: appt?.specialist_id || undefined,
-    workingHours: appt?.working_hours,
+    workingHours: stableWorkingHours,
     durationMinutes: appt?.duration_minutes || 45,
     bufferMinutes: appt?.buffer_minutes ?? 15,
   })
@@ -480,29 +511,35 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
             )}
 
             <div className="glass-card-light rounded-3xl p-5 space-y-4">
-              <div className="flex items-start justify-between gap-3">
+              <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2.5">
                 <div className="flex items-center gap-3 min-w-0">
                   {appt.business_logo_url && (
                     <img src={appt.business_logo_url} alt={appt.business_name} className="w-12 h-12 rounded-2xl object-cover bg-white border border-[#0A1628]/10 shrink-0 shadow-sm" />
                   )}
                   <div className="min-w-0">
                     <p className="text-[11px] font-semibold text-[#5C6D85] uppercase tracking-wider">Negocio</p>
-                    <h1 className="text-lg font-bold text-[#0A1628] truncate">{appt.business_name}</h1>
+                    <h1 className="text-lg font-bold text-[#0A1628] break-words">{appt.business_name}</h1>
                     <p className="text-xs font-semibold text-[#9E7312] mt-0.5 truncate">{appt.service_name}</p>
                   </div>
                 </div>
-                <div className="flex flex-col items-end gap-1">
-                  <span className={`px-3 py-1 rounded-full text-[11px] font-semibold border ${
-                    appt.status === 'confirmada'
-                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                      : appt.status === 'cancelada' || appt.status === 'no_show'
-                        ? 'bg-rose-50 text-rose-600 border-rose-200'
-                        : 'bg-slate-100 text-slate-700 border-slate-200'
+                <div className="flex flex-row sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-1.5 shrink-0">
+                  <span className={`px-3 py-1 rounded-full text-[11px] font-semibold border whitespace-nowrap ${
+                    appt.status === 'confirmada' && appt.payment_status === 'pending_spei'
+                      ? 'bg-amber-50 text-amber-800 border-amber-200'
+                      : appt.status === 'confirmada'
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : appt.status === 'cancelada' || appt.status === 'no_show'
+                          ? 'bg-rose-50 text-rose-600 border-rose-200'
+                          : 'bg-slate-100 text-slate-700 border-slate-200'
                   }`}>
-                    {APPT_STATUS_LABELS[appt.status] || appt.status}
+                    {appt.status === 'confirmada' && appt.payment_status === 'pending_spei'
+                      ? 'Apartada · SPEI pendiente'
+                      : (APPT_STATUS_LABELS[appt.status] || appt.status)}
                   </span>
-                  <span className="text-[11px] font-medium text-[#5C6D85]">
-                    {PAY_STATUS_LABELS[appt.payment_status] || 'Confirmado'}
+                  <span className="text-[11px] font-medium text-[#5C6D85] whitespace-nowrap">
+                    {appt.status === 'cancelada' || appt.status === 'no_show'
+                      ? 'Espacio liberado'
+                      : (PAY_STATUS_LABELS[appt.payment_status] || 'Confirmado')}
                   </span>
                 </div>
               </div>
@@ -870,8 +907,8 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                 </div>
                 {depositAmountDisplay > 0 && (
                   <>
-                    <div className="flex justify-between text-emerald-700">
-                      <span>Anticipo / abono</span>
+                    <div className={`flex justify-between ${appt.status === 'cancelada' || appt.status === 'no_show' ? 'text-[#5C6D85]' : 'text-emerald-700'}`}>
+                      <span>{appt.status === 'cancelada' || appt.status === 'no_show' ? 'Anticipo registrado' : 'Anticipo / abono'}</span>
                       <span className="font-bold">${depositAmountDisplay.toLocaleString()} MXN</span>
                     </div>
                     {Number(appt.service_fee_amount || 0) > 0 && (
@@ -880,10 +917,12 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                         <span className="font-semibold">${Number(appt.service_fee_amount).toLocaleString()} MXN</span>
                       </div>
                     )}
-                    <div className="flex justify-between text-[#0A1628] pt-1 border-t border-[#0A1628]/8">
-                      <span>Saldo pendiente al asistir</span>
-                      <span className="font-bold">${Number(appt.remaining_balance).toLocaleString()} MXN</span>
-                    </div>
+                    {appt.status !== 'cancelada' && appt.status !== 'no_show' && (
+                      <div className="flex justify-between text-[#0A1628] pt-1 border-t border-[#0A1628]/8">
+                        <span>Saldo pendiente al asistir</span>
+                        <span className="font-bold">${Number(appt.remaining_balance).toLocaleString()} MXN</span>
+                      </div>
+                    )}
                   </>
                 )}
               </div>
@@ -955,7 +994,7 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
             )}
 
             {showReschedule && canReschedule && (
-              <div className="glass-card-light rounded-3xl p-5 space-y-4">
+              <div ref={rescheduleSectionRef} className="glass-card-light rounded-3xl p-5 space-y-4">
                 <h3 className="text-sm font-bold text-[#0A1628]">Elige nueva fecha y hora</h3>
                 <BookingCalendar
                   selectedDateStr={newDateStr}
@@ -1006,10 +1045,10 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
             )}
 
             {showCancelConfirm && canCancel && !isLateWindow && (
-              <div className="glass-card-light rounded-3xl p-5 space-y-3">
+              <div ref={cancelSectionRef} className="glass-card-light rounded-3xl p-5 space-y-3">
                 <h3 className="text-sm font-bold text-[#0A1628]">¿Deseas cambiar de horario o cancelar?</h3>
                 <p className="text-xs text-[#5C6D85]">
-                  Estás dentro de las {appt.cancellation_window_hours}h de anticipación. Puedes cambiar tu fecha conservando tu lugar o liberar tu horario.
+                  Tienes más de {appt.cancellation_window_hours}h de anticipación. Puedes cambiar tu fecha conservando tu lugar o cancelar sin penalización.
                 </p>
 
                 <button
@@ -1057,7 +1096,7 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
             )}
 
             {showCancelConfirm && canCancel && isLateWindow && (
-              <div className="glass-card-light border-rose-200 rounded-3xl p-5 space-y-3">
+              <div ref={cancelSectionRef} className="glass-card-light border-rose-200 rounded-3xl p-5 space-y-3">
                 <h3 className="text-sm font-bold text-rose-600">Aviso: anticipo no reembolsable</h3>
                 <p className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-3 font-medium flex items-start gap-2">
                   <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />

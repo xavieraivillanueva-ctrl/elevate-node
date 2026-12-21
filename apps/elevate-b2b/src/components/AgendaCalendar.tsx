@@ -212,7 +212,7 @@ export const AgendaCalendar: React.FC<AgendaCalendarProps> = ({
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
-          <h3 className="text-sm sm:text-base font-bold text-white min-w-[140px] sm:min-w-[170px] text-center capitalize">
+          <h3 className="text-sm sm:text-base font-bold text-white min-w-[140px] sm:min-w-[170px] text-center">
             {viewMode === 'mes'
               ? `${MONTHS_ES[cursorMonth.month]} ${cursorMonth.year}`
               : formatWeekRangeES(selectedDate)}
@@ -327,7 +327,7 @@ export const AgendaCalendar: React.FC<AgendaCalendarProps> = ({
 
                         <div className="flex items-center justify-center gap-0.5 min-h-[8px]">
                           {stats && stats.pendingSpei > 0 && (
-                            <span className={`w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-amber-900' : 'bg-amber-400'}`} />
+                            <span className={`w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-orange-900' : 'bg-orange-400'}`} />
                           )}
                           {stats && stats.hasConfirmed && (
                             <span className={`w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-[#0B0C10]' : 'bg-[#D8B25A]'}`} />
@@ -352,7 +352,7 @@ export const AgendaCalendar: React.FC<AgendaCalendarProps> = ({
         </div>
       ) : (
         /* Week View */
-        <div className="grid grid-cols-7 gap-1 sm:gap-2">
+        <div className="grid grid-cols-7 gap-0.5 sm:gap-2">
           {activeWeekBounds.days.map((ds, idx) => {
             const d = parseDateStr(ds)
             const stats = dayStatsMap.get(ds)
@@ -369,7 +369,7 @@ export const AgendaCalendar: React.FC<AgendaCalendarProps> = ({
                   onSelectDate(ds)
                   onScopeChange('dia')
                 }}
-                className={`min-h-[96px] sm:min-h-[112px] rounded-xl border p-1.5 flex flex-col justify-between text-left transition cursor-pointer ${
+                className={`min-h-[96px] sm:min-h-[112px] rounded-xl border p-0.5 sm:p-1.5 flex flex-col justify-between text-left transition cursor-pointer ${
                   isSelected
                     ? 'bg-[#D8B25A] text-[#0B0C10] border-[#D8B25A] shadow-md'
                     : isToday
@@ -388,11 +388,11 @@ export const AgendaCalendar: React.FC<AgendaCalendarProps> = ({
                   {activeList.slice(0, 3).map(appt => (
                     <span
                       key={appt.id}
-                      className={`block truncate rounded px-1 py-0.5 text-[9px] font-semibold tabular-nums ${
+                      className={`block rounded px-0.5 sm:px-1 py-0.5 text-[8.5px] sm:text-[10px] font-bold text-center tabular-nums leading-tight ${
                         isSelected
                           ? 'bg-[#0B0C10]/15 text-[#0B0C10]'
                           : appt.paymentStatus === 'pending_spei'
-                            ? 'bg-amber-500/25 text-amber-200'
+                            ? 'bg-orange-500/25 text-orange-200'
                             : 'bg-[#D8B25A]/20 text-[#F4D584]'
                       }`}
                     >
@@ -438,7 +438,7 @@ export const AgendaCalendar: React.FC<AgendaCalendarProps> = ({
 
         <div className="flex items-center gap-3 text-[10px] text-[#8B93A7]">
           <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-[#D8B25A]" /> Confirmada</span>
-          <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-amber-400" /> SPEI</span>
+          <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-orange-400" /> SPEI</span>
           <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-emerald-400" /> Lista</span>
           <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-rose-400" /> Bloqueo</span>
         </div>
@@ -499,6 +499,7 @@ export const MiniMonthPickerB2B: React.FC<MiniMonthPickerB2BProps> = ({
             const d = new Date(cursor.year, cursor.month - 1, 1)
             setCursor({ year: d.getFullYear(), month: d.getMonth() })
           }}
+          aria-label="Mes anterior"
           className="w-7 h-7 rounded-lg btn-glass flex items-center justify-center text-[#C7CFDF] disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
         >
           <ChevronLeft className="w-4 h-4" />
@@ -513,6 +514,7 @@ export const MiniMonthPickerB2B: React.FC<MiniMonthPickerB2BProps> = ({
             const d = new Date(cursor.year, cursor.month + 1, 1)
             setCursor({ year: d.getFullYear(), month: d.getMonth() })
           }}
+          aria-label="Mes siguiente"
           className="w-7 h-7 rounded-lg btn-glass flex items-center justify-center text-[#C7CFDF] disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
         >
           <ChevronRight className="w-4 h-4" />

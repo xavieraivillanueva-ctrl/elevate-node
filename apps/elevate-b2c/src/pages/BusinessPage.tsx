@@ -143,6 +143,24 @@ function getInitials(name?: string | null): string {
   return parts.slice(0, 2).map(p => p[0]?.toUpperCase() || '').join('')
 }
 
+function hexLuminance(hex?: string | null): number {
+  const clean = (hex || '').replace('#', '').trim()
+  const full = clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean
+  if (!/^[0-9a-f]{6}$/i.test(full)) return 0
+  const r = parseInt(full.slice(0, 2), 16) / 255
+  const g = parseInt(full.slice(2, 4), 16) / 255
+  const b = parseInt(full.slice(4, 6), 16) / 255
+  const toLinear = (c: number) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4))
+  return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b)
+}
+
+function pickContrastingColor(bgHex: string, preferredHex: string, fallbackHex: string): string {
+  const l1 = hexLuminance(bgHex)
+  const l2 = hexLuminance(preferredHex)
+  const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
+  return ratio >= 3.0 ? preferredHex : fallbackHex
+}
+
 export const BusinessPage: React.FC<BusinessPageProps> = ({
   businessId,
   onBack,
@@ -166,6 +184,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   const accentCol = biz.accentColor || '#D8B25A'
   const primaryTextCol = getReadableTextColor(primaryCol)
   const accentTextCol = getReadableTextColor(accentCol)
+  const accentOnPrimary = pickContrastingColor(primaryCol, accentCol, primaryTextCol)
   const staffTerm = getStaffTerm(biz.category, biz.verticalKey)
   const catInfo = CATEGORIES.find(c => c.id === (biz.verticalKey || biz.category) || c.dbCategory === biz.category)
 
@@ -1505,7 +1524,11 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                     <Landmark className="w-4 h-4 shrink-0" style={{ color: accentCol }} />
                     <div>
                       <p className="text-xs font-bold text-[#0A1628]">Transferencia SPEI directa · Sin comisiones</p>
-                      <p className="text-[11px] text-[#5C6D85]">Elige pagar solo el anticipo o liquidar el total del servicio</p>
+                      <p className="text-[11px] text-[#5C6D85]">
+                        {canSplitSpeiDeposit
+                          ? 'Elige pagar solo el anticipo o liquidar el total del servicio'
+                          : 'Pago completo directo a la cuenta del estudio sin comisiones'}
+                      </p>
                     </div>
                   </div>
                   <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
@@ -1531,7 +1554,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                           : 'glass-card-light text-[#0A1628]'
                       }`}
                     >
-                      <CreditCard className="w-4 h-4" style={{ color: accentCol }} />
+                      <CreditCard className="w-4 h-4" style={{ color: payMode === 'stripe' ? accentOnPrimary : accentCol }} />
                       <span className="text-xs font-bold leading-tight">
                         Pago con tarjeta
                       </span>
@@ -1552,7 +1575,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                           : 'glass-card-light text-[#0A1628]'
                       }`}
                     >
-                      <Landmark className="w-4 h-4" style={{ color: accentCol }} />
+                      <Landmark className="w-4 h-4" style={{ color: payMode === 'spei_direct' ? accentOnPrimary : accentCol }} />
                       <span className="text-xs font-bold leading-tight">Transferencia SPEI</span>
                       <span className="text-[10px] opacity-80 tabular-nums">
                         {canSplitSpeiDeposit ? `Desde $${depositAmount.toLocaleString()} · $0 comisión` : 'Total · Sin comisiones'}
@@ -1571,7 +1594,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                           : 'glass-card-light text-[#0A1628]'
                       }`}
                     >
-                      <Store className="w-4 h-4" style={{ color: accentCol }} />
+                      <Store className="w-4 h-4" style={{ color: payMode === 'venue' ? accentOnPrimary : accentCol }} />
                       <span className="text-xs font-bold leading-tight">Pago al asistir</span>
                       <span className="text-[10px] opacity-80">Aparta sin tarjeta</span>
                     </button>
@@ -1867,7 +1890,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                 })}
                 <div
                   className="fx-check-circle relative z-10 w-20 h-20 rounded-full flex items-center justify-center shadow-lg"
-                  style={{ backgroundColor: primaryCol, color: accentCol }}
+                  style={{ backgroundColor: primaryCol, color: accentOnPrimary }}
                 >
                   <svg width="38" height="38" viewBox="0 0 36 36" fill="none" aria-hidden="true">
                     <path
@@ -2501,7 +2524,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
               {biz.staff.map(sp => {
                 const st = statusConfig[sp.status] || statusConfig.disponible
                 return (
-                  <div key={sp.id} className="shrink-0 bg-white/75 border border-[#0A1628]/8 rounded-2xl p-3 flex flex-col items-center gap-1.5 w-28 text-center">
+                  <div key={sp.id} className="shrink-0 bg-white/75 border border-[#0A1628]/8 rounded-2xl p-3 flex flex-col items-center gap-1.5 w-32 text-center">
                     <div className="relative">
                       {sp.avatarUrl ? (
                         <img
@@ -2512,7 +2535,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                       ) : (
                         <div
                           className="w-14 h-14 rounded-full border-2 border-white shadow-sm flex items-center justify-center text-sm font-bold"
-                          style={{ backgroundColor: primaryCol, color: accentCol }}
+                          style={{ backgroundColor: primaryCol, color: accentOnPrimary }}
                         >
                           {getInitials(sp.name)}
                         </div>
@@ -2520,7 +2543,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                       <span className={`absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full border-2 border-white ${st.dot}`} />
                     </div>
                     <p className="text-xs font-bold text-[#0A1628] truncate w-full">{sp.name}</p>
-                    <p className="text-[10px] text-[#5C6D85] truncate w-full">{sp.role}</p>
+                    <p className="text-[10px] text-[#5C6D85] line-clamp-2 leading-tight w-full">{sp.role}</p>
                     <span className={`text-[10px] font-semibold ${st.text}`}>{st.label}</span>
                   </div>
                 )
@@ -2542,7 +2565,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                 : 'bg-slate-200 text-slate-500 cursor-not-allowed shadow-none'
             }`}
           >
-            <Calendar className="w-4 h-4" style={biz.isOpen ? { color: accentCol } : undefined} />
+            <Calendar className="w-4 h-4" style={biz.isOpen ? { color: accentOnPrimary } : undefined} />
             <span>{biz.isOpen ? cleanCtaText : 'Temporalmente en pausa'}</span>
           </button>
         </div>

@@ -202,6 +202,9 @@ button, a, [role="button"] {
   .btn-cta::after, .fx-vip-border, .fx-live-ring, .fx-check-circle, .fx-check-path, .fx-confetti-dot, .fx-skeleton-light {
     animation: none !important;
   }
+  .fx-check-path {
+    stroke-dashoffset: 0 !important;
+  }
   .card-hover:hover, .cinema-hero-stage:hover {
     transform: none !important;
   }

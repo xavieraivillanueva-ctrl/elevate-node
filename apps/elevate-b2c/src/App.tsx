@@ -220,7 +220,11 @@ export default function App() {
   }
 
   const handleOpenManageAppointment = (token: string) => {
-    pushNavHistory('manage')
+    try {
+      window.history.pushState({ elevateNav: 'manage' }, '', `/?manage=${encodeURIComponent(token)}`)
+    } catch {
+      // ignore
+    }
     setManageToken(token)
   }
 

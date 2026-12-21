@@ -478,6 +478,7 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
+                  aria-label="Cerrar avisos"
                   className="p-1.5 rounded-lg btn-glass text-[#8B93A7] hover:text-white cursor-pointer"
                 >
                   <X className="w-4 h-4" />

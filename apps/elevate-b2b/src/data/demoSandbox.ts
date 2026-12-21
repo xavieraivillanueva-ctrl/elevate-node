@@ -81,7 +81,7 @@ export const DEMO_ANALYTICS: BusinessAnalytics = {
   total_appointments: 64,
   today_appointments: 6,
   confirmed_count: 14,
-  in_progress_count: 2,
+  in_progress_count: 1,
   completed_count: 45,
   cancelled_count: 2,
   no_show_count: 1,
@@ -261,7 +261,9 @@ export const DEMO_INVENTORY: InventoryItem[] = [
   },
 ]
 
-const todayStr = new Date().toISOString().slice(0, 10)
+const demoDateObj = new Date()
+if (demoDateObj.getDay() === 0) demoDateObj.setDate(demoDateObj.getDate() + 1)
+const todayStr = `${demoDateObj.getFullYear()}-${String(demoDateObj.getMonth() + 1).padStart(2, '0')}-${String(demoDateObj.getDate()).padStart(2, '0')}`
 
 export const DEMO_APPOINTMENTS: B2BAppointment[] = [
   {

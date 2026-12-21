@@ -76,7 +76,7 @@ const AnimatedNumber: React.FC<{ value: number; prefix?: string; suffix?: string
     return () => cancelAnimationFrame(raf)
   }, [value])
 
-  return <>{`${prefix}${display.toLocaleString()}${suffix}`}</>
+  return <>{`${prefix}${display.toLocaleString('es-MX')}${suffix}`}</>
 }
 
 const DAY_LABELS: { key: DayKey; label: string }[] = [
@@ -1239,7 +1239,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               <span>{demoNotice || configError || uploadError}</span>
             </span>
             {configError && (
-              <button type="button" onClick={clearError} className="text-amber-300 hover:text-white cursor-pointer">
+              <button type="button" onClick={clearError} aria-label="Cerrar" className="text-amber-300 hover:text-white cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             )}
@@ -1343,7 +1343,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   )}
                 </p>
                 <p className="text-[11px] text-[#9AA3B8] mt-1 tabular-nums">
-                  {maskFinancials ? 'Protegido por PIN de propietario' : `Hoy: $${analytics.today_revenue.toLocaleString()} MXN`}
+                  {maskFinancials ? 'Protegido por PIN de propietario' : `Hoy: $${analytics.today_revenue.toLocaleString('es-MX')} MXN`}
                 </p>
               </div>
 
@@ -1355,7 +1355,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 <p className="text-[11px] text-[#9AA3B8] mt-1 tabular-nums">
                   {maskFinancials
                     ? `Hoy: ${analytics.today_appointments}`
-                    : `Hoy: ${analytics.today_appointments} · Promedio: $${analytics.avg_ticket.toLocaleString()}`}
+                    : `Hoy: ${analytics.today_appointments} · Promedio: $${analytics.avg_ticket.toLocaleString('es-MX')}`}
                 </p>
               </div>
 
@@ -1481,7 +1481,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                       <div className="flex items-center justify-between text-xs">
                         <span className="text-[#C7CFDF]">{row.label}</span>
                         <span className="font-bold text-white tabular-nums">
-                          {maskFinancials ? '••••' : `$${row.value.toLocaleString()} MXN`}
+                          {maskFinancials ? '••••' : `$${row.value.toLocaleString('es-MX')} MXN`}
                         </span>
                       </div>
                       <div className="h-2 rounded-full bg-white/[0.06] overflow-hidden">
@@ -2694,6 +2694,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                           </button>
                           <button
                             onClick={() => setEditingPriceId(null)}
+                            aria-label="Cerrar"
                             className="p-1.5 rounded-lg btn-glass text-white cursor-pointer"
                           >
                             <X className="w-3.5 h-3.5" />
@@ -2702,7 +2703,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                       ) : (
                         <div className="flex items-center gap-2">
                           <span className="text-base font-bold text-[#E8C875] tabular-nums">
-                            ${svc.price.toLocaleString()} MXN
+                            ${svc.price.toLocaleString('es-MX')} MXN
                           </span>
                           <button
                             onClick={() => {
@@ -2975,6 +2976,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                           <button
                             type="button"
                             onClick={() => setEditingStaffId(null)}
+                            aria-label="Cerrar"
                             className="p-2 rounded-lg bg-white/[0.06] text-[#9AA3B8] cursor-pointer"
                           >
                             <X className="w-4 h-4" />
@@ -3503,7 +3505,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             <div className="glass-sidebar border-t border-white/10 rounded-t-3xl p-4 pb-8 space-y-3.5 max-h-[88vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
               <div className="flex items-center justify-between pb-2 border-b border-white/[0.08]">
                 <span className="text-xs font-bold text-[#D8B25A] uppercase tracking-wider">Menú de navegación</span>
-                <button type="button" onClick={() => setMobileMoreOpen(false)} className="p-1 text-[#8B93A7] hover:text-white cursor-pointer">
+                <button type="button" onClick={() => setMobileMoreOpen(false)} aria-label="Cerrar menú" className="p-1 text-[#8B93A7] hover:text-white cursor-pointer">
                   <X className="w-4 h-4" />
                 </button>
               </div>
@@ -3700,6 +3702,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               <button
                 type="button"
                 onClick={() => { setQrModalStaff(null); setQrCopied(false) }}
+                aria-label="Cerrar"
                 className="text-[#8B93A7] hover:text-white p-1 cursor-pointer"
               >
                 <X className="w-4 h-4" />

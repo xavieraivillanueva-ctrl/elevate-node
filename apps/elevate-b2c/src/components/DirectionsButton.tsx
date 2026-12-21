@@ -60,9 +60,11 @@ export const DirectionsButton: React.FC<DirectionsButtonProps> = ({
     .join(', ')
     .trim()
 
+  const isFullWidth = /\bw-full\b/.test(className)
+
   return (
     <>
-      <div className="inline-flex items-center gap-1.5 flex-wrap">
+      <div className={`${isFullWidth ? 'flex w-full' : 'inline-flex'} items-center gap-1.5 flex-wrap`}>
         <button type="button" onClick={handlePrimaryClick} className={className}>
           <Navigation className="w-3.5 h-3.5 shrink-0" />
           <span>{label}</span>
@@ -106,6 +108,7 @@ export const DirectionsButton: React.FC<DirectionsButtonProps> = ({
               <button
                 type="button"
                 onClick={() => setOpen(false)}
+                aria-label="Cerrar"
                 className="p-1 text-[#8E9DB3] hover:text-[#0A1628] cursor-pointer"
               >
                 <X className="w-4 h-4" />

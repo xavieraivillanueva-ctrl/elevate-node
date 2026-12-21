@@ -92,6 +92,19 @@ function getDaySchedB2B(dateStr: string, workingHours?: WorkingHours) {
   return hours[key] || DEFAULT_WORKING_HOURS[key]
 }
 
+function pickNextOpenDateB2B(startDateStr: string, workingHours?: WorkingHours): string {
+  const today = getTodayStr()
+  const baseStr = startDateStr && startDateStr >= today ? startDateStr : today
+  const [y, m, d] = baseStr.split('-').map(Number)
+  const cursor = new Date(y, (m || 1) - 1, d || 1)
+  for (let i = 0; i < 14; i++) {
+    const candidate = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}-${String(cursor.getDate()).padStart(2, '0')}`
+    if (getDaySchedB2B(candidate, workingHours).active) return candidate
+    cursor.setDate(cursor.getDate() + 1)
+  }
+  return baseStr
+}
+
 export const AgendaSection: React.FC<AgendaSectionProps> = ({
   businessId,
   businessName,
@@ -497,7 +510,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                 Horario actual: <strong className="text-white">{rescheduleTarget.appointmentDate} · {rescheduleTarget.timeSlot.slice(0, 5)} hrs</strong> · El cliente recibirá aviso en tiempo real en la app.
               </p>
             </div>
-            <button type="button" onClick={() => setRescheduleTarget(null)} className="p-1.5 rounded-lg btn-glass text-[#8B93A7] hover:text-white cursor-pointer">
+            <button type="button" onClick={() => setRescheduleTarget(null)} aria-label="Cerrar" className="p-1.5 rounded-lg btn-glass text-[#8B93A7] hover:text-white cursor-pointer">
               <X className="w-4 h-4" />
             </button>
           </div>
@@ -667,20 +680,20 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                           )}
                         </div>
                         <p className="text-xs text-[#E8C875] font-semibold mt-1 tabular-nums">
-                          {appt.serviceName} · ${appt.totalPrice.toLocaleString()} MXN
+                          {appt.serviceName} · ${appt.totalPrice.toLocaleString('es-MX')} MXN
                           <span className="text-[#8B93A7] font-normal">
                             {' '}({appt.paymentStatus === 'pagado' || appt.paymentStatus === 'captured' || appt.paymentStatus === 'authorized'
                               ? (appt.remainingBalance > 0
-                                  ? `Anticipo $${appt.depositPaidAmount.toLocaleString()} · Resta $${appt.remainingBalance.toLocaleString()}`
+                                  ? `Anticipo $${appt.depositPaidAmount.toLocaleString('es-MX')} · Resta $${appt.remainingBalance.toLocaleString('es-MX')}`
                                   : 'Pagado con tarjeta')
                               : appt.paymentStatus === 'spei_confirmed'
                                 ? (appt.remainingBalance > 0
-                                    ? `Anticipo SPEI $${appt.depositPaidAmount.toLocaleString()} · Resta $${appt.remainingBalance.toLocaleString()}`
-                                    : `Liquidado por SPEI ($${appt.totalPrice.toLocaleString()})`)
+                                    ? `Anticipo SPEI $${appt.depositPaidAmount.toLocaleString('es-MX')} · Resta $${appt.remainingBalance.toLocaleString('es-MX')}`
+                                    : `Liquidado por SPEI ($${appt.totalPrice.toLocaleString('es-MX')})`)
                                 : appt.paymentStatus === 'pending_spei'
                                   ? (appt.remainingBalance > 0
-                                      ? `Por validar SPEI $${(appt.depositPaidAmount || appt.totalPrice).toLocaleString()} · Resta $${appt.remainingBalance.toLocaleString()}`
-                                      : `Por validar SPEI total ($${appt.totalPrice.toLocaleString()})`)
+                                      ? `Por validar SPEI $${(appt.depositPaidAmount || appt.totalPrice).toLocaleString('es-MX')} · Resta $${appt.remainingBalance.toLocaleString('es-MX')}`
+                                      : `Por validar SPEI total ($${appt.totalPrice.toLocaleString('es-MX')})`)
                                   : 'Pago al asistir'})
                           </span>
                         </p>
@@ -763,11 +776,11 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
                               <p className="text-xs font-bold text-amber-200 tabular-nums">
-                                Depósito SPEI por confirmar · ${(appt.depositPaidAmount || appt.totalPrice).toLocaleString()} MXN
+                                Depósito SPEI por confirmar · ${(appt.depositPaidAmount || appt.totalPrice).toLocaleString('es-MX')} MXN
                               </p>
                               <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-400/20 text-amber-200 border border-amber-400/30 tabular-nums">
                                 {appt.remainingBalance > 0
-                                  ? `Anticipo · Restan $${appt.remainingBalance.toLocaleString()}`
+                                  ? `Anticipo · Restan $${appt.remainingBalance.toLocaleString('es-MX')}`
                                   : 'Pago completo'}
                               </span>
                             </div>
@@ -815,13 +828,13 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div>
                             <p className="text-xs font-bold text-sky-200 tabular-nums">
-                              Cobro de saldo restante · ${appt.remainingBalance.toLocaleString()} MXN
+                              Cobro de saldo restante · ${appt.remainingBalance.toLocaleString('es-MX')} MXN
                             </p>
                             <p className="text-[11px] text-[#C7CFDF]">
                               {appt.finalPaymentStatus === 'none' && 'Pídele a la clienta que elija pagar en efectivo o por transferencia SPEI en su app.'}
                               {appt.finalPaymentStatus === 'requested' && 'Aviso enviado a la clienta. Esperando que elija Efectivo o Transferencia SPEI...'}
-                              {appt.finalPaymentStatus === 'cash_selected' && `${appt.clientName} eligió pagar $${appt.remainingBalance.toLocaleString()} MXN en efectivo.`}
-                              {appt.finalPaymentStatus === 'spei_submitted' && `${appt.clientName} envió comprobante SPEI por $${appt.remainingBalance.toLocaleString()} MXN.`}
+                              {appt.finalPaymentStatus === 'cash_selected' && `${appt.clientName} eligió pagar $${appt.remainingBalance.toLocaleString('es-MX')} MXN en efectivo.`}
+                              {appt.finalPaymentStatus === 'spei_submitted' && `${appt.clientName} envió comprobante SPEI por $${appt.remainingBalance.toLocaleString('es-MX')} MXN.`}
                             </p>
                           </div>
                           <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-400/20 text-sky-200 border border-sky-400/30">
@@ -868,7 +881,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                                 className="px-3.5 py-2 rounded-xl btn-gold text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                               >
                                 <Send className="w-3.5 h-3.5" />
-                                <span>Solicitar pago restante en app (${appt.remainingBalance.toLocaleString()})</span>
+                                <span>Solicitar pago restante en app (${appt.remainingBalance.toLocaleString('es-MX')})</span>
                               </button>
                               <button
                                 type="button"
@@ -960,7 +973,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                             {appt.paymentStatus === 'authorized'
                               ? 'Confirmar llegada y cobrar anticipo'
                               : appt.paymentStatus === 'pending_spei'
-                                ? 'Iniciar sesión (sin validar SPEI)'
+                                ? 'Iniciar atención (sin validar SPEI)'
                                 : 'Confirmar llegada e iniciar'}
                           </span>
                         </button>
@@ -984,7 +997,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                           title="Ver calendario · Reprogramar cita"
                           onClick={() => {
                             setRescheduleTarget(appt)
-                            setReschedDate(appt.appointmentDate)
+                            setReschedDate(pickNextOpenDateB2B(appt.appointmentDate, workingHours))
                             setReschedTime('')
                           }}
                           className="px-3 py-2 rounded-xl btn-glass text-white text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer"
