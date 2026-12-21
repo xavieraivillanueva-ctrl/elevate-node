@@ -158,7 +158,7 @@ function pickContrastingColor(bgHex: string, preferredHex: string, fallbackHex: 
   const l1 = hexLuminance(bgHex)
   const l2 = hexLuminance(preferredHex)
   const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
-  return ratio >= 3.0 ? preferredHex : fallbackHex
+  return ratio >= 4.5 ? preferredHex : fallbackHex
 }
 
 export const BusinessPage: React.FC<BusinessPageProps> = ({
@@ -2530,7 +2530,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                         <img
                           src={sp.avatarUrl}
                           alt={sp.name}
-                          className="w-14 h-14 rounded-full object-cover border-2 border-white shadow-sm"
+                          className="w-14 h-14 rounded-full object-cover object-[50%_20%] border-2 border-white shadow-sm"
                         />
                       ) : (
                         <div

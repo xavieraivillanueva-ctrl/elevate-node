@@ -390,7 +390,9 @@ export const AgendaCalendar: React.FC<AgendaCalendarProps> = ({
                       key={appt.id}
                       className={`block rounded px-0.5 sm:px-1 py-0.5 text-[8.5px] sm:text-[10px] font-bold text-center tabular-nums leading-tight ${
                         isSelected
-                          ? 'bg-[#0B0C10]/15 text-[#0B0C10]'
+                          ? appt.paymentStatus === 'pending_spei'
+                            ? 'bg-orange-700 text-white'
+                            : 'bg-[#0B0C10]/20 text-[#0B0C10]'
                           : appt.paymentStatus === 'pending_spei'
                             ? 'bg-orange-500/25 text-orange-200'
                             : 'bg-[#D8B25A]/20 text-[#F4D584]'

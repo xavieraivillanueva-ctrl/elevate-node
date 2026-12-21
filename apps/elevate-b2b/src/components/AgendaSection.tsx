@@ -601,7 +601,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="text-sm font-bold text-white capitalize">
+              <p className="text-sm font-bold text-white">
                 {activeRangeLabel}
                 <span className="ml-2 text-xs font-semibold text-[#D8B25A] tabular-nums">
                   · {filteredAppointments.length} {filteredAppointments.length === 1 ? 'cita' : 'citas'}
