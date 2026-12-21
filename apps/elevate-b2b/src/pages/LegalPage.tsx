@@ -2,8 +2,10 @@ import React, { useEffect, useState } from 'react'
 import { ArrowLeft, ShieldCheck, FileText, FileSignature, Mail, MapPin, Lock, Scale } from 'lucide-react'
 import { ElevateLogo } from '../components/ElevateLogo'
 
-export type LegalDocB2B = 'privacidad' | 'terminos' | 'contrato-b2b'
-export const LEGAL_VERSION_B2B = 'v1.0-2026-12'
+import type { LegalDocB2B } from '../lib/legalConstants'
+import { LEGAL_VERSION_B2B } from '../lib/legalConstants'
+export type { LegalDocB2B }
+export { LEGAL_VERSION_B2B }
 
 interface LegalPageProps {
   initialDoc: LegalDocB2B

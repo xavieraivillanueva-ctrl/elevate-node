@@ -22,7 +22,7 @@ import {
 import { getVerticalPersonality, VERTICAL_LIST, MODULE_META } from '../data/verticalPersonalities'
 import { CATEGORY_PRESETS } from '../data/categoryPresets'
 import { useBusinessConfig, PromoBanner } from '../hooks/useBusinessConfig'
-import { LEGAL_VERSION_B2B } from './LegalPage'
+import { LEGAL_VERSION_B2B } from '../lib/legalConstants'
 import { useManageStaff, type StaffSpecialist } from '../hooks/useManageStaff'
 import { useManageServices } from '../hooks/useManageServices'
 import { useStorageUpload } from '../hooks/useStorageUpload'

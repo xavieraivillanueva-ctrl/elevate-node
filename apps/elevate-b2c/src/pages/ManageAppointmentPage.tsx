@@ -10,6 +10,7 @@ import { DirectionsButton } from '../components/DirectionsButton'
 import { IOSPushGuide } from '../components/IOSPushGuide'
 import { BookingCalendar } from '../components/BookingCalendar'
 import { downloadAppointmentICS } from '../lib/calendarIcs'
+import { compressReceiptImageIfNeeded } from '../lib/imageCompress'
 import { subscribeClientWebPush } from '../lib/pushSubscription'
 import { useAvailability, getDaySchedule } from '../hooks/useAvailability'
 import { translateUserError } from '../lib/uiUtils'
@@ -260,16 +261,22 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
   })
 
   const handleUploadSpeiReceipt = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file || !appt) return
-    const validType = file.type.startsWith('image/') || file.type === 'application/pdf'
-    if (!validType || file.size > 5 * 1024 * 1024) {
-      setErrorMsg('Sube una imagen o PDF válido de máximo 5 MB.')
+    const raw = e.target.files?.[0]
+    if (!raw || !appt) return
+    const isImg = raw.type.startsWith('image/')
+    const isPdf = raw.type === 'application/pdf'
+    if ((!isImg && !isPdf) || raw.size > (isImg ? 15 : 5) * 1024 * 1024) {
+      setErrorMsg(isImg ? 'Sube una imagen válida de máximo 15 MB.' : 'Sube una imagen o PDF válido de máximo 5 MB.')
       return
     }
     setUploadingSpei(true)
     setErrorMsg(null)
     try {
+      const file = isImg ? await compressReceiptImageIfNeeded(raw) : raw
+      if (file.size > 5 * 1024 * 1024) {
+        setErrorMsg('El archivo es demasiado pesado incluso optimizado (máximo 5 MB).')
+        return
+      }
       const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg'
       const path = `spei-receipts/${appt.business_id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`
       const { error: upErr } = await supabase.storage
@@ -342,20 +349,26 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
       setErrorMsg('Adjunta primero la captura o PDF de tu transferencia SPEI.')
       return
     }
-    const validType = finalSpeiFile.type.startsWith('image/') || finalSpeiFile.type === 'application/pdf'
-    if (!validType || finalSpeiFile.size > 5 * 1024 * 1024) {
-      setErrorMsg('Sube una imagen o PDF válido de máximo 5 MB.')
+    const isImg = finalSpeiFile.type.startsWith('image/')
+    const isPdf = finalSpeiFile.type === 'application/pdf'
+    if ((!isImg && !isPdf) || finalSpeiFile.size > (isImg ? 15 : 5) * 1024 * 1024) {
+      setErrorMsg(isImg ? 'Sube una imagen válida de máximo 15 MB.' : 'Sube una imagen o PDF válido de máximo 5 MB.')
       return
     }
     setFinalBusy(true)
     setErrorMsg(null)
     setActionMsg(null)
     try {
-      const ext = finalSpeiFile.name.split('.').pop()?.toLowerCase() || 'jpg'
+      const uploadFile = isImg ? await compressReceiptImageIfNeeded(finalSpeiFile) : finalSpeiFile
+      if (uploadFile.size > 5 * 1024 * 1024) {
+        setErrorMsg('El archivo es demasiado pesado incluso optimizado (máximo 5 MB).')
+        return
+      }
+      const ext = uploadFile.name.split('.').pop()?.toLowerCase() || 'jpg'
       const path = `spei-receipts/${appt.business_id}/final-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`
       const { error: upErr } = await supabase.storage
         .from('elevate-media')
-        .upload(path, finalSpeiFile, { contentType: finalSpeiFile.type || 'image/jpeg', upsert: false })
+        .upload(path, uploadFile, { contentType: uploadFile.type || 'image/jpeg', upsert: false })
       if (upErr) throw upErr
       const { data: pub } = supabase.storage.from('elevate-media').getPublicUrl(path)
       const { data, error } = await supabase.rpc('submit_final_payment_by_token', {
@@ -857,9 +870,32 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                               <Upload className="w-4 h-4 text-[#C89624]" />
                               <span className="truncate">{finalSpeiFile ? finalSpeiFile.name : 'Adjuntar captura o PDF de la transferencia'}</span>
                               <input
+                                id="b2c-final-spei-receipt"
+                                name="final_spei_receipt"
                                 type="file"
                                 accept="image/*,.pdf"
-                                onChange={e => setFinalSpeiFile(e.target.files?.[0] || null)}
+                                onChange={async e => {
+                                  const raw = e.target.files?.[0] || null
+                                  if (!raw) {
+                                    setFinalSpeiFile(null)
+                                    return
+                                  }
+                                  const isImg = raw.type.startsWith('image/')
+                                  const isPdf = raw.type === 'application/pdf'
+                                  if ((!isImg && !isPdf) || raw.size > (isImg ? 15 : 5) * 1024 * 1024) {
+                                    setErrorMsg(isImg ? 'Sube una imagen válida de máximo 15 MB.' : 'Sube una imagen o PDF válido de máximo 5 MB.')
+                                    e.target.value = ''
+                                    return
+                                  }
+                                  const processed = isImg ? await compressReceiptImageIfNeeded(raw) : raw
+                                  if (processed.size > 5 * 1024 * 1024) {
+                                    setErrorMsg('El archivo es demasiado pesado incluso optimizado (máximo 5 MB).')
+                                    e.target.value = ''
+                                    return
+                                  }
+                                  setErrorMsg(null)
+                                  setFinalSpeiFile(processed)
+                                }}
                                 className="hidden"
                               />
                             </label>

@@ -13,6 +13,7 @@ import { BookingCalendar } from '../components/BookingCalendar'
 import { ServiceExpressModal, getServiceGallery } from '../components/ServiceExpressModal'
 import { useIOSInstallState } from '../hooks/useIOSInstallState'
 import { downloadAppointmentICS } from '../lib/calendarIcs'
+import { compressReceiptImageIfNeeded } from '../lib/imageCompress'
 import { subscribeClientWebPush } from '../lib/pushSubscription'
 import { getReadableTextColor, translateUserError } from '../lib/uiUtils'
 import { CATEGORIES, type Business, type PaymentCaptureMode, type Service, type ServiceEligibility, type StaffMember } from '../types'
@@ -185,6 +186,10 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   const primaryTextCol = getReadableTextColor(primaryCol)
   const accentTextCol = getReadableTextColor(accentCol)
   const accentOnPrimary = pickContrastingColor(primaryCol, accentCol, primaryTextCol)
+  const hasSingleStaff = biz.staff.length === 1
+  const activeSteps: readonly Step[] = hasSingleStaff
+    ? ['step1', 'step3', 'step4', 'step5']
+    : ['step1', 'step2', 'step3', 'step4', 'step5']
   const staffTerm = getStaffTerm(biz.category, biz.verticalKey)
   const catInfo = CATEGORIES.find(c => c.id === (biz.verticalKey || biz.category) || c.dbCategory === biz.category)
 
@@ -376,12 +381,22 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
     }
   }
 
+  const advanceFromService = (svc: Service) => {
+    setSelectedService(svc)
+    if (biz.staff.length === 1) {
+      setSelectedStaff(biz.staff[0])
+      setSelectedTime(null)
+      setStep('step3')
+    } else {
+      setStep('step2')
+    }
+  }
+
   const handleBookFromExpress = (svc: Service) => {
     if (!biz.isOpen) return
     setExpressService(null)
     setExpressZoomIndex(null)
-    setSelectedService(svc)
-    setStep('step2')
+    advanceFromService(svc)
   }
 
   const serviceCategories = useMemo(() => {
@@ -568,10 +583,9 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
         resetBooking()
         return true
       }
-      const ss = ['step1', 'step2', 'step3', 'step4', 'step5'] as const
-      const idx = ss.indexOf(step as any)
+      const idx = activeSteps.indexOf(step)
       if (idx > 0) {
-        setStep(ss[idx - 1] as Step)
+        setStep(activeSteps[idx - 1])
         return true
       }
       resetBooking()
@@ -583,8 +597,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   })
 
   const handlePickVariant = (svc: Service) => {
-    setSelectedService(svc)
-    setStep('step2')
+    advanceFromService(svc)
   }
 
   const handleJoinWaitlist = async (e: React.FormEvent) => {
@@ -972,8 +985,8 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
             <button
               type="button"
               onClick={() => step === 'step1' || step === 'step5' ? resetBooking() : setStep(s => {
-                const ss = ['step1', 'step2', 'step3', 'step4', 'step5'] as const
-                return ss[ss.indexOf(s as any) - 1] as Step
+                const idx = activeSteps.indexOf(s)
+                return idx > 0 ? activeSteps[idx - 1] : 'step1'
               })}
               aria-label="Volver"
               className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-[#0A1628]/[0.06] active:scale-95 transition shrink-0 cursor-pointer touch-manipulation"
@@ -990,20 +1003,23 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                   />
                 )}
                 <p className="text-xs font-bold text-[#5C6D85] uppercase tracking-wider truncate">
-                  {step === 'step1' ? '1. Elige tu servicio' :
-                   step === 'step2' ? `2. Elige a tu ${staffTerm.toLowerCase()}` :
-                   step === 'step3' ? '3. Fecha y hora' :
-                   step === 'step4' ? '4. Resumen y pago' :
-                   '5. Cita confirmada'}
+                  {(() => {
+                    const num = Math.max(1, activeSteps.indexOf(step) + 1)
+                    if (step === 'step1') return `${num}. Elige tu servicio`
+                    if (step === 'step2') return `${num}. Elige a tu ${staffTerm.toLowerCase()}`
+                    if (step === 'step3') return `${num}. Fecha y hora`
+                    if (step === 'step4') return `${num}. Resumen y pago`
+                    return `${num}. Cita confirmada`
+                  })()}
                 </p>
               </div>
               <div className="flex gap-1.5 mt-2">
-                {['step1', 'step2', 'step3', 'step4', 'step5'].map((s, i) => (
+                {activeSteps.map((s, i) => (
                   <div
                     key={s}
                     className="h-1 flex-1 rounded-full transition-colors"
                     style={{
-                      backgroundColor: ['step1', 'step2', 'step3', 'step4', 'step5'].indexOf(step) >= i
+                      backgroundColor: activeSteps.indexOf(step) >= i
                         ? primaryCol
                         : '#DCE2EC',
                     }}
@@ -1493,7 +1509,11 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
 
               <div className="glass-card-light rounded-2xl p-4 space-y-3">
                 <p className="text-xs font-bold text-[#5C6D85] uppercase tracking-wider">Tus datos para la cita</p>
+                <label htmlFor="b2c-client-name" className="sr-only">Nombre completo</label>
                 <input
+                  id="b2c-client-name"
+                  name="name"
+                  autoComplete="name"
                   type="text"
                   placeholder="Tu nombre completo *"
                   value={clientName}
@@ -1501,7 +1521,11 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                   required
                   className="w-full glass-input-light rounded-xl px-4 py-3 text-sm text-[#0A1628] placeholder:text-[#8E9DB3] outline-none"
                 />
+                <label htmlFor="b2c-client-phone" className="sr-only">Teléfono celular</label>
                 <input
+                  id="b2c-client-phone"
+                  name="tel"
+                  autoComplete="tel"
                   type="tel"
                   placeholder="Teléfono celular (10 dígitos) *"
                   value={clientPhone}
@@ -1509,7 +1533,11 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                   required
                   className="w-full glass-input-light rounded-xl px-4 py-3 text-sm text-[#0A1628] placeholder:text-[#8E9DB3] outline-none"
                 />
+                <label htmlFor="b2c-client-email" className="sr-only">Correo electrónico</label>
                 <input
+                  id="b2c-client-email"
+                  name="email"
+                  autoComplete="email"
                   type="email"
                   placeholder="Correo electrónico (opcional)"
                   value={clientEmail}
@@ -1722,27 +1750,39 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                   </div>
 
                   <div className="space-y-2">
-                    <label className="text-xs font-semibold text-[#0A1628] block">
+                    <p className="text-xs font-semibold text-[#0A1628] block">
                       Comprobante de transferencia (tienes {speiHoldMinutes} min para enviarlo)
-                    </label>
+                    </p>
                     <label className="flex items-center justify-center gap-2 w-full py-3 px-4 rounded-xl border-2 border-dashed border-[#0A1628]/20 bg-white/70 hover:border-[#0A1628]/40 cursor-pointer text-xs font-semibold text-[#0A1628] transition">
                       <Upload className="w-4 h-4 text-[#C89624]" />
                       <span className="truncate">{speiFile ? speiFile.name : 'Adjuntar captura o PDF (recomendado)'}</span>
                       <input
+                        id="b2c-spei-receipt"
+                        name="spei_receipt"
                         type="file"
                         accept="image/*,.pdf"
-                        onChange={e => {
-                          const f = e.target.files?.[0] || null
-                          if (f) {
-                            const validType = f.type.startsWith('image/') || f.type === 'application/pdf'
-                            if (!validType || f.size > 5 * 1024 * 1024) {
-                              setSlotConflictMsg('Sube una imagen o PDF válido de máximo 5 MB.')
-                              e.target.value = ''
-                              return
-                            }
-                            setSlotConflictMsg(null)
+                        onChange={async e => {
+                          const raw = e.target.files?.[0] || null
+                          if (!raw) {
+                            setSpeiFile(null)
+                            setSpeiReceiptUrl(null)
+                            return
                           }
-                          setSpeiFile(f)
+                          const isImg = raw.type.startsWith('image/')
+                          const isPdf = raw.type === 'application/pdf'
+                          if ((!isImg && !isPdf) || raw.size > (isImg ? 15 : 5) * 1024 * 1024) {
+                            setSlotConflictMsg(isImg ? 'Sube una imagen válida de máximo 15 MB.' : 'Sube una imagen o PDF válido de máximo 5 MB.')
+                            e.target.value = ''
+                            return
+                          }
+                          const processed = isImg ? await compressReceiptImageIfNeeded(raw) : raw
+                          if (processed.size > 5 * 1024 * 1024) {
+                            setSlotConflictMsg('El archivo es demasiado pesado incluso optimizado (máximo 5 MB).')
+                            e.target.value = ''
+                            return
+                          }
+                          setSlotConflictMsg(null)
+                          setSpeiFile(processed)
                           setSpeiReceiptUrl(null)
                         }}
                         className="hidden"

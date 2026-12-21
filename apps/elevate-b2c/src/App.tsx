@@ -78,6 +78,27 @@ function getDirectBusinessFromUrl(): string | null {
 
 export default function App() {
   const [legalDoc, setLegalDoc]       = useState<LegalDoc | null>(() => getLegalDocFromUrl())
+  const [isOnline, setIsOnline]       = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine))
+
+  useEffect(() => {
+    const onOnline = () => setIsOnline(true)
+    const onOffline = () => setIsOnline(false)
+    window.addEventListener('online', onOnline)
+    window.addEventListener('offline', onOffline)
+    return () => {
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('offline', onOffline)
+    }
+  }, [])
+
+  const offlineBanner = !isOnline ? (
+    <div
+      role="status"
+      className="fixed top-0 inset-x-0 z-[100] bg-amber-500 text-[#0A1628] text-xs font-bold text-center py-1.5 px-3 shadow-md"
+    >
+      Sin conexión a internet — reconectando...
+    </div>
+  ) : null
   const [manageToken, setManageToken] = useState<string | null>(() => getManageTokenFromUrl())
   const [directBiz, setDirectBiz]     = useState<string | null>(() => (getLegalDocFromUrl() ? null : getDirectBusinessFromUrl()))
   const directBizRef                  = useRef<string | null>(directBiz)
@@ -400,6 +421,7 @@ export default function App() {
 
   return (
     <div className="relative min-h-screen pearl-bg">
+      {offlineBanner}
       <Suspense fallback={null}>
         <NotificationCenter
           userId={user?.isGuest ? undefined : user?.id}

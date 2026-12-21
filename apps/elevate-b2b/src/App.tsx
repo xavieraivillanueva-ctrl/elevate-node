@@ -8,7 +8,7 @@ import { translateUserError, consumeAuthUrlError } from './lib/uiUtils'
 const CockpitPage = lazy(() => import('./pages/CockpitPage').then(m => ({ default: m.CockpitPage })))
 const LegalPage = lazy(() => import('./pages/LegalPage').then(m => ({ default: m.LegalPage })))
 
-type LegalDocB2B = 'privacidad' | 'terminos' | 'contrato-b2b'
+import type { LegalDocB2B } from './lib/legalConstants'
 
 function getLegalDocFromUrl(): LegalDocB2B | null {
   try {
@@ -43,6 +43,27 @@ function readInitialSectionFromUrl(): Section {
 
 export default function App() {
   const [legalDoc, setLegalDoc] = useState<LegalDocB2B | null>(() => getLegalDocFromUrl())
+  const [isOnline, setIsOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine))
+
+  useEffect(() => {
+    const onOnline = () => setIsOnline(true)
+    const onOffline = () => setIsOnline(false)
+    window.addEventListener('online', onOnline)
+    window.addEventListener('offline', onOffline)
+    return () => {
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('offline', onOffline)
+    }
+  }, [])
+
+  const offlineBanner = !isOnline ? (
+    <div
+      role="status"
+      className="fixed top-0 inset-x-0 z-[100] bg-amber-500 text-[#0B0C10] text-xs font-bold text-center py-1.5 px-3 shadow-md"
+    >
+      Sin conexión a internet — reconectando...
+    </div>
+  ) : null
   const [staffModeParams, setStaffModeParams] = useState<{
     active: boolean
     staffId: string | null
@@ -135,29 +156,32 @@ export default function App() {
 
   if (legalDoc) {
     return (
-      <Suspense
-        fallback={
-          <div className="min-h-screen obsidian-bg flex items-center justify-center">
-            <div className="glass-card rounded-2xl px-6 py-4 flex items-center gap-3">
-              <span className="w-4 h-4 border-2 border-[#D8B25A] border-t-transparent rounded-full animate-spin" />
-              <span className="text-sm font-medium text-[#E8EDF5]">Cargando documento legal...</span>
+      <>
+        {offlineBanner}
+        <Suspense
+          fallback={
+            <div className="min-h-screen obsidian-bg flex items-center justify-center">
+              <div className="glass-card rounded-2xl px-6 py-4 flex items-center gap-3">
+                <span className="w-4 h-4 border-2 border-[#D8B25A] border-t-transparent rounded-full animate-spin" />
+                <span className="text-sm font-medium text-[#E8EDF5]">Cargando documento legal...</span>
+              </div>
             </div>
-          </div>
-        }
-      >
-        <LegalPage
-          initialDoc={legalDoc}
-          onSwitchDoc={(next) => setLegalDoc(next)}
-          onBack={() => {
-            setLegalDoc(null)
-            try {
-              window.history.replaceState({}, '', '/')
-            } catch {
-              // ignore
-            }
-          }}
-        />
-      </Suspense>
+          }
+        >
+          <LegalPage
+            initialDoc={legalDoc}
+            onSwitchDoc={(next) => setLegalDoc(next)}
+            onBack={() => {
+              setLegalDoc(null)
+              try {
+                window.history.replaceState({}, '', '/')
+              } catch {
+                // ignore
+              }
+            }}
+          />
+        </Suspense>
+      </>
     )
   }
 
@@ -243,29 +267,32 @@ export default function App() {
          null)
 
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen obsidian-bg flex items-center justify-center">
-          <div className="glass-card rounded-2xl px-6 py-4 flex items-center gap-3">
-            <span className="w-4 h-4 border-2 border-[#D8B25A] border-t-transparent rounded-full animate-spin" />
-            <span className="text-sm font-medium text-[#E8EDF5]">Preparando panel...</span>
+    <>
+      {offlineBanner}
+      <Suspense
+        fallback={
+          <div className="min-h-screen obsidian-bg flex items-center justify-center">
+            <div className="glass-card rounded-2xl px-6 py-4 flex items-center gap-3">
+              <span className="w-4 h-4 border-2 border-[#D8B25A] border-t-transparent rounded-full animate-spin" />
+              <span className="text-sm font-medium text-[#E8EDF5]">Preparando panel...</span>
+            </div>
           </div>
-        </div>
-      }
-    >
-      <CockpitPage
-        partnerName={partnerName}
-        partnerAvatarUrl={partnerAvatarUrl}
-        initialSection={initialSection}
-        isDemoMode={isDemoMode && !session}
-        onLogout={async () => {
-          setIsDemoMode(false)
-          setInitialSection('cockpit')
-          if (session) {
-            await supabase.auth.signOut()
-          }
-        }}
-      />
-    </Suspense>
+        }
+      >
+        <CockpitPage
+          partnerName={partnerName}
+          partnerAvatarUrl={partnerAvatarUrl}
+          initialSection={initialSection}
+          isDemoMode={isDemoMode && !session}
+          onLogout={async () => {
+            setIsDemoMode(false)
+            setInitialSection('cockpit')
+            if (session) {
+              await supabase.auth.signOut()
+            }
+          }}
+        />
+      </Suspense>
+    </>
   )
 }

@@ -5,7 +5,7 @@ import { VERTICAL_LIST } from '../data/verticalPersonalities'
 import { translateUserError } from '../lib/uiUtils'
 import { Eye, EyeOff, Lock, Mail, ArrowRight, Building2, Check, Compass, ShieldCheck } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import { LEGAL_VERSION_B2B } from './LegalPage'
+import { LEGAL_VERSION_B2B } from '../lib/legalConstants'
 import type { VerticalKey } from '../types'
 
 interface LoginPageProps {
@@ -314,12 +314,15 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
           {mode === 'login' && (
             <form onSubmit={handleLogin} className="space-y-4">
               <div>
-                <label className="text-xs font-semibold text-[#B8C7DC] mb-1.5 block">
+                <label htmlFor="b2b-login-email" className="text-xs font-semibold text-[#B8C7DC] mb-1.5 block">
                   Correo electrónico
                 </label>
                 <div className="flex items-center gap-2.5 glass-input rounded-xl px-3.5 py-3">
                   <Mail className="w-4 h-4 text-[#8B93A7] shrink-0" />
                   <input
+                    id="b2b-login-email"
+                    name="email"
+                    autoComplete="email"
                     type="email"
                     placeholder="nombre@tunegocio.com"
                     value={email}
@@ -331,12 +334,15 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-[#B8C7DC] mb-1.5 block">
+                <label htmlFor="b2b-login-password" className="text-xs font-semibold text-[#B8C7DC] mb-1.5 block">
                   Contraseña
                 </label>
                 <div className="flex items-center gap-2.5 glass-input rounded-xl px-3.5 py-3">
                   <Lock className="w-4 h-4 text-[#8B93A7] shrink-0" />
                   <input
+                    id="b2b-login-password"
+                    name="password"
+                    autoComplete="current-password"
                     type={showPwd ? 'text' : 'password'}
                     placeholder="••••••••"
                     value={password}
@@ -346,6 +352,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
                   />
                   <button
                     type="button"
+                    aria-label="Mostrar u ocultar contraseña"
                     onClick={() => setShowPwd(!showPwd)}
                     className="text-[#8B93A7] hover:text-white transition cursor-pointer"
                   >
@@ -423,12 +430,15 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
           {mode === 'recovery' && (
             <form onSubmit={handleResetPassword} className="space-y-4">
               <div>
-                <label className="text-xs font-semibold text-[#B8C7DC] mb-1.5 block">
+                <label htmlFor="b2b-recovery-email" className="text-xs font-semibold text-[#B8C7DC] mb-1.5 block">
                   Correo de tu cuenta
                 </label>
                 <div className="flex items-center gap-2.5 glass-input rounded-xl px-3.5 py-3">
                   <Mail className="w-4 h-4 text-[#8B93A7] shrink-0" />
                   <input
+                    id="b2b-recovery-email"
+                    name="email"
+                    autoComplete="email"
                     type="email"
                     placeholder="nombre@tunegocio.com"
                     value={email}
@@ -461,12 +471,15 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
           {mode === 'register' && (
             <form onSubmit={handleSignUp} className="space-y-5">
               <div>
-                <label className="text-xs font-semibold text-[#B8C7DC] mb-1.5 block">
+                <label htmlFor="b2b-register-biz" className="text-xs font-semibold text-[#B8C7DC] mb-1.5 block">
                   Nombre comercial del negocio
                 </label>
                 <div className="flex items-center gap-2.5 glass-input rounded-xl px-3.5 py-3">
                   <Building2 className="w-4 h-4 text-[#8B93A7] shrink-0" />
                   <input
+                    id="b2b-register-biz"
+                    name="organization"
+                    autoComplete="organization"
                     type="text"
                     placeholder="ej. Clínica Dental Centro o Atelier Norte"
                     value={businessName}
@@ -527,12 +540,15 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="text-xs font-semibold text-[#B8C7DC] mb-1.5 block">
+                  <label htmlFor="b2b-register-email" className="text-xs font-semibold text-[#B8C7DC] mb-1.5 block">
                     Correo electrónico
                   </label>
                   <div className="flex items-center gap-2.5 glass-input rounded-xl px-3.5 py-3">
                     <Mail className="w-4 h-4 text-[#8B93A7] shrink-0" />
                     <input
+                      id="b2b-register-email"
+                      name="email"
+                      autoComplete="email"
                       type="email"
                       placeholder="contacto@tunegocio.com"
                       value={email}
@@ -544,12 +560,15 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
                 </div>
 
                 <div>
-                  <label className="text-xs font-semibold text-[#B8C7DC] mb-1.5 block">
+                  <label htmlFor="b2b-register-password" className="text-xs font-semibold text-[#B8C7DC] mb-1.5 block">
                     Contraseña
                   </label>
                   <div className="flex items-center gap-2.5 glass-input rounded-xl px-3.5 py-3">
                     <Lock className="w-4 h-4 text-[#8B93A7] shrink-0" />
                     <input
+                      id="b2b-register-password"
+                      name="new-password"
+                      autoComplete="new-password"
                       type={showPwd ? 'text' : 'password'}
                       placeholder="Mínimo 6 caracteres"
                       value={password}
@@ -560,6 +579,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
                     />
                     <button
                       type="button"
+                      aria-label="Mostrar u ocultar contraseña"
                       onClick={() => setShowPwd(!showPwd)}
                       className="text-[#8B93A7] hover:text-white transition cursor-pointer"
                     >
