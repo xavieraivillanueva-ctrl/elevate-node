@@ -1,9 +1,9 @@
 import React, { useState, useMemo, useEffect } from 'react'
 import {
   Calendar, Clock, Ban, BellRing, Check, Play, XCircle,
-  Trash2, Plus, RefreshCw, Loader2, User, Copy, CheckCircle2, FileText,
-  UserX, CalendarClock, X, Landmark, ExternalLink, Lock, Utensils, Coffee, Phone, AlertTriangle,
-  Banknote, Send
+  RefreshCw, Loader2, User, Copy, CheckCircle2, FileText,
+  UserX, CalendarClock, X, Landmark, ExternalLink, Lock, Phone, AlertTriangle,
+  Banknote, Send, ChevronLeft, ChevronRight, Unlock
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useManageAgenda, type B2BAppointment } from '../hooks/useManageAgenda'
@@ -17,6 +17,8 @@ import {
   type AgendaDateScope,
   type CalendarViewMode,
 } from './AgendaCalendar'
+import { DayHoursBlockGrid } from './DayHoursBlockGrid'
+import { MultiDayBlockCalendar } from './MultiDayBlockCalendar'
 import type { StaffSpecialist } from '../hooks/useManageStaff'
 import type { VerticalPersonality } from '../data/verticalPersonalities'
 import { DEFAULT_WORKING_HOURS, type DayKey, type WorkingHours } from '../types'
@@ -132,6 +134,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
     rejectFinalSpeiReceipt,
     rescheduleAppointmentB2B,
     createBlockedSlot,
+    createBlockedSlotsBatch,
     deleteBlockedSlot,
     markWaitlistNotified,
     markReminderSent,
@@ -247,9 +250,8 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
   }, [rescheduleTarget, reschedDate, workingHours, reschedBusyIntervals, blockedSlots])
 
   const [blockDate, setBlockDate] = useState<string>(getTodayStr())
-  const [blockStart, setBlockStart] = useState<string>('14:00')
-  const [blockEnd, setBlockEnd] = useState<string>('15:00')
-  const [blockReason, setBlockReason] = useState<string>('Hora de comida')
+  const [blockMode, setBlockMode] = useState<'horas' | 'dias'>('horas')
+  const [showMonthJumper, setShowMonthJumper] = useState<boolean>(false)
   const [blockSpecialistId, setBlockSpecialistId] = useState<string>('')
   const [blockSavedMsg, setBlockSavedMsg] = useState<string | null>(null)
 
@@ -310,59 +312,121 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
     if (ok) setRescheduleTarget(null)
   }
 
-  const handleQuickBlock = async (preset: 'comida' | 'descanso' | 'dia') => {
-    if (guardDemo()) return
-    const now = new Date()
-    let start: Date
-    let end: Date
-    let reason: string
+  const toMexicoIso = (dateStr: string, hhmm: string, sec = '00') =>
+    new Date(`${dateStr}T${hhmm}:${sec}-06:00`).toISOString()
 
-    if (preset === 'comida') {
-      start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 14, 0, 0)
-      end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 15, 0, 0)
-      reason = 'Hora de comida'
-    } else if (preset === 'descanso') {
-      start = new Date(now.getTime())
-      end = new Date(now.getTime() + 2 * 60 * 60 * 1000)
-      reason = 'Descanso de 2 horas'
-    } else {
-      start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0)
-      end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 0)
-      reason = 'Día completo bloqueado'
+  const specialistNameById = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const sp of staff) map.set(sp.id, sp.name)
+    return map
+  }, [staff])
+
+  const handleBlockHourRanges = async (
+    dateStr: string,
+    payload: {
+      ranges: Array<{ startHHMM: string; endHHMM: string }>
+      reason: string
+      specialistId: string | null
     }
-
-    const ok = await createBlockedSlot({
-      startAt: start.toISOString(),
-      endAt: end.toISOString(),
-      reason,
-      specialistId: blockSpecialistId || null,
-    })
+  ): Promise<boolean> => {
+    if (guardDemo()) return false
+    const items = payload.ranges.map(r => ({
+      startAt: toMexicoIso(dateStr, r.startHHMM, '00'),
+      endAt: toMexicoIso(dateStr, r.endHHMM, r.endHHMM === '23:59' ? '59' : '00'),
+      reason: payload.reason || 'Bloqueo manual',
+      specialistId: payload.specialistId || null,
+    }))
+    const ok = await createBlockedSlotsBatch(items)
     if (ok) {
-      setBlockSavedMsg(`Bloqueo aplicado: ${reason}`)
-      setTimeout(() => setBlockSavedMsg(null), 3000)
+      setBlockSavedMsg(
+        items.length === 1
+          ? `Horario bloqueado: ${payload.ranges[0].startHHMM} – ${payload.ranges[0].endHHMM}`
+          : `${items.length} rangos bloqueados correctamente.`
+      )
+      setTimeout(() => setBlockSavedMsg(null), 3500)
     }
+    return ok
   }
 
-  const handleCustomBlock = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (guardDemo()) return
-    const startIso = new Date(`${blockDate}T${blockStart}:00`).toISOString()
-    const endIso = new Date(`${blockDate}T${blockEnd}:00`).toISOString()
-    if (new Date(endIso) <= new Date(startIso)) {
-      setBlockSavedMsg('La hora de término debe ser posterior a la de inicio.')
-      return
-    }
+  const handleBlockFullDay = async (dateStr: string, specialistId: string | null): Promise<boolean> => {
+    if (guardDemo()) return false
     const ok = await createBlockedSlot({
-      startAt: startIso,
-      endAt: endIso,
-      reason: blockReason || 'Bloqueo de horario',
-      specialistId: blockSpecialistId || null,
+      startAt: toMexicoIso(dateStr, '00:00', '00'),
+      endAt: toMexicoIso(dateStr, '23:59', '59'),
+      reason: 'Día completo bloqueado',
+      specialistId: specialistId || null,
     })
     if (ok) {
-      setBlockSavedMsg('Horario bloqueado correctamente.')
-      setTimeout(() => setBlockSavedMsg(null), 3000)
+      setBlockSavedMsg(`Día completo bloqueado: ${formatReadableDateES(dateStr)}`)
+      setTimeout(() => setBlockSavedMsg(null), 3500)
     }
+    return ok
   }
+
+  const handleBlockMultipleDays = async (payload: {
+    dates: string[]
+    reason: string
+    specialistId: string | null
+  }): Promise<boolean> => {
+    if (guardDemo() || payload.dates.length === 0) return false
+    const items = payload.dates.map(ds => ({
+      startAt: toMexicoIso(ds, '00:00', '00'),
+      endAt: toMexicoIso(ds, '23:59', '59'),
+      reason: payload.reason || 'Día libre',
+      specialistId: payload.specialistId || null,
+    }))
+    const ok = await createBlockedSlotsBatch(items)
+    if (ok) {
+      setBlockSavedMsg(
+        items.length === 1
+          ? `Día cerrado: ${formatReadableDateES(payload.dates[0])}`
+          : `${items.length} días cerrados correctamente.`
+      )
+      setTimeout(() => setBlockSavedMsg(null), 3500)
+    }
+    return ok
+  }
+
+  const shiftBlockWeek = (delta: number) => {
+    const [y, m, d] = blockDate.split('-').map(Number)
+    const next = new Date(y || 2026, (m || 1) - 1, (d || 1) + delta * 7)
+    setBlockDate(`${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-${String(next.getDate()).padStart(2, '0')}`)
+  }
+
+  const blockWeekMeta = useMemo(() => {
+    const { days } = getWeekBounds(blockDate)
+    const weekdayShort = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
+    const scopedBlocks = blockSpecialistId
+      ? blockedSlots.filter(b => !b.specialistId || b.specialistId === blockSpecialistId)
+      : blockedSlots
+    const scopedAppts = blockSpecialistId
+      ? appointments.filter(a => a.specialistId === blockSpecialistId)
+      : appointments
+
+    return days.map((ds, idx) => {
+      const [y, m, d] = ds.split('-').map(Number)
+      const dayStartMs = new Date(`${ds}T00:00:00-06:00`).getTime()
+      const dayEndMs = new Date(`${ds}T23:59:59.999-06:00`).getTime()
+      const hasBlock = scopedBlocks.some(b => {
+        const bS = new Date(b.startAt).getTime()
+        const bE = new Date(b.endAt).getTime()
+        return Number.isFinite(bS) && Number.isFinite(bE) && bE > dayStartMs && bS < dayEndMs
+      })
+      const hasAppt = scopedAppts.some(
+        a => a.appointmentDate === ds && a.status !== 'cancelada' && a.status !== 'no_show'
+      )
+      const isOpen = getDaySchedB2B(ds, workingHours).active
+      return {
+        dateStr: ds,
+        label: weekdayShort[idx],
+        dayNum: d || new Date(y, (m || 1) - 1, 1).getDate(),
+        hasBlock,
+        hasAppt,
+        isOpen,
+        isToday: ds === getTodayStr(),
+      }
+    })
+  }, [blockDate, blockSpecialistId, blockedSlots, appointments, workingHours])
 
   const sendInAppNotification = async (params: {
     type: 'reminder_24h' | 'waitlist_open' | 'retouch_invite'
@@ -594,7 +658,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
             selectedDate={selectedDate}
             viewMode={calendarViewMode}
             dateScope={dateScope}
-            onSelectDate={(ds) => setSelectedDate(ds)}
+            onSelectDate={(ds) => { setSelectedDate(ds); setBlockDate(ds) }}
             onViewModeChange={setCalendarViewMode}
             onScopeChange={setDateScope}
           />
@@ -621,6 +685,40 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
             </select>
           </div>
 
+          {dateScope === 'dia' ? (
+            <DayHoursBlockGrid
+              dateStr={selectedDate}
+              workingHours={workingHours}
+              appointments={specialistAppointments}
+              blockedSlots={filteredBlockedSlots}
+              staff={staff}
+              selectedSpecialistId={specialistFilter}
+              venueNoun={personality.venueNoun}
+              saving={saving}
+              onBlockRanges={payload => handleBlockHourRanges(selectedDate, payload)}
+              onBlockFullDay={handleBlockFullDay}
+              onDeleteBlock={async id => (guardDemo() ? false : deleteBlockedSlot(id))}
+              onOpenAllBlocksTab={() => {
+                setBlockDate(selectedDate)
+                setSubTab('bloqueos')
+              }}
+            />
+          ) : (
+            <div className="glass-subcard rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-[#C7CFDF]">
+                Toca un día para ver sus horas y bloquear en un toque.
+              </p>
+              <button
+                type="button"
+                onClick={() => setDateScope('dia')}
+                className="px-3 py-1.5 rounded-xl btn-glass text-[#E8C875] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Clock className="w-3.5 h-3.5" />
+                <span>Abrir horario de {formatReadableDateES(selectedDate)}</span>
+              </button>
+            </div>
+          )}
+
           {loading ? (
             <div className="space-y-3" aria-label="Cargando agenda">
               {[0, 1, 2].map(i => (
@@ -637,22 +735,38 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
               ))}
             </div>
           ) : filteredAppointments.length === 0 ? (
-            <div className="glass-card rounded-2xl p-8 text-center space-y-3">
-              <Calendar className="w-8 h-8 text-[#506684] mx-auto" />
-              <p className="text-sm font-bold text-white">Sin citas para este periodo</p>
-              <p className="text-xs text-[#8B93A7]">
-                Comparte tu enlace directo para que tus {personality.clientPlural.toLowerCase()} reserven en línea.
-              </p>
-              {dateScope !== 'todas' && (
+            dateScope === 'dia' ? (
+              <div className="glass-subcard rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-[#9AA3B8] flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5 text-[#506684] shrink-0" />
+                  <span>Sin citas para este día</span>
+                </p>
                 <button
                   type="button"
                   onClick={() => setDateScope('todas')}
-                  className="px-4 py-2 rounded-xl btn-glass text-[#E8C875] text-xs font-semibold cursor-pointer"
+                  className="px-3 py-1.5 rounded-xl btn-glass text-[#E8C875] text-xs font-semibold cursor-pointer"
                 >
                   Ver todas las citas
                 </button>
-              )}
-            </div>
+              </div>
+            ) : (
+              <div className="glass-card rounded-2xl p-8 text-center space-y-3">
+                <Calendar className="w-8 h-8 text-[#506684] mx-auto" />
+                <p className="text-sm font-bold text-white">Sin citas para este periodo</p>
+                <p className="text-xs text-[#8B93A7]">
+                  Comparte tu enlace directo para que tus {personality.clientPlural.toLowerCase()} reserven en línea.
+                </p>
+                {dateScope !== 'todas' && (
+                  <button
+                    type="button"
+                    onClick={() => setDateScope('todas')}
+                    className="px-4 py-2 rounded-xl btn-glass text-[#E8C875] text-xs font-semibold cursor-pointer"
+                  >
+                    Ver todas las citas
+                  </button>
+                )}
+              </div>
+            )
           ) : (
             <div className="space-y-3">
               {filteredAppointments.map(appt => {
@@ -1046,149 +1160,261 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
         </div>
       )}
 
-      {/* SUBTAB 2: BLOQUEOS */}
+      {/* SUBTAB 2: BLOQUEOS (Google Calendar Touch-First) */}
       {subTab === 'bloqueos' && (
-        <div className="space-y-4">
-          <div className="glass-card rounded-2xl p-4 sm:p-5 space-y-3">
-            <h3 className="text-xs font-bold text-[#D8B25A] uppercase tracking-wider">Bloqueo rápido (hoy)</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        <div className="space-y-3.5">
+          {/* Top Mode Toggle + Staff Scope Pills */}
+          <div className="glass-card rounded-2xl p-3 sm:p-4 space-y-3">
+            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl glass-subcard">
               <button
                 type="button"
-                disabled={saving}
-                onClick={() => handleQuickBlock('comida')}
-                className="p-3.5 rounded-xl glass-subcard hover:border-white/25 text-left transition cursor-pointer flex items-start gap-2.5"
+                onClick={() => setBlockMode('horas')}
+                className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                  blockMode === 'horas'
+                    ? 'bg-[#D8B25A] text-[#0B0C10] shadow-sm'
+                    : 'text-[#C7CFDF] hover:text-white'
+                }`}
               >
-                <Utensils className="w-4 h-4 text-[#D8B25A] shrink-0 mt-0.5" />
-                <div>
-                  <p className="text-xs font-bold text-white">Hora de comida</p>
-                  <p className="text-[11px] text-[#8B93A7] mt-0.5">Bloquea hoy 14:00 – 15:00</p>
-                </div>
+                <Clock className="w-3.5 h-3.5 shrink-0" />
+                <span>Por horas</span>
               </button>
               <button
                 type="button"
-                disabled={saving}
-                onClick={() => handleQuickBlock('descanso')}
-                className="p-3.5 rounded-xl glass-subcard hover:border-white/25 text-left transition cursor-pointer flex items-start gap-2.5"
+                onClick={() => setBlockMode('dias')}
+                className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                  blockMode === 'dias'
+                    ? 'bg-[#D8B25A] text-[#0B0C10] shadow-sm'
+                    : 'text-[#C7CFDF] hover:text-white'
+                }`}
               >
-                <Coffee className="w-4 h-4 text-[#D8B25A] shrink-0 mt-0.5" />
-                <div>
-                  <p className="text-xs font-bold text-white">Descanso 2 horas</p>
-                  <p className="text-[11px] text-[#8B93A7] mt-0.5">A partir de este momento</p>
-                </div>
-              </button>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => handleQuickBlock('dia')}
-                className="p-3.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/18 border border-rose-400/30 text-left transition cursor-pointer flex items-start gap-2.5"
-              >
-                <Ban className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-                <div>
-                  <p className="text-xs font-bold text-rose-200">Cerrar día completo</p>
-                  <p className="text-[11px] text-rose-200/70 mt-0.5">Sin disponibilidad hoy</p>
-                </div>
+                <Calendar className="w-3.5 h-3.5 shrink-0" />
+                <span>Días completos</span>
               </button>
             </div>
-            {blockSavedMsg && (
-              <p className="text-xs font-semibold text-emerald-400 flex items-center gap-1.5">
-                <Check className="w-3.5 h-3.5" /> {blockSavedMsg}
-              </p>
+
+            {staff.length > 0 && (
+              <div className="scrollbar-none flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                <button
+                  type="button"
+                  onClick={() => setBlockSpecialistId('')}
+                  className={`px-3 py-1.5 rounded-full text-[11px] font-semibold border whitespace-nowrap shrink-0 transition cursor-pointer ${
+                    blockSpecialistId === ''
+                      ? 'bg-[#D8B25A]/20 text-[#F4D584] border-[#D8B25A]/55'
+                      : 'bg-white/[0.04] text-[#C7CFDF] border-white/10 hover:border-white/25'
+                  }`}
+                >
+                  Todo el {personality.venueNoun}
+                </button>
+                {staff.map(sp => {
+                  const active = blockSpecialistId === sp.id
+                  return (
+                    <button
+                      key={sp.id}
+                      type="button"
+                      onClick={() => setBlockSpecialistId(sp.id)}
+                      className={`px-3 py-1.5 rounded-full text-[11px] font-semibold border whitespace-nowrap shrink-0 transition cursor-pointer ${
+                        active
+                          ? 'bg-[#D8B25A]/20 text-[#F4D584] border-[#D8B25A]/55'
+                          : 'bg-white/[0.04] text-[#C7CFDF] border-white/10 hover:border-white/25'
+                      }`}
+                    >
+                      Solo {sp.name}
+                    </button>
+                  )
+                })}
+              </div>
             )}
           </div>
 
-          <form onSubmit={handleCustomBlock} className="glass-card rounded-2xl p-4 sm:p-5 space-y-3">
-            <h3 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
-              <Plus className="w-3.5 h-3.5 text-[#D8B25A]" /> Programar bloqueo personalizado
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="text-[11px] font-medium text-[#8B93A7] block mb-1">Fecha</label>
-                <input
-                  type="date"
-                  value={blockDate}
-                  onChange={e => setBlockDate(e.target.value)}
-                  required
-                  className="w-full glass-input rounded-xl px-3 py-2 text-xs"
-                />
-              </div>
-              <div>
-                <label className="text-[11px] font-medium text-[#8B93A7] block mb-1">Inicio</label>
-                <input
-                  type="time"
-                  value={blockStart}
-                  onChange={e => setBlockStart(e.target.value)}
-                  required
-                  className="w-full glass-input rounded-xl px-3 py-2 text-xs"
-                />
-              </div>
-              <div>
-                <label className="text-[11px] font-medium text-[#8B93A7] block mb-1">Fin</label>
-                <input
-                  type="time"
-                  value={blockEnd}
-                  onChange={e => setBlockEnd(e.target.value)}
-                  required
-                  className="w-full glass-input rounded-xl px-3 py-2 text-xs"
-                />
-              </div>
+          {blockSavedMsg && (
+            <div className="rounded-xl bg-emerald-500/12 border border-emerald-400/30 px-3.5 py-2.5 text-xs font-semibold text-emerald-300 flex items-center gap-1.5">
+              <Check className="w-3.5 h-3.5 shrink-0" />
+              <span>{blockSavedMsg}</span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <input
-                type="text"
-                placeholder="Motivo (ej. Comida, Capacitación, Vacaciones)"
-                value={blockReason}
-                onChange={e => setBlockReason(e.target.value)}
-                className="w-full glass-input rounded-xl px-3 py-2 text-xs"
-              />
-              <select
-                value={blockSpecialistId}
-                onChange={e => setBlockSpecialistId(e.target.value)}
-                className="w-full glass-input rounded-xl px-3 py-2 text-xs"
-              >
-                <option value="" className="bg-[#12141A]">Todo el {personality.venueNoun}</option>
-                {staff.map(sp => (
-                  <option key={sp.id} value={sp.id} className="bg-[#12141A]">Solo {sp.name}</option>
-                ))}
-              </select>
-            </div>
-            <button
-              type="submit"
-              disabled={saving}
-              className="px-4 py-2.5 rounded-xl btn-gold text-xs cursor-pointer disabled:opacity-50"
-            >
-              {saving ? 'Guardando...' : 'Bloquear horario'}
-            </button>
-          </form>
+          )}
 
-          <div className="space-y-2">
-            <h3 className="text-xs font-bold text-[#8B93A7] uppercase tracking-wider">Bloqueos activos</h3>
-            {blockedSlots.length === 0 ? (
-              <div className="glass-card rounded-2xl p-6 text-center text-xs text-[#8B93A7]">
-                No tienes horarios bloqueados actualmente.
-              </div>
-            ) : (
-              blockedSlots.map(b => (
-                <div key={b.id} className="glass-card rounded-xl p-3.5 flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-xs font-bold text-white">{b.reason || 'Bloqueo de horario'}</p>
-                    <p className="text-[11px] text-[#C7CFDF] mt-0.5">
-                      {new Date(b.startAt).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' })}
-                      {' → '}
-                      {new Date(b.endAt).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' })}
-                    </p>
+          {blockMode === 'horas' ? (
+            <>
+              {/* Google Calendar Mobile Week Strip */}
+              <div className="glass-card rounded-2xl p-3 sm:p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => shiftBlockWeek(-1)}
+                      aria-label="Semana anterior"
+                      className="w-8 h-8 rounded-xl btn-glass text-[#C7CFDF] hover:text-white flex items-center justify-center shrink-0 cursor-pointer"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowMonthJumper(v => !v)}
+                      className="px-2.5 py-1.5 rounded-xl hover:bg-white/[0.06] text-xs sm:text-sm font-bold text-white flex items-center gap-1.5 truncate cursor-pointer"
+                    >
+                      <span className="truncate">{formatMonthTitleES(blockDate)}</span>
+                      <Calendar className="w-3.5 h-3.5 text-[#D8B25A] shrink-0" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => shiftBlockWeek(1)}
+                      aria-label="Semana siguiente"
+                      className="w-8 h-8 rounded-xl btn-glass text-[#C7CFDF] hover:text-white flex items-center justify-center shrink-0 cursor-pointer"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
                   </div>
+
                   <button
                     type="button"
-                    disabled={saving}
-                    onClick={() => !guardDemo() && deleteBlockedSlot(b.id)}
-                    className="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                    onClick={() => {
+                      setBlockDate(getTodayStr())
+                      setShowMonthJumper(false)
+                    }}
+                    className="px-2.5 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] font-semibold text-[#E8C875] shrink-0 cursor-pointer"
                   >
-                    <Trash2 className="w-3.5 h-3.5" /> Desbloquear
+                    Hoy
                   </button>
                 </div>
-              ))
-            )}
-          </div>
+
+                {/* 7-Day Touchable Strip */}
+                <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
+                  {blockWeekMeta.map(d => {
+                    const isSelected = blockDate === d.dateStr
+                    return (
+                      <button
+                        key={d.dateStr}
+                        type="button"
+                        onClick={() => {
+                          setBlockDate(d.dateStr)
+                          setShowMonthJumper(false)
+                        }}
+                        className={`min-h-[58px] rounded-xl border px-0.5 py-1.5 flex flex-col items-center justify-between transition cursor-pointer ${
+                          isSelected
+                            ? 'bg-[#D8B25A] text-[#0B0C10] border-[#D8B25A] shadow-md'
+                            : d.isToday
+                              ? 'bg-white/[0.06] text-white border-[#D8B25A]/65 hover:border-[#D8B25A]'
+                              : d.isOpen
+                                ? 'bg-white/[0.03] text-white border-white/[0.08] hover:bg-white/[0.06]'
+                                : 'bg-white/[0.03] text-[#667085] border-white/[0.06] opacity-60'
+                        }`}
+                      >
+                        <span className={`text-[10px] font-bold uppercase leading-none ${isSelected ? 'text-[#0B0C10]/75' : 'text-[#8B93A7]'}`}>
+                          {d.label}
+                        </span>
+                        <span className={`text-sm font-bold tabular-nums leading-none ${isSelected ? 'text-[#0B0C10]' : d.isToday ? 'text-[#F4D584]' : ''}`}>
+                          {d.dayNum}
+                        </span>
+                        <div className="flex items-center justify-center gap-0.5 h-1.5">
+                          {d.hasAppt && (
+                            <span className={`w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-[#0B0C10]' : 'bg-[#D8B25A]'}`} />
+                          )}
+                          {d.hasBlock && (
+                            <span className={`w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-rose-900' : 'bg-rose-400'}`} />
+                          )}
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+
+                {showMonthJumper && (
+                  <div className="pt-1">
+                    <MiniMonthPickerB2B
+                      selectedDate={blockDate}
+                      onSelectDate={(ds) => {
+                        setBlockDate(ds)
+                        setShowMonthJumper(false)
+                      }}
+                      workingHours={workingHours}
+                      maxAdvanceBookingDays={365}
+                      allowClosedDays
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Vertical Google Calendar Touch Timeline */}
+              <DayHoursBlockGrid
+                dateStr={blockDate}
+                workingHours={workingHours}
+                appointments={appointments}
+                blockedSlots={blockedSlots}
+                staff={staff}
+                selectedSpecialistId={blockSpecialistId || 'all'}
+                venueNoun={personality.venueNoun}
+                saving={saving}
+                onBlockRanges={payload => handleBlockHourRanges(blockDate, payload)}
+                onBlockFullDay={handleBlockFullDay}
+                onDeleteBlock={async id => (guardDemo() ? false : deleteBlockedSlot(id))}
+              />
+            </>
+          ) : (
+            <MultiDayBlockCalendar
+              workingHours={workingHours}
+              appointments={appointments}
+              blockedSlots={blockedSlots}
+              selectedSpecialistId={blockSpecialistId || 'all'}
+              saving={saving}
+              onBlockDays={handleBlockMultipleDays}
+              onDeleteBlock={async id => (guardDemo() ? false : deleteBlockedSlot(id))}
+            />
+          )}
+
+          {/* Compact Active Blocks List */}
+          {blockedSlots.length > 0 && (
+            <div className="space-y-2 pt-1">
+              <h3 className="text-[11px] font-bold text-[#8B93A7] uppercase tracking-wider px-1">
+                Bloqueos activos ({blockedSlots.length})
+              </h3>
+              <div className="space-y-2">
+                {blockedSlots.map(b => (
+                  <div
+                    key={b.id}
+                    className="glass-card rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-white truncate">
+                        {b.reason || 'No disponible'}
+                      </p>
+                      <p className="text-[11px] text-[#C7CFDF] tabular-nums mt-0.5">
+                        {new Date(b.startAt).toLocaleString('es-MX', {
+                          dateStyle: 'short',
+                          timeStyle: 'short',
+                          timeZone: 'America/Mexico_City',
+                        })}
+                        {' → '}
+                        {new Date(b.endAt).toLocaleString('es-MX', {
+                          dateStyle: 'short',
+                          timeStyle: 'short',
+                          timeZone: 'America/Mexico_City',
+                        })}
+                      </p>
+                      {staff.length > 0 && (
+                        <p className="text-[10px] text-[#8B93A7] mt-0.5 flex items-center gap-1">
+                          <User className="w-3 h-3" />
+                          <span>
+                            {b.specialistId
+                              ? specialistNameById.get(b.specialistId) || 'Especialista asignado'
+                              : `Todo el ${personality.venueNoun}`}
+                          </span>
+                        </p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => !guardDemo() && deleteBlockedSlot(b.id)}
+                      className="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 text-rose-300 text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-50"
+                    >
+                      <Unlock className="w-3 h-3" />
+                      <span>Liberar</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

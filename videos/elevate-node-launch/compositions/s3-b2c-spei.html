@@ -1,0 +1,344 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background-color: #f4f6fa;
+      background-image:
+        linear-gradient(rgba(10, 22, 40, 0.028) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(10, 22, 40, 0.028) 1px, transparent 1px);
+      background-size: 56px 56px;
+      font-family: 'Inter', sans-serif;
+    }
+    /* Beat 3A: Brand Reveal */
+    #s3-reveal {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
+      z-index: 5;
+    }
+    #s3-reveal-logo {
+      width: 440px;
+      height: auto;
+      display: block;
+    }
+    #s3-reveal-line {
+      font-family: 'Outfit', sans-serif;
+      font-size: 58px;
+      font-weight: 800;
+      color: #0a1628;
+      letter-spacing: -0.025em;
+      text-align: center;
+    }
+    /* Beat 3B: App Cliente + Sanitized SPEI Direct Flow */
+    #s3-flow {
+      position: absolute;
+      inset: 0;
+      padding: 72px 104px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 64px;
+      z-index: 10;
+    }
+    #s3-left {
+      flex: 1;
+      max-width: 720px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+    #s3-eyebrow {
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #9e7312;
+    }
+    #s3-title {
+      font-family: 'Outfit', sans-serif;
+      font-size: 80px;
+      font-weight: 800;
+      line-height: 1.04;
+      letter-spacing: -0.03em;
+      color: #0a1628;
+    }
+    #s3-bullets {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      margin-top: 8px;
+    }
+    .s3-step-row {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      font-size: 32px;
+      font-weight: 600;
+      color: #20324d;
+    }
+    .s3-dot {
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
+      background: #0a1628;
+      color: #f4d584;
+      font-size: 24px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    /* Phone holding clean sanitized SPEI transfer card (NO real bank credentials) */
+    #s3-spei-phone {
+      position: relative;
+      width: 640px;
+      border-radius: 44px;
+      background: #0e1117;
+      padding: 16px;
+      box-shadow: 0 36px 84px -22px rgba(10, 22, 40, 0.34);
+      flex-shrink: 0;
+    }
+    #s3-spei-card {
+      background: #ffffff;
+      border-radius: 30px;
+      padding: 36px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    #s3-spei-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    #s3-spei-heading {
+      font-family: 'Outfit', sans-serif;
+      font-size: 34px;
+      font-weight: 800;
+      color: #0a1628;
+    }
+    #s3-fee-badge {
+      background: #e9f9f0;
+      color: #0f7648;
+      border: 2px solid #9be2bc;
+      font-size: 24px;
+      font-weight: 800;
+      padding: 8px 18px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+    .s3-info-box {
+      background: #f4f6fa;
+      border: 1.5px solid #dce2ec;
+      border-radius: 20px;
+      padding: 20px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .s3-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 26px;
+      color: #4f6078;
+    }
+    .s3-row strong {
+      color: #0a1628;
+      font-weight: 800;
+    }
+    #s3-clabe-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding-top: 10px;
+      border-top: 1px solid #dce2ec;
+    }
+    #s3-clabe-num {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 28px;
+      font-weight: 700;
+      color: #0a1628;
+    }
+    #s3-copy-btn {
+      background: #0a1628;
+      color: #ffffff;
+      font-size: 24px;
+      font-weight: 700;
+      padding: 10px 22px;
+      border-radius: 12px;
+    }
+    #s3-concept-box {
+      background: #fff8e6;
+      border: 2px solid #e7c268;
+      border-radius: 20px;
+      padding: 20px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    #s3-concept-label {
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      color: #7c5806;
+      text-transform: uppercase;
+    }
+    #s3-concept-name {
+      font-family: 'Outfit', sans-serif;
+      font-size: 36px;
+      font-weight: 800;
+      color: #0a1628;
+    }
+    #s3-amount-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 32px;
+      font-weight: 800;
+      color: #0a1628;
+      padding-top: 4px;
+    }
+    #s3-amount-val {
+      color: #9e7312;
+      font-size: 38px;
+    }
+    #s3-send-btn {
+      background: #0a1628;
+      color: #f4d584;
+      font-size: 28px;
+      font-weight: 800;
+      text-align: center;
+      padding: 22px 24px;
+      border-radius: 18px;
+    }
+    #s3-cursor {
+      position: absolute;
+      width: 68px;
+      height: 68px;
+      right: 92px;
+      bottom: 24px;
+      z-index: 25;
+      pointer-events: none;
+    }
+    /* Expanding transition into Obsidian Gold world */
+    #s3-obsidian-flood {
+      position: absolute;
+      inset: 0;
+      background: #0b0c10;
+      z-index: 30;
+    }
+  </style>
+  <div id="root" data-composition-id="s3-b2c-spei" data-width="1920" data-height="1080">
+    <div id="s3-reveal" class="clip" data-start="0" data-duration="2.9">
+      <img id="s3-reveal-logo" src="assets/elevate-node-logo.png" alt="Elevate Node" />
+      <p id="s3-reveal-line">Tu negocio. Su propia app.</p>
+    </div>
+
+    <div id="s3-flow" class="clip" data-start="2.75" data-duration="8.25" data-layout-allow-overlap>
+      <div id="s3-left">
+        <div id="s3-eyebrow">App Cliente · SPEI Directo</div>
+        <h2 id="s3-title">Directo a tu cuenta, con nombre incluido</h2>
+        <div id="s3-bullets">
+          <div id="s3-b1" class="s3-step-row">
+            <span class="s3-dot">1</span>
+            <span>Catálogo visual con tu marca</span>
+          </div>
+          <div id="s3-b2" class="s3-step-row">
+            <span class="s3-dot">2</span>
+            <span>Concepto automático: nombre y apellido</span>
+          </div>
+          <div id="s3-b3" class="s3-step-row">
+            <span class="s3-dot">3</span>
+            <span>0% comisión en cada transferencia</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="s3-spei-phone">
+        <div id="s3-spei-card">
+          <div id="s3-spei-head">
+            <span id="s3-spei-heading">Transferencia SPEI</span>
+            <span id="s3-fee-badge">$0 comisión</span>
+          </div>
+
+          <div class="s3-info-box">
+            <div class="s3-row">
+              <span>Ejemplo</span>
+              <strong>Tu Estudio</strong>
+            </div>
+            <div id="s3-clabe-row">
+              <span id="s3-clabe-num">0121 8001 5000 4829 13</span>
+              <span id="s3-copy-btn">Copiar</span>
+            </div>
+          </div>
+
+          <div id="s3-concept-box">
+            <div>
+              <div id="s3-concept-label">Concepto automático</div>
+              <div id="s3-concept-name" data-var-text="clientSampleName">Sofía Morales</div>
+            </div>
+            <span id="s3-concept-tag" style="font-size:22px;font-weight:800;color:#7c5806;">Listo</span>
+          </div>
+
+          <div id="s3-amount-row">
+            <span>Anticipo hoy</span>
+            <span id="s3-amount-val" data-var-text="depositLabel">$200 MXN</span>
+          </div>
+
+          <div id="s3-send-btn">Enviar comprobante →</div>
+        </div>
+
+        <svg id="s3-cursor" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <path d="M16 8L52 34L34 38L27 56L16 8Z" fill="#FFFFFF" stroke="#0A1628" stroke-width="3.5" stroke-linejoin="round" />
+        </svg>
+      </div>
+    </div>
+
+    <div id="s3-obsidian-flood" class="clip" data-start="10.45" data-duration="0.55" data-layout-allow-overlap></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    // Beat 3A: Logo reveal
+    tl.fromTo("#s3-reveal-logo", { opacity: 0, scale: 0.88, y: 20 }, { opacity: 1, scale: 1, y: 0, duration: 0.55, ease: "expo.out" }, 0.12);
+    tl.fromTo("#s3-reveal-line", { opacity: 0, y: 22 }, { opacity: 1, y: 0, duration: 0.45, ease: "power4.out" }, 0.65);
+    tl.fromTo("#s3-reveal", { opacity: 1, scale: 1 }, { opacity: 0, scale: 0.94, duration: 0.3, ease: "power3.in" }, 2.55);
+
+    // Beat 3B: App SPEI flow
+    tl.fromTo("#s3-eyebrow", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.32, ease: "power4.out" }, 2.85);
+    tl.fromTo("#s3-title", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.45, ease: "expo.out" }, 2.98);
+    tl.fromTo("#s3-spei-phone", { opacity: 0, x: 80, scale: 0.95 }, { opacity: 1, x: 0, scale: 1, duration: 0.55, ease: "expo.out" }, 2.95);
+
+    tl.fromTo("#s3-b1", { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.35, ease: "power4.out" }, 3.8);
+    tl.fromTo("#s3-b2", { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.35, ease: "power4.out" }, 5.5);
+    tl.fromTo("#s3-concept-box", { scale: 1 }, { scale: 1.04, duration: 0.22, ease: "power2.out" }, 5.6);
+    tl.fromTo("#s3-concept-box", { scale: 1.04 }, { scale: 1, duration: 0.28, ease: "back.out(1.4)" }, 5.82);
+
+    tl.fromTo("#s3-b3", { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.35, ease: "power4.out" }, 7.3);
+    tl.fromTo("#s3-fee-badge", { scale: 1 }, { scale: 1.14, duration: 0.16, ease: "power2.out" }, 7.4);
+    tl.fromTo("#s3-fee-badge", { scale: 1.14 }, { scale: 1, duration: 0.24, ease: "back.out(1.5)" }, 7.56);
+
+    // Cursor enters and clicks "Enviar comprobante ->" causing world transition to Obsidian Gold
+    tl.fromTo("#s3-cursor", { x: 160, y: 120, opacity: 0 }, { x: 0, y: 0, opacity: 1, duration: 0.55, ease: "power3.out" }, 8.95);
+    tl.fromTo("#s3-cursor", { scale: 1 }, { scale: 0.82, duration: 0.1, ease: "power2.in" }, 9.75);
+    tl.fromTo("#s3-cursor", { scale: 0.82 }, { scale: 1, duration: 0.18, ease: "back.out(1.6)" }, 9.85);
+    tl.fromTo("#s3-send-btn", { scale: 1 }, { scale: 0.96, duration: 0.1, ease: "power2.in" }, 9.75);
+    tl.fromTo("#s3-send-btn", { scale: 0.96 }, { scale: 1.03, duration: 0.22, ease: "power3.out" }, 9.85);
+
+    // Object becomes the Obsidian Gold world for S4
+    tl.fromTo("#s3-obsidian-flood", { clipPath: "circle(0% at 72% 84%)" }, { clipPath: "circle(150% at 72% 84%)", duration: 0.52, ease: "power3.inOut" }, 10.45);
+    window.__timelines["s3-b2c-spei"] = tl;
+  </script>
+</template>

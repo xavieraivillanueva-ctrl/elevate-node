@@ -1,0 +1,152 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background-color: #0b0c10;
+      background-image:
+        linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+      background-size: 64px 64px;
+      color: #f4f6fa;
+      font-family: 'Inter', sans-serif;
+    }
+    #s5-stage {
+      position: absolute;
+      inset: 0;
+      padding: 68px 104px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 64px;
+    }
+    #s5-phones {
+      display: flex;
+      align-items: center;
+      gap: 36px;
+      flex-shrink: 0;
+    }
+    .s5-phone {
+      width: 416px;
+      height: 820px;
+      border-radius: 48px;
+      background: #181b24;
+      border: 2px solid rgba(216, 178, 90, 0.28);
+      padding: 12px;
+      box-shadow: 0 34px 76px -22px rgba(0, 0, 0, 0.72);
+    }
+    .s5-phone img {
+      width: 100%;
+      height: 100%;
+      border-radius: 38px;
+      object-fit: cover;
+      object-position: top center;
+      display: block;
+    }
+    #s5-right {
+      flex: 1;
+      max-width: 740px;
+      display: flex;
+      flex-direction: column;
+      gap: 36px;
+    }
+    #s5-eyebrow {
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #d8b25a;
+    }
+    #s5-title {
+      font-family: 'Outfit', sans-serif;
+      font-size: 76px;
+      font-weight: 800;
+      line-height: 1.04;
+      letter-spacing: -0.03em;
+      color: #ffffff;
+    }
+    #s5-metrics {
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+    .s5-metric-row {
+      display: flex;
+      align-items: baseline;
+      gap: 24px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+      padding-bottom: 18px;
+    }
+    .s5-num {
+      font-family: 'Outfit', sans-serif;
+      font-size: 62px;
+      font-weight: 800;
+      color: #d8b25a;
+      min-width: 168px;
+    }
+    .s5-label {
+      font-size: 32px;
+      font-weight: 600;
+      color: #d6e1f0;
+    }
+    #s5-pearl-flood {
+      position: absolute;
+      inset: 0;
+      background: #f4f6fa;
+      z-index: 30;
+    }
+  </style>
+  <div id="root" data-composition-id="s5-payoff" data-width="1920" data-height="1080">
+    <div id="s5-stage" class="clip" data-start="0" data-duration="6.2">
+      <div id="s5-phones">
+        <div id="s5-p1" class="s5-phone">
+          <img src="assets/b2b-agenda-month-clean.png" alt="Agenda Mensual Elevate B2B" />
+        </div>
+        <div id="s5-p2" class="s5-phone">
+          <img src="assets/b2b-finanzas-clean.png" alt="Finanzas y Reportes Excel Elevate B2B" />
+        </div>
+      </div>
+
+      <div id="s5-right">
+        <div id="s5-eyebrow">Todo tu estudio en orden</div>
+        <h2 id="s5-title">Control total desde tu celular</h2>
+
+        <div id="s5-metrics">
+          <div id="s5-m1" class="s5-metric-row">
+            <span class="s5-num">0%</span>
+            <span class="s5-label">comisión en SPEI directo</span>
+          </div>
+          <div id="s5-m2" class="s5-metric-row">
+            <span class="s5-num">$0</span>
+            <span class="s5-label">renta fija mensual (Plan Flexible)</span>
+          </div>
+          <div id="s5-m3" class="s5-metric-row">
+            <span class="s5-num">Push</span>
+            <span class="s5-label">alertas en vivo sin costo extra</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="s5-pearl-flood" class="clip" data-start="5.78" data-duration="0.42" data-layout-allow-overlap></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#s5-p1", { opacity: 0, y: 50 }, { opacity: 1, y: 0, duration: 0.5, ease: "expo.out" }, 0.08);
+    tl.fromTo("#s5-p2", { opacity: 0, y: 70 }, { opacity: 1, y: 0, duration: 0.55, ease: "expo.out" }, 0.22);
+    tl.fromTo("#s5-eyebrow", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.3, ease: "power4.out" }, 0.2);
+    tl.fromTo("#s5-title", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.42, ease: "expo.out" }, 0.3);
+
+    // Three real numbers land in rhythm with voiceover
+    tl.fromTo("#s5-m1", { opacity: 0, x: 32 }, { opacity: 1, x: 0, duration: 0.36, ease: "power4.out" }, 1.1);
+    tl.fromTo("#s5-m2", { opacity: 0, x: 32 }, { opacity: 1, x: 0, duration: 0.36, ease: "power4.out" }, 2.35);
+    tl.fromTo("#s5-m3", { opacity: 0, x: 32 }, { opacity: 1, x: 0, duration: 0.36, ease: "power4.out" }, 3.7);
+
+    // Flood back to Frosted Pearl for the End Card
+    tl.fromTo("#s5-stage", { opacity: 1, scale: 1 }, { opacity: 0.3, scale: 0.96, duration: 0.38, ease: "power3.in" }, 5.75);
+    tl.fromTo("#s5-pearl-flood", { y: 1080 }, { y: 0, duration: 0.4, ease: "power3.inOut" }, 5.78);
+    window.__timelines["s5-payoff"] = tl;
+  </script>
+</template>

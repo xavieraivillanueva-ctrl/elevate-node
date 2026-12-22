@@ -1,0 +1,189 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background-color: #14161d;
+      color: #f4f6fa;
+      font-family: 'Inter', sans-serif;
+    }
+    #s2-stage {
+      position: absolute;
+      inset: 0;
+      padding: 96px 116px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 88px;
+    }
+    #s2-inbox {
+      width: 760px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+    #s2-clock-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      border-bottom: 2px solid rgba(255, 255, 255, 0.12);
+      padding-bottom: 18px;
+    }
+    #s2-clock {
+      font-family: 'Outfit', sans-serif;
+      font-size: 72px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #f4f6fa;
+    }
+    #s2-unread {
+      font-size: 28px;
+      font-weight: 700;
+      color: #ffffff;
+      background: #c83e4d;
+      padding: 8px 20px;
+      border-radius: 999px;
+    }
+    .s2-msg {
+      background: #1f232e;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 26px;
+      padding: 26px 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      box-shadow: 0 22px 44px -18px rgba(0, 0, 0, 0.55);
+    }
+    .s2-msg-left {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .s2-sender {
+      font-size: 26px;
+      font-weight: 700;
+      color: #d8b25a;
+    }
+    .s2-text {
+      font-size: 34px;
+      font-weight: 600;
+      color: #f4f6fa;
+      line-height: 1.25;
+    }
+    .s2-time {
+      font-size: 26px;
+      font-weight: 600;
+      color: #8f98ae;
+      flex-shrink: 0;
+    }
+    .s2-msg-alert {
+      border-color: rgba(200, 62, 77, 0.55);
+      background: #251a20;
+    }
+    #s2-right {
+      flex: 1;
+      max-width: 720px;
+    }
+    #s2-tag {
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #e06c75;
+      margin-bottom: 24px;
+    }
+    #s2-headline {
+      font-family: 'Outfit', sans-serif;
+      font-size: 92px;
+      font-weight: 800;
+      line-height: 1.03;
+      letter-spacing: -0.03em;
+      color: #ffffff;
+    }
+    #s2-stat {
+      margin-top: 40px;
+      padding-top: 28px;
+      border-top: 2px solid rgba(255, 255, 255, 0.12);
+      font-size: 36px;
+      font-weight: 600;
+      color: #b7c0d4;
+      line-height: 1.35;
+    }
+    #s2-stat strong {
+      color: #d8b25a;
+      font-weight: 800;
+    }
+    #s2-wipe-out {
+      position: absolute;
+      inset: 0;
+      background: #f4f6fa;
+      z-index: 30;
+    }
+  </style>
+  <div id="root" data-composition-id="s2-tension" data-width="1920" data-height="1080">
+    <div id="s2-stage" class="clip" data-start="0" data-duration="7.4">
+      <div id="s2-inbox">
+        <div id="s2-clock-row">
+          <span id="s2-clock">11:18 PM</span>
+          <span id="s2-unread">14 sin leer</span>
+        </div>
+
+        <div id="s2-m1" class="s2-msg">
+          <div class="s2-msg-left">
+            <span class="s2-sender">Clienta nueva</span>
+            <span class="s2-text">Hola, ¿precio y tienes lugar mañana?</span>
+          </div>
+          <span class="s2-time">11:12</span>
+        </div>
+
+        <div id="s2-m2" class="s2-msg">
+          <div class="s2-msg-left">
+            <span class="s2-sender">Captura recibida</span>
+            <span class="s2-text">Ya transferí $200 (sin nombre)</span>
+          </div>
+          <span class="s2-time">11:15</span>
+        </div>
+
+        <div id="s2-m3" class="s2-msg s2-msg-alert">
+          <div class="s2-msg-left">
+            <span class="s2-sender">Cita de mañana</span>
+            <span class="s2-text">Perdón, cancelo… ya no alcanzo a ir</span>
+          </div>
+          <span class="s2-time">11:18</span>
+        </div>
+      </div>
+
+      <div id="s2-right">
+        <div id="s2-tag">La forma vieja</div>
+        <h2 id="s2-headline">Horas perdidas y sillas vacías</h2>
+        <p id="s2-stat">
+          Un solo <strong>no-show</strong> a la semana cuesta más que todo tu software del mes.
+        </p>
+      </div>
+    </div>
+    <div id="s2-wipe-out" class="clip" data-start="7.02" data-duration="0.38" data-layout-allow-overlap></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#s2-clock-row", { opacity: 0, y: -16 }, { opacity: 1, y: 0, duration: 0.35, ease: "power4.out" }, 0.05);
+    tl.fromTo("#s2-tag", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.32, ease: "power4.out" }, 0.15);
+    tl.fromTo("#s2-headline", { opacity: 0, x: 40 }, { opacity: 1, x: 0, duration: 0.45, ease: "expo.out" }, 0.25);
+
+    // Messages pile up synced to voiceover: "preguntas repetidas, transferencias sin nombre, horarios cancelados"
+    tl.fromTo("#s2-m1", { opacity: 0, x: -48, scale: 0.96 }, { opacity: 1, x: 0, scale: 1, duration: 0.38, ease: "power4.out" }, 1.25);
+    tl.fromTo("#s2-m2", { opacity: 0, x: -48, scale: 0.96 }, { opacity: 1, x: 0, scale: 1, duration: 0.38, ease: "power4.out" }, 2.7);
+    tl.fromTo("#s2-m3", { opacity: 0, x: -48, scale: 0.96 }, { opacity: 1, x: 0, scale: 1, duration: 0.4, ease: "power4.out" }, 4.25);
+    tl.fromTo("#s2-unread", { scale: 1 }, { scale: 1.12, duration: 0.14, ease: "power2.out" }, 4.25);
+    tl.fromTo("#s2-unread", { scale: 1.12 }, { scale: 1, duration: 0.22, ease: "back.out(1.5)" }, 4.39);
+    tl.fromTo("#s2-stat", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.45, ease: "power4.out" }, 4.85);
+
+    // Exit cleanly with wipe into bright Frosted Pearl world
+    tl.fromTo("#s2-stage", { opacity: 1, scale: 1 }, { opacity: 0.25, scale: 0.96, duration: 0.34, ease: "power3.in" }, 7.0);
+    tl.fromTo("#s2-wipe-out", { x: -1920 }, { x: 0, duration: 0.36, ease: "power3.inOut" }, 7.02);
+    window.__timelines["s2-tension"] = tl;
+  </script>
+</template>

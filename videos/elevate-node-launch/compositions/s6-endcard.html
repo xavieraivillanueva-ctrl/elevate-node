@@ -1,0 +1,104 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background-color: #f4f6fa;
+      background-image:
+        linear-gradient(rgba(10, 22, 40, 0.028) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(10, 22, 40, 0.028) 1px, transparent 1px);
+      background-size: 56px 56px;
+      font-family: 'Inter', sans-serif;
+    }
+    /* Beat 6A: Bold Claim */
+    #s6-claim {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 88px 140px;
+      text-align: center;
+    }
+    #s6-claim-text {
+      font-family: 'Outfit', sans-serif;
+      font-size: 102px;
+      font-weight: 800;
+      line-height: 1.04;
+      letter-spacing: -0.035em;
+      color: #0a1628;
+    }
+    #s6-claim-text span {
+      color: #9e7312;
+    }
+    /* Beat 6B: Official Brand End Card */
+    #s6-end {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 32px;
+      padding: 80px;
+    }
+    #s6-emblem {
+      width: 240px;
+      height: auto;
+      display: block;
+    }
+    #s6-wordmark {
+      width: 520px;
+      height: auto;
+      display: block;
+    }
+    #s6-tagline {
+      font-family: 'Outfit', sans-serif;
+      font-size: 38px;
+      font-weight: 700;
+      color: #4f6078;
+      letter-spacing: -0.01em;
+    }
+    #s6-cta {
+      margin-top: 8px;
+      background: #0a1628;
+      color: #f4d584;
+      font-size: 32px;
+      font-weight: 800;
+      padding: 22px 48px;
+      border-radius: 20px;
+      box-shadow: 0 24px 52px -16px rgba(10, 22, 40, 0.34);
+    }
+  </style>
+  <div id="root" data-composition-id="s6-endcard" data-width="1920" data-height="1080">
+    <div id="s6-claim" class="clip" data-start="0" data-duration="2.9">
+      <h2 id="s6-claim-text">
+        Tu marca. Tu agenda.<br /><span>Sin comisiones.</span>
+      </h2>
+    </div>
+
+    <div id="s6-end" class="clip" data-start="2.65" data-duration="5.35" data-hold="true" data-layout-allow-overlap>
+      <img id="s6-emblem" src="assets/elevate-node-emblem.png" alt="Elevate Node Emblem" />
+      <img id="s6-wordmark" src="assets/elevate-node-logo.png" alt="Elevate Node" />
+      <p id="s6-tagline">Agenda inteligente · SPEI directo · 24/7</p>
+      <div id="s6-cta" data-var-text="ctaUrl">elevate-b2c.vercel.app</div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    // Claim
+    tl.fromTo("#s6-claim-text", { opacity: 0, y: 24, scale: 0.97 }, { opacity: 1, y: 0, scale: 1, duration: 0.48, ease: "expo.out" }, 0.12);
+    tl.fromTo("#s6-claim", { opacity: 1 }, { opacity: 0, duration: 0.28, ease: "power3.in" }, 2.58);
+
+    // Official Brand Lockup lands and holds cleanly for 4+ seconds
+    tl.fromTo("#s6-emblem", { opacity: 0, scale: 0.84, y: 20 }, { opacity: 1, scale: 1, y: 0, duration: 0.5, ease: "expo.out" }, 2.8);
+    tl.fromTo("#s6-wordmark", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.45, ease: "power4.out" }, 3.12);
+    tl.fromTo("#s6-tagline", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.38, ease: "power4.out" }, 3.45);
+    tl.fromTo("#s6-cta", { opacity: 0, scale: 0.92, y: 14 }, { opacity: 1, scale: 1, y: 0, duration: 0.44, ease: "back.out(1.35)" }, 3.75);
+    window.__timelines["s6-endcard"] = tl;
+  </script>
+</template>

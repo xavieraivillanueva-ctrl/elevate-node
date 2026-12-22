@@ -454,6 +454,7 @@ interface MiniMonthPickerB2BProps {
   onSelectDate: (dateStr: string) => void
   workingHours?: WorkingHours
   maxAdvanceBookingDays?: number
+  allowClosedDays?: boolean
 }
 
 export const MiniMonthPickerB2B: React.FC<MiniMonthPickerB2BProps> = ({
@@ -461,6 +462,7 @@ export const MiniMonthPickerB2B: React.FC<MiniMonthPickerB2BProps> = ({
   onSelectDate,
   workingHours,
   maxAdvanceBookingDays = 45,
+  allowClosedDays = false,
 }) => {
   const todayStr = getTodayStrLocal()
   const maxDateStr = useMemo(() => {
@@ -531,7 +533,10 @@ export const MiniMonthPickerB2B: React.FC<MiniMonthPickerB2BProps> = ({
 
       <div className="grid grid-cols-7 gap-1">
         {cells.map(c => {
-          const disabled = c.dateStr < todayStr || c.dateStr > maxDateStr || !isWorkingDay(c.dateStr, workingHours)
+          const isOpen = isWorkingDay(c.dateStr, workingHours)
+          const disabled = allowClosedDays
+            ? c.dateStr < todayStr || c.dateStr > maxDateStr
+            : c.dateStr < todayStr || c.dateStr > maxDateStr || !isOpen
           const selected = selectedDate === c.dateStr
           const isToday = c.dateStr === todayStr
           return (
@@ -545,11 +550,13 @@ export const MiniMonthPickerB2B: React.FC<MiniMonthPickerB2BProps> = ({
                   ? 'bg-[#D8B25A] text-[#0B0C10] border-[#D8B25A] shadow-sm cursor-pointer'
                   : disabled
                     ? 'border-transparent text-[#4B5565] opacity-40 cursor-not-allowed'
-                    : isToday
-                      ? 'border-[#D8B25A]/60 text-[#F4D584] bg-white/[0.06] cursor-pointer'
-                      : c.inMonth
-                        ? 'border-white/[0.06] text-white bg-white/[0.03] hover:border-[#D8B25A]/50 cursor-pointer'
-                        : 'border-transparent text-[#667085] cursor-pointer'
+                    : !isOpen && allowClosedDays
+                      ? 'border-white/[0.04] text-[#667085] bg-white/[0.015] hover:border-[#D8B25A]/40 cursor-pointer'
+                      : isToday
+                        ? 'border-[#D8B25A]/60 text-[#F4D584] bg-white/[0.06] cursor-pointer'
+                        : c.inMonth
+                          ? 'border-white/[0.06] text-white bg-white/[0.03] hover:border-[#D8B25A]/50 cursor-pointer'
+                          : 'border-transparent text-[#667085] cursor-pointer'
               }`}
             >
               {c.day}

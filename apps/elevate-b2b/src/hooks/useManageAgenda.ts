@@ -461,6 +461,53 @@ export function useManageAgenda(businessId?: string) {
     }
   }
 
+  const createBlockedSlotsBatch = async (
+    items: Array<{
+      startAt: string
+      endAt: string
+      reason: string
+      specialistId?: string | null
+    }>
+  ) => {
+    if (!businessId || !UUID_REGEX.test(businessId) || items.length === 0) return false
+    setSaving(true)
+    setError(null)
+    try {
+      const rows = items.map(payload => ({
+        business_id: businessId,
+        specialist_id: payload.specialistId && UUID_REGEX.test(payload.specialistId) ? payload.specialistId : null,
+        start_at: payload.startAt,
+        end_at: payload.endAt,
+        reason: payload.reason.trim() || 'Bloqueo manual',
+      }))
+      const { data, error: err } = await supabase
+        .from('blocked_slots')
+        .insert(rows)
+        .select('*')
+      if (err) throw err
+      if (Array.isArray(data) && data.length > 0) {
+        const mapped: BlockedSlot[] = data.map((row: any) => ({
+          id: row.id,
+          businessId: row.business_id,
+          specialistId: row.specialist_id,
+          startAt: row.start_at,
+          endAt: row.end_at,
+          reason: row.reason,
+          createdAt: row.created_at,
+        }))
+        setBlockedSlots(prev =>
+          [...prev, ...mapped].sort((a, b) => a.startAt.localeCompare(b.startAt))
+        )
+      }
+      return true
+    } catch (err: any) {
+      setError(translateUserError(err?.message, 'Error al bloquear los horarios seleccionados'))
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const deleteBlockedSlot = async (blockId: string) => {
     setSaving(true)
     try {
@@ -533,6 +580,7 @@ export function useManageAgenda(businessId?: string) {
     rejectFinalSpeiReceipt,
     rescheduleAppointmentB2B,
     createBlockedSlot,
+    createBlockedSlotsBatch,
     deleteBlockedSlot,
     markWaitlistNotified,
     markReminderSent,
