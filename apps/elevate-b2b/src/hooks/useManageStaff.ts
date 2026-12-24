@@ -23,6 +23,7 @@ export interface StaffSpecialist {
   isOnline?: boolean
   isActive?: boolean
   lastSeenAt?: string | null
+  schedule_config?: Record<string, unknown>
 }
 
 function mapStaffRow(st: any, creds?: { pin?: string | null; qr_pairing_token?: string | null }): StaffSpecialist {

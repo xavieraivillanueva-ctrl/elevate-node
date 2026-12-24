@@ -23,7 +23,7 @@ export type ServiceKind = 'base' | 'retouch_2w' | 'retouch_3w' | 'renewal';
 
 export type MediaType = 'image' | 'video';
 
-export type PaymentMethodType = 'card' | 'spei_direct' | 'credit';
+export type PaymentMethodType = 'card' | 'spei_direct' | 'credit' | 'venue' | 'cash';
 
 export type PaymentCaptureMode = 'manual' | 'automatic' | 'none';
 
@@ -62,6 +62,31 @@ export interface ClientCredit {
   expires_at: string;
   status: 'active' | 'used' | 'expired';
   created_at: string;
+}
+
+export interface BusinessModulesEnabled {
+  multi_staff: boolean;
+  walk_ins: boolean;
+  retail_pos: boolean;
+  commissions: boolean;
+  tech_notes: boolean;
+}
+
+export interface BusinessUiLabels {
+  staff_singular?: string;
+  staff_plural?: string;
+  service_action?: string;
+  [key: string]: string | undefined;
+}
+
+export interface StaffCommissionRule {
+  id: string;
+  business_id: string;
+  specialist_id: string;
+  service_commission_pct: number;
+  product_commission_pct: number;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface VerticalModulesConfig {
@@ -185,6 +210,8 @@ export interface Business {
   mapsUrl?: string | null;
   archivedAt?: string | null;
   enabledModules?: Partial<VerticalModulesConfig>;
+  modules_enabled?: BusinessModulesEnabled;
+  ui_labels?: BusinessUiLabels;
   schedule: string;
   isOpen: boolean;
   rating: number;
@@ -273,7 +300,12 @@ export interface StaffMember {
   lastSeenAt?: string | null;
   retentionRate?: number;
   avgDurationMinutes?: number;
+  schedule_config?: Record<string, unknown>;
   scheduleBlocks?: ScheduleBlock[];
+}
+
+export interface StaffSpecialist extends StaffMember {
+  schedule_config?: Record<string, unknown>;
 }
 
 export interface ScheduleBlock {
@@ -458,6 +490,7 @@ export interface Appointment {
   finalSpeiReceiptUrl?: string | null;
   finalAmountPaid?: number;
   noshowAutoCapturedAt?: string | null;
+  is_walk_in: boolean;
   status: 'confirmada' | 'en_curso' | 'completada' | 'cancelada' | 'no_show';
   stripeSessionId?: string | null;
   createdAt: string;

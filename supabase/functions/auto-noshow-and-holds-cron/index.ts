@@ -54,11 +54,12 @@ serve(async (req) => {
       .from('appointments')
       .select(`
         id, business_id, user_id, client_name, client_phone, appointment_date, time_slot,
-        payment_status, stripe_payment_intent_id, stripe_session_id, status, checked_in_at,
+        payment_status, stripe_payment_intent_id, stripe_session_id, status, checked_in_at, is_walk_in,
         businesses ( id, name, noshow_grace_minutes ),
         services ( name )
       `)
       .eq('status', 'confirmada')
+      .eq('is_walk_in', false)
       .is('checked_in_at', null)
       .neq('payment_status', 'pending_spei')
       .lte('appointment_date', todayStr)
@@ -70,6 +71,7 @@ serve(async (req) => {
     const noShowProcessed: Array<{ id: string; captured: boolean; captureError?: string }> = []
 
     for (const appt of candidates || []) {
+      if ((appt as any).is_walk_in) continue
       const graceMins = Number((appt as any).businesses?.noshow_grace_minutes ?? 20)
       if (!appt.time_slot || !/^\d{2}:\d{2}$/.test(appt.time_slot)) continue
       const slot = appt.time_slot
@@ -160,6 +162,7 @@ serve(async (req) => {
       .from('appointments')
       .select('id, business_id, user_id, client_name, client_phone, appointment_date, time_slot, businesses ( name, spei_hold_minutes )')
       .eq('status', 'confirmada')
+      .eq('is_walk_in', false)
       .eq('payment_status', 'pending_spei')
       .is('spei_receipt_url', null)
       .lt('spei_hold_expires_at', nowIso)
