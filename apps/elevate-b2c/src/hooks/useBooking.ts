@@ -50,6 +50,8 @@ export function useBooking() {
   const [error, setError]   = useState<string | null>(null)
   const [appointmentId, setAppointmentId] = useState<string | null>(null)
   const [manageToken, setManageToken] = useState<string | null>(null)
+  const [appointmentFolio, setAppointmentFolio] = useState<string | null>(null)
+  const [clientFolio, setClientFolio] = useState<string | null>(null)
 
   const insertAppointment = async (payload: BookingPayload) => {
     setState('loading')
@@ -107,6 +109,8 @@ export function useBooking() {
     const finalToken = (rpcRes.manage_token as string) || token
     setAppointmentId((rpcRes.appointment_id as string) || `cita-${Date.now()}`)
     setManageToken(finalToken)
+    setAppointmentFolio((rpcRes.appointment_folio as string) || null)
+    setClientFolio((rpcRes.client_folio as string) || null)
     setState('success')
     return finalToken
   }
@@ -116,7 +120,9 @@ export function useBooking() {
     setError(null)
     setAppointmentId(null)
     setManageToken(null)
+    setAppointmentFolio(null)
+    setClientFolio(null)
   }
 
-  return { state, error, appointmentId, manageToken, insertAppointment, reset }
+  return { state, error, appointmentId, manageToken, appointmentFolio, clientFolio, insertAppointment, reset }
 }

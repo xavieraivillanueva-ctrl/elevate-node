@@ -90,6 +90,8 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
       c =>
         c.clientName.toLowerCase().includes(q) ||
         c.clientPhone.toLowerCase().includes(q) ||
+        (c.clientFolio || '').toLowerCase().includes(q) ||
+        String(c.clientNumber || '').includes(q) ||
         (c.technicalNotes || '').toLowerCase().includes(q)
     )
   }, [clients, followupClients, filterMode, search])
@@ -364,6 +366,11 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-sm font-bold text-white">{c.clientName}</span>
+                      {c.clientFolio && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#D8B25A]/15 text-[#F4D584] border border-[#D8B25A]/35">
+                          {c.clientFolio}
+                        </span>
+                      )}
                       {supportsRetouches && c.isExistingClient && (
                         <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">
                           Retoques activos
@@ -421,7 +428,14 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
             <div className="flex items-start justify-between gap-2">
               <div>
                 <p className="text-[11px] font-semibold text-[#D8B25A] uppercase tracking-wider">Ficha de seguimiento</p>
-                <h3 className="text-base font-bold text-white">{selectedClient.clientName}</h3>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="text-base font-bold text-white">{selectedClient.clientName}</h3>
+                  {selectedClient.clientFolio && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#D8B25A]/15 text-[#F4D584] border border-[#D8B25A]/35">
+                      Folio {selectedClient.clientFolio}
+                    </span>
+                  )}
+                </div>
                 <p className="text-xs text-[#8B93A7] flex items-center gap-1 mt-0.5">
                   <Phone className="w-3 h-3" /> {selectedClient.clientPhone}
                 </p>
@@ -531,7 +545,14 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
                   {history.map(h => (
                     <div key={h.id} className="glass-subcard rounded-xl p-2.5 flex items-center justify-between text-xs">
                       <div>
-                        <p className="font-semibold text-white">{h.serviceName}</p>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <p className="font-semibold text-white">{h.serviceName}</p>
+                          {h.appointmentFolio && (
+                            <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-white/[0.06] text-[#C7CFDF] border border-white/15">
+                              {h.appointmentFolio}
+                            </span>
+                          )}
+                        </div>
                         <p className="text-[11px] text-[#8B93A7] flex items-center gap-2">
                           <span className="flex items-center gap-1"><Calendar className="w-3 h-3" /> {h.appointmentDate}</span>
                           <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {h.timeSlot}</span>

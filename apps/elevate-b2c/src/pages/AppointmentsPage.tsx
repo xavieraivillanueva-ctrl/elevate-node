@@ -196,7 +196,14 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({ onExplore, o
                         />
                       )}
                       <div className="min-w-0">
-                        <h3 className="text-sm font-bold text-[#0A1628] truncate">{appt.businessName}</h3>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <h3 className="text-sm font-bold text-[#0A1628] truncate">{appt.businessName}</h3>
+                          {appt.appointmentFolio && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#0A1628]/[0.07] text-[#0A1628] border border-[#0A1628]/15 shrink-0">
+                              {appt.appointmentFolio}
+                            </span>
+                          )}
+                        </div>
                         <p className="text-xs font-semibold text-[#9E7312] truncate">{appt.serviceName}</p>
                       </div>
                     </div>

@@ -10,6 +10,8 @@ import { translateUserError } from '../lib/uiUtils'
 
 export interface ClientAppointment {
   id: string
+  folioNumber?: number
+  appointmentFolio?: string
   businessId: string
   businessName: string
   businessLogoUrl?: string | null
@@ -51,6 +53,7 @@ export function useClientAppointments() {
         .from('appointments')
         .select(`
           id,
+          folio_number,
           business_id,
           service_id,
           specialist_id,
@@ -79,6 +82,8 @@ export function useClientAppointments() {
       if (apptsData) {
         const mapped: ClientAppointment[] = apptsData.map((a: any) => ({
           id: a.id,
+          folioNumber: a.folio_number !== null && a.folio_number !== undefined ? Number(a.folio_number) : undefined,
+          appointmentFolio: a.folio_number !== null && a.folio_number !== undefined ? `RES-${a.folio_number}` : undefined,
           businessId: a.business_id,
           businessName: a.businesses?.name || 'Negocio',
           businessLogoUrl: a.businesses?.theme_config?.logo_url || null,

@@ -457,6 +457,8 @@ export interface BranchSummary {
 
 export interface ClientProfile {
   id: string;
+  clientNumber?: number;
+  clientFolio?: string;
   businessId: string;
   clientPhone: string;
   clientName: string;
@@ -513,6 +515,8 @@ export interface BusinessAnalytics {
 
 export interface Appointment {
   id: string;
+  folioNumber?: number;
+  appointmentFolio?: string;
   businessId: string;
   businessName: string;
   clientName: string;

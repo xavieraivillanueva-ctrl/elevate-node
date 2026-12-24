@@ -19,6 +19,8 @@ export type B2BAppointmentStatus = 'confirmada' | 'en_curso' | 'completada' | 'c
 
 export interface B2BAppointment {
   id: string
+  folioNumber?: number
+  appointmentFolio?: string
   businessId: string
   serviceId?: string | null
   serviceName: string
@@ -86,7 +88,7 @@ export function useManageAgenda(businessId?: string) {
         supabase
           .from('appointments')
           .select(`
-            id, business_id, service_id, specialist_id,
+            id, folio_number, business_id, service_id, specialist_id,
             client_name, client_phone, client_email,
             appointment_date, time_slot, total_price,
             deposit_paid_amount, service_fee_amount, business_net_deposit,
@@ -128,6 +130,8 @@ export function useManageAgenda(businessId?: string) {
       setAppointments(
         (apptsRes.data || []).map((a: any) => ({
           id: a.id,
+          folioNumber: a.folio_number !== null && a.folio_number !== undefined ? Number(a.folio_number) : undefined,
+          appointmentFolio: a.folio_number !== null && a.folio_number !== undefined ? `RES-${a.folio_number}` : undefined,
           businessId: a.business_id,
           serviceId: a.service_id,
           serviceName: a.services?.name || 'Servicio',

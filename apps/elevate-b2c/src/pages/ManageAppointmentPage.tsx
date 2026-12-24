@@ -18,6 +18,10 @@ import type { WorkingHours } from '../types'
 
 interface ManagedAppointment {
   id: string
+  folio_number?: number
+  appointment_folio?: string | null
+  client_number?: number | null
+  client_folio?: string | null
   business_id: string
   service_id: string | null
   specialist_id: string | null
@@ -323,7 +327,10 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
   }
 
   const handleCopyConcept = async () => {
-    const concept = (appt?.client_name || '').trim()
+    const concept = [appt?.appointment_folio, (appt?.client_name || '').trim()]
+      .filter(Boolean)
+      .join(' ')
+      .slice(0, 40)
     if (!concept) return
     try {
       await navigator.clipboard.writeText(concept)
@@ -546,6 +553,20 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                     <p className="text-[11px] font-semibold text-[#5C6D85] uppercase tracking-wider">Negocio</p>
                     <h1 className="text-lg font-bold text-[#0A1628] break-words">{appt.business_name}</h1>
                     <p className="text-xs font-semibold text-[#9E7312] mt-0.5 truncate">{appt.service_name}</p>
+                    {(appt.appointment_folio || appt.client_folio) && (
+                      <div className="flex items-center gap-1.5 flex-wrap mt-1.5">
+                        {appt.appointment_folio && (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#0A1628] text-[#F4D584]">
+                            Folio {appt.appointment_folio}
+                          </span>
+                        )}
+                        {appt.client_folio && (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#D8B25A]/15 text-[#9E7312] border border-[#D8B25A]/35">
+                            Cliente {appt.client_folio}
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
                 <div className="flex flex-row sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-1.5 shrink-0">
@@ -689,8 +710,10 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                           <span className="text-[10px] font-bold text-amber-900 uppercase tracking-wider block">
                             Concepto de transferencia
                           </span>
-                          <span className="font-bold text-xs text-[#0A1628] break-words block">{appt.client_name}</span>
-                          <span className="text-[10px] text-[#5C6D85] block">Pon tu nombre y apellido en el concepto de tu banco.</span>
+                          <span className="font-bold text-xs text-[#0A1628] break-words block">
+                            {[appt.appointment_folio, (appt.client_name || '').trim()].filter(Boolean).join(' ').slice(0, 40)}
+                          </span>
+                          <span className="text-[10px] text-[#5C6D85] block">Pon este folio y tu nombre en el concepto de tu banco.</span>
                         </div>
                         <button
                           type="button"
@@ -860,8 +883,10 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                                     <span className="text-[10px] font-bold text-amber-900 uppercase tracking-wider block">
                                       Concepto de transferencia
                                     </span>
-                                    <span className="font-bold text-xs text-[#0A1628] break-words block">{appt.client_name}</span>
-                                    <span className="text-[10px] text-[#5C6D85] block">Pon tu nombre y apellido en el concepto de tu banco.</span>
+                                    <span className="font-bold text-xs text-[#0A1628] break-words block">
+                                      {[appt.appointment_folio, (appt.client_name || '').trim()].filter(Boolean).join(' ').slice(0, 40)}
+                                    </span>
+                                    <span className="text-[10px] text-[#5C6D85] block">Pon este folio y tu nombre en el concepto de tu banco.</span>
                                   </div>
                                   <button
                                     type="button"

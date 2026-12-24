@@ -1,7 +1,7 @@
 ﻿import React, { useState, useEffect, useRef } from 'react'
 import {
   User, Mail, Phone, Camera, Bell, Smartphone,
-  LogOut, Loader2, Download, LogIn, Check
+  LogOut, Loader2, Download, LogIn, Check, Copy, Hash
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { ElevateLogo } from '../components/ElevateLogo'
@@ -61,6 +61,27 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [pushMsg, setPushMsg] = useState<string | null>(null)
   const [showIOSGuideModal, setShowIOSGuideModal] = useState(false)
   const iosState = useIOSInstallState('elevate_b2c_ios_pwa_dismissed')
+  const [clientFolios, setClientFolios] = useState<Array<{
+    business_id: string
+    business_name: string
+    business_slug: string
+    client_number: number
+    client_folio: string
+    total_visits: number
+  }>>([])
+  const [copiedFolioKey, setCopiedFolioKey] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!userId) {
+      setClientFolios([])
+      return
+    }
+    supabase.rpc('get_my_b2c_client_folios').then(({ data, error }) => {
+      if (!error && Array.isArray(data)) {
+        setClientFolios(data)
+      }
+    })
+  }, [userId])
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -264,6 +285,49 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             </span>
           </div>
         </div>
+
+        {clientFolios.length > 0 && (
+          <div className="glass-card-light rounded-3xl p-4 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-bold text-[#0A1628] flex items-center gap-1.5">
+                <Hash className="w-3.5 h-3.5 text-[#C89624]" />
+                <span>Mis folios de cliente</span>
+              </p>
+              <span className="text-[10px] font-medium text-[#5C6D85]">Por negocio</span>
+            </div>
+            <div className="space-y-2">
+              {clientFolios.map(f => {
+                const isCopied = copiedFolioKey === f.business_id
+                return (
+                  <div
+                    key={f.business_id}
+                    className="flex items-center justify-between gap-2 rounded-xl bg-white/75 border border-[#0A1628]/10 px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[#0A1628] truncate">{f.business_name}</p>
+                      <p className="text-[10px] text-[#5C6D85]">
+                        {f.total_visits} {f.total_visits === 1 ? 'visita' : 'visitas'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(f.client_folio).catch(() => {})
+                        setCopiedFolioKey(f.business_id)
+                        setTimeout(() => setCopiedFolioKey(null), 2000)
+                      }}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono font-bold bg-[#0A1628] text-[#F4D584] hover:opacity-90 transition cursor-pointer shrink-0"
+                      title="Copiar folio de cliente"
+                    >
+                      <span>{f.client_folio}</span>
+                      {isCopied ? <Check className="w-3 h-3 text-emerald-300" /> : <Copy className="w-3 h-3 opacity-80" />}
+                    </button>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Sub-pestañas (Tarjetas guardadas y Saldo suspendidos por privacidad/cumplimiento) */}
         <div className="grid grid-cols-2 gap-1.5 glass-card-light p-1.5 rounded-2xl">

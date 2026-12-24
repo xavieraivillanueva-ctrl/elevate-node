@@ -8,6 +8,8 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 
 export interface ClientVisitItem {
   id: string
+  folioNumber?: number
+  appointmentFolio?: string
   appointmentDate: string
   timeSlot: string
   serviceName: string
@@ -61,6 +63,8 @@ export function useManageClients(businessId?: string) {
       setClients(
         (data || []).map((c: any) => ({
           id: c.id,
+          clientNumber: c.client_number !== null && c.client_number !== undefined ? Number(c.client_number) : undefined,
+          clientFolio: c.client_number !== null && c.client_number !== undefined ? `CLI-${c.client_number}` : undefined,
           businessId: c.business_id,
           clientPhone: c.client_phone,
           clientName: c.client_name,
@@ -187,7 +191,7 @@ export function useManageClients(businessId?: string) {
     if (!businessId || !UUID_REGEX.test(businessId)) return []
     const { data, error: err } = await supabase
       .from('appointments')
-      .select('id, appointment_date, time_slot, total_price, status, services(name), staff_specialists(name)')
+      .select('id, folio_number, appointment_date, time_slot, total_price, status, services(name), staff_specialists(name)')
       .eq('business_id', businessId)
       .eq('client_phone', clientPhone)
       .order('appointment_date', { ascending: false })
@@ -196,6 +200,8 @@ export function useManageClients(businessId?: string) {
     if (err || !data) return []
     return data.map((a: any) => ({
       id: a.id,
+      folioNumber: a.folio_number !== null && a.folio_number !== undefined ? Number(a.folio_number) : undefined,
+      appointmentFolio: a.folio_number !== null && a.folio_number !== undefined ? `RES-${a.folio_number}` : undefined,
       appointmentDate: a.appointment_date,
       timeSlot: a.time_slot,
       serviceName: a.services?.name || 'Servicio',

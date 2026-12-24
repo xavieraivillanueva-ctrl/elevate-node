@@ -551,7 +551,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
     minAdvanceHours: biz.minAdvanceBookingHours ?? 2,
   })
 
-  const { state: bookingState, error: bookingError, manageToken, insertAppointment, reset: resetBooking2 } = useBooking()
+  const { state: bookingState, error: bookingError, manageToken, appointmentFolio, clientFolio, insertAppointment, reset: resetBooking2 } = useBooking()
 
   const resetBooking = () => {
     setStep('home')
@@ -2002,6 +2002,20 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
               </div>
 
               <div className="w-full glass-card-light rounded-2xl p-5 text-left space-y-3">
+                {(appointmentFolio || clientFolio) && (
+                  <div className="flex items-center gap-2 flex-wrap pb-2 border-b border-[#0A1628]/8">
+                    {appointmentFolio && (
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-[#0A1628] text-[#F4D584]">
+                        Folio cita {appointmentFolio}
+                      </span>
+                    )}
+                    {clientFolio && (
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-[#D8B25A]/15 text-[#9E7312] border border-[#D8B25A]/35">
+                        Tu # cliente {clientFolio}
+                      </span>
+                    )}
+                  </div>
+                )}
                 <div className="flex justify-between text-sm"><span className="text-[#5C6D85]">Negocio</span><span className="font-bold text-[#0A1628]">{biz.name}</span></div>
                 <div className="flex justify-between text-sm"><span className="text-[#5C6D85]">{staffTerm}</span><span className="font-bold text-[#0A1628]">{selectedStaffDisplay}</span></div>
                 <div className="flex justify-between text-sm"><span className="text-[#5C6D85]">Servicio</span><span className="font-bold text-[#0A1628]">{selectedService?.name}</span></div>
