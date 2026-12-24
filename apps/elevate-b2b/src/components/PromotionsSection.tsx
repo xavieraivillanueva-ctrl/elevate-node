@@ -1,5 +1,5 @@
 import React, { useState, useRef, useMemo } from 'react'
-import { Tag, Plus, Trash2, Upload, Loader2, Film, Image as ImageIcon, AlertTriangle, Calendar } from 'lucide-react'
+import { Tag, Plus, Trash2, Upload, Loader2, Film, Image as ImageIcon, AlertTriangle, Calendar, Pencil, X } from 'lucide-react'
 import { useManagePromotions } from '../hooks/useManagePromotions'
 import { useStorageUpload } from '../hooks/useStorageUpload'
 import type { MediaType } from '../types'
@@ -33,11 +33,12 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
   personality,
   isDemoMode = false,
 }) => {
-  const { promotions, loading, saving, error, createPromotion, togglePromotionActive, deletePromotion } =
+  const { promotions, loading, saving, error, createPromotion, updatePromotion, togglePromotionActive, deletePromotion } =
     useManagePromotions(businessId)
   const { uploadRichMedia, uploading, error: uploadError } = useStorageUpload()
 
   const [showForm, setShowForm] = useState(false)
+  const [editingPromoId, setEditingPromoId] = useState<string | null>(null)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [promoPrice, setPromoPrice] = useState('')
@@ -49,6 +50,38 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
   const [demoNotice, setDemoNotice] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const todayMx = useMemo(() => getTodayMxIso(), [])
+
+  const resetForm = () => {
+    setEditingPromoId(null)
+    setTitle('')
+    setDescription('')
+    setPromoPrice('')
+    setDiscountLabel('')
+    setDurationPreset('15d')
+    setValidUntil(addDaysIso(15))
+    setMediaUrl('')
+    setMediaType('image')
+    setShowForm(false)
+  }
+
+  const startEdit = (p: (typeof promotions)[number]) => {
+    if (guardDemo()) return
+    setEditingPromoId(p.id)
+    setTitle(p.title)
+    setDescription(p.description || '')
+    setPromoPrice(p.promoPrice !== null && p.promoPrice !== undefined ? String(p.promoPrice) : '')
+    setDiscountLabel(p.discountLabel || '')
+    if (p.validUntil) {
+      setDurationPreset('custom')
+      setValidUntil(p.validUntil)
+    } else {
+      setDurationPreset('none')
+      setValidUntil('')
+    }
+    setMediaUrl(p.mediaUrl || '')
+    setMediaType(p.mediaType || 'image')
+    setShowForm(true)
+  }
 
   const applyDurationPreset = (preset: DurationPreset) => {
     setDurationPreset(preset)
@@ -79,25 +112,28 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (guardDemo() || !title.trim()) return
-    const ok = await createPromotion({
-      title,
-      description,
-      promoPrice: promoPrice ? Number(promoPrice) : null,
-      discountLabel,
-      mediaUrl: mediaUrl || undefined,
-      mediaType,
-      validUntil: validUntil || null,
-    })
+    const parsedPrice = promoPrice.trim() !== '' ? Number(promoPrice) : null
+    const ok = editingPromoId
+      ? await updatePromotion(editingPromoId, {
+          title,
+          description,
+          promoPrice: parsedPrice,
+          discountLabel,
+          mediaUrl: mediaUrl || null,
+          mediaType,
+          validUntil: validUntil || null,
+        })
+      : await createPromotion({
+          title,
+          description,
+          promoPrice: parsedPrice,
+          discountLabel,
+          mediaUrl: mediaUrl || undefined,
+          mediaType,
+          validUntil: validUntil || null,
+        })
     if (ok) {
-      setTitle('')
-      setDescription('')
-      setPromoPrice('')
-      setDiscountLabel('')
-      setDurationPreset('15d')
-      setValidUntil(addDaysIso(15))
-      setMediaUrl('')
-      setMediaType('image')
-      setShowForm(false)
+      resetForm()
     }
   }
 
@@ -115,7 +151,14 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
         </div>
         <button
           type="button"
-          onClick={() => setShowForm(v => !v)}
+          onClick={() => {
+            if (showForm && !editingPromoId) {
+              resetForm()
+            } else {
+              resetForm()
+              setShowForm(true)
+            }
+          }}
           className="px-3.5 py-2 rounded-xl btn-gold text-xs flex items-center gap-1.5 cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" />
@@ -132,6 +175,19 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
 
       {showForm && (
         <form onSubmit={handleSubmit} className="glass-subcard rounded-2xl p-4 space-y-3 border border-[#D8B25A]/30">
+          <div className="flex items-center justify-between gap-2">
+            <h4 className="text-xs font-bold text-[#E8C875]">
+              {editingPromoId ? 'Editar promoción' : 'Nueva promoción'}
+            </h4>
+            <button
+              type="button"
+              onClick={resetForm}
+              className="p-1 rounded-lg text-[#8B93A7] hover:text-white cursor-pointer"
+              title="Cerrar formulario"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <input
               type="text"
@@ -230,10 +286,20 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
             </button>
 
             {mediaUrl && (
-              <span className="text-[11px] font-semibold text-emerald-400 flex items-center gap-1">
-                {mediaType === 'video' ? <Film className="w-3.5 h-3.5" /> : <ImageIcon className="w-3.5 h-3.5" />}
-                <span>{mediaType === 'video' ? 'Video listo' : 'Imagen lista'}</span>
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-semibold text-emerald-400 flex items-center gap-1">
+                  {mediaType === 'video' ? <Film className="w-3.5 h-3.5" /> : <ImageIcon className="w-3.5 h-3.5" />}
+                  <span>{mediaType === 'video' ? 'Video listo' : 'Imagen lista'}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => { setMediaUrl(''); setMediaType('image') }}
+                  className="px-2 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-[10px] font-semibold flex items-center gap-1 cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                  <span>Quitar imagen/video</span>
+                </button>
+              </div>
             )}
           </div>
 
@@ -243,11 +309,11 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
               disabled={saving || uploading}
               className="px-4 py-2 rounded-xl btn-gold text-xs cursor-pointer disabled:opacity-50"
             >
-              {saving ? 'Publicando...' : 'Publicar promoción'}
+              {saving ? 'Guardando...' : editingPromoId ? 'Guardar cambios' : 'Publicar promoción'}
             </button>
             <button
               type="button"
-              onClick={() => setShowForm(false)}
+              onClick={resetForm}
               className="px-4 py-2 rounded-xl btn-glass text-[#8B93A7] text-xs font-semibold cursor-pointer"
             >
               Cancelar
@@ -301,7 +367,7 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
                     <span className="text-emerald-400/90">Sin vencimiento</span>
                   )}
                 </p>
-                <div className="flex items-center gap-2 mt-2">
+                <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
                   <button
                     type="button"
                     disabled={saving}
@@ -317,11 +383,26 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
                   <button
                     type="button"
                     disabled={saving}
-                    onClick={() => !guardDemo() && deletePromotion(p.id)}
-                    className="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 ml-auto cursor-pointer"
+                    onClick={() => startEdit(p)}
+                    className="px-2.5 py-1 rounded-lg btn-glass text-[#E8C875] text-[10px] font-semibold flex items-center gap-1 cursor-pointer"
+                    title="Editar promoción"
+                  >
+                    <Pencil className="w-3 h-3" />
+                    <span>Editar</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => {
+                      if (!guardDemo() && window.confirm(`¿Eliminar permanentemente la promoción "${p.title}"?`)) {
+                        void deletePromotion(p.id)
+                      }
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 text-rose-300 text-[10px] font-semibold flex items-center gap-1 ml-auto cursor-pointer"
                     title="Eliminar promoción"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Trash2 className="w-3 h-3" />
+                    <span>Eliminar</span>
                   </button>
                 </div>
               </div>

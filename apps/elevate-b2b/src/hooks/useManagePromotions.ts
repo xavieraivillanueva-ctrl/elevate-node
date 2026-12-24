@@ -94,7 +94,53 @@ export function useManagePromotions(businessId?: string) {
       if (data) await fetchPromotions()
       return true
     } catch (err: any) {
-      setError(err.message)
+      setError(translateUserError(err?.message, 'No pudimos crear la promoción.'))
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const updatePromotion = async (
+    promoId: string,
+    payload: {
+      title: string
+      description?: string
+      promoPrice?: number | null
+      discountLabel?: string
+      mediaUrl?: string | null
+      mediaType?: MediaType
+      validUntil?: string | null
+    }
+  ) => {
+    const cleanTitle = payload.title.trim()
+    if (!cleanTitle) {
+      setError('Ingresa un título para la promoción.')
+      return false
+    }
+    setSaving(true)
+    setError(null)
+    try {
+      const updates: Record<string, any> = {
+        title: cleanTitle,
+        description: payload.description?.trim() || null,
+        promo_price: payload.promoPrice ?? null,
+        discount_label: payload.discountLabel?.trim() || null,
+        valid_until: payload.validUntil || null,
+      }
+      if (payload.mediaUrl !== undefined) {
+        updates.media_url = payload.mediaUrl || null
+        updates.media_type = payload.mediaUrl ? (payload.mediaType || 'image') : 'image'
+      }
+      const { error: err } = await supabase
+        .from('promotions')
+        .update(updates)
+        .eq('id', promoId)
+      if (err) throw err
+      await fetchPromotions()
+      return true
+    } catch (err: any) {
+      setError(translateUserError(err?.message, 'No pudimos actualizar la promoción.'))
       return false
     } finally {
       setSaving(false)
@@ -112,7 +158,7 @@ export function useManagePromotions(businessId?: string) {
       setPromotions(prev => prev.map(p => p.id === promoId ? { ...p, isActive } : p))
       return true
     } catch (err: any) {
-      setError(err.message)
+      setError(translateUserError(err?.message, 'No pudimos cambiar el estado de la promoción.'))
       return false
     } finally {
       setSaving(false)
@@ -121,6 +167,7 @@ export function useManagePromotions(businessId?: string) {
 
   const deletePromotion = async (promoId: string) => {
     setSaving(true)
+    setError(null)
     try {
       const { error: err } = await supabase
         .from('promotions')
@@ -130,7 +177,7 @@ export function useManagePromotions(businessId?: string) {
       setPromotions(prev => prev.filter(p => p.id !== promoId))
       return true
     } catch (err: any) {
-      setError(err.message)
+      setError(translateUserError(err?.message, 'No pudimos eliminar la promoción.'))
       return false
     } finally {
       setSaving(false)
@@ -143,6 +190,7 @@ export function useManagePromotions(businessId?: string) {
     saving,
     error,
     createPromotion,
+    updatePromotion,
     togglePromotionActive,
     deletePromotion,
     refetch: fetchPromotions,

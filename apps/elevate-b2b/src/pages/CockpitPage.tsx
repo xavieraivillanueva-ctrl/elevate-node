@@ -264,6 +264,8 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     updateServiceOptions,
     toggleServiceActive,
     createService,
+    deleteService,
+    error: servicesError,
     saving: savingServices,
   } = useManageServices(business?.id)
 
@@ -324,6 +326,19 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
   const [editingPriceId, setEditingPriceId] = useState<string | null>(null)
   const [tempPrice, setTempPrice] = useState<number>(0)
+  const [editingServiceId, setEditingServiceId] = useState<string | null>(null)
+  const [editSvcName, setEditSvcName] = useState('')
+  const [editSvcDescription, setEditSvcDescription] = useState('')
+  const [editSvcPrice, setEditSvcPrice] = useState('')
+  const [editSvcDuration, setEditSvcDuration] = useState('30')
+  const [editSvcBuffer, setEditSvcBuffer] = useState('10')
+  const [editSvcCategory, setEditSvcCategory] = useState('')
+  const [serviceFeedback, setServiceFeedback] = useState<{ type: 'ok' | 'warn'; text: string } | null>(null)
+  const [editingBannerId, setEditingBannerId] = useState<string | null>(null)
+  const [editBannerTitle, setEditBannerTitle] = useState('')
+  const [editBannerSubtitle, setEditBannerSubtitle] = useState('')
+  const [editBannerTag, setEditBannerTag] = useState('')
+  const [editBannerPrice, setEditBannerPrice] = useState('')
   const [selectedSvcCategoryFilter, setSelectedSvcCategoryFilter] = useState<string>('all')
   const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null)
   const [tempCategory, setTempCategory] = useState<string>('')
@@ -332,6 +347,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   const addSvcFormRef = useRef<HTMLFormElement>(null)
   const [showAddService, setShowAddService] = useState(false)
   const [newSvcName, setNewSvcName] = useState('')
+  const [newSvcDescription, setNewSvcDescription] = useState('')
   const [newSvcPrice, setNewSvcPrice] = useState('')
   const [newSvcCategory, setNewSvcCategory] = useState(personality.defaultServiceCategory)
   const [newSvcDuration, setNewSvcDuration] = useState('45')
@@ -463,7 +479,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     setTimeout(() => setPaletteAppliedMsg(false), 3500)
   }
 
-  const handleAddCustomBanner = () => {
+  const handleAddCustomBanner = async () => {
     if (!newBannerTitle.trim()) return
     const newB: PromoBanner = {
       id: `banner-${Date.now()}`,
@@ -475,7 +491,8 @@ export const CockpitPage: React.FC<CockpitProps> = ({
       mediaType: newBannerMediaType,
       bgStyle: 'gold',
     }
-    setStorefrontBanners(prev => [...prev, newB])
+    const next = [...storefrontBanners, newB]
+    setStorefrontBanners(next)
     setNewBannerTitle('')
     setNewBannerSubtitle('')
     setNewBannerTag('')
@@ -483,6 +500,36 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     setNewBannerMediaUrl('')
     setNewBannerMediaType('image')
     setShowAddBanner(false)
+    if (!isDemoMode) {
+      await updateStorefrontConfig({ promoBanners: next })
+    }
+  }
+
+  const startEditBanner = (b: PromoBanner) => {
+    setEditingBannerId(b.id)
+    setEditBannerTitle(b.title || '')
+    setEditBannerSubtitle(b.subtitle || '')
+    setEditBannerTag(b.tag || '')
+    setEditBannerPrice(b.price || '')
+  }
+
+  const handleSaveEditBanner = async () => {
+    if (!editingBannerId || !editBannerTitle.trim()) return
+    if (guardDemo()) return
+    const next = storefrontBanners.map(b =>
+      b.id === editingBannerId
+        ? {
+            ...b,
+            title: editBannerTitle.trim(),
+            subtitle: editBannerSubtitle.trim(),
+            tag: editBannerTag.trim() || undefined,
+            price: editBannerPrice.trim() || undefined,
+          }
+        : b
+    )
+    setStorefrontBanners(next)
+    setEditingBannerId(null)
+    await updateStorefrontConfig({ promoBanners: next })
   }
 
   const handleExistingBannerMediaUpload = async (bannerId: string, e: React.ChangeEvent<HTMLInputElement>) => {
@@ -511,8 +558,12 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     }
   }
 
-  const handleRemoveBanner = (id: string) => {
-    setStorefrontBanners(prev => prev.filter(b => b.id !== id))
+  const handleRemoveBanner = async (id: string) => {
+    if (guardDemo()) return
+    const next = storefrontBanners.filter(b => b.id !== id)
+    setStorefrontBanners(next)
+    if (editingBannerId === id) setEditingBannerId(null)
+    await updateStorefrontConfig({ promoBanners: next })
   }
 
   const handleSaveProfile = async (e: React.FormEvent) => {
@@ -783,6 +834,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     const ok = await createService({
       businessId: business.id,
       name: newSvcName.trim(),
+      description: newSvcDescription.trim(),
       price: Number(newSvcPrice),
       category: newSvcCategory.trim() || personality.defaultServiceCategory,
       durationMinutes: Number(newSvcDuration) || 45,
@@ -797,6 +849,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     })
     if (ok) {
       setNewSvcName('')
+      setNewSvcDescription('')
       setNewSvcPrice('')
       setNewSvcVip(false)
       setNewSvcKind('base')
@@ -2162,57 +2215,127 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   {storefrontBanners.map(b => (
-                    <div key={b.id} className="glass-subcard p-3 rounded-xl flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-3 min-w-0 flex-1">
-                        <div className="w-14 h-14 rounded-lg overflow-hidden bg-black/30 border border-white/10 shrink-0 flex items-center justify-center">
-                          {b.imageUrl ? (
-                            b.mediaType === 'video' ? (
-                              <video src={b.imageUrl} muted loop playsInline className="w-full h-full object-cover" />
-                            ) : (
-                              <img src={b.imageUrl} alt={b.title} className="w-full h-full object-cover" />
-                            )
-                          ) : (
-                            <ImageIcon className="w-5 h-5 text-[#8B93A7]/60" />
-                          )}
+                    <div key={b.id} className="glass-subcard p-3 rounded-xl space-y-2.5">
+                      {editingBannerId === b.id ? (
+                        <div className="space-y-2">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <input
+                              type="text"
+                              placeholder="Título *"
+                              value={editBannerTitle}
+                              onChange={e => setEditBannerTitle(e.target.value)}
+                              className="glass-input rounded-lg px-2.5 py-1.5 text-xs"
+                            />
+                            <input
+                              type="text"
+                              placeholder="Etiqueta breve"
+                              value={editBannerTag}
+                              onChange={e => setEditBannerTag(e.target.value)}
+                              className="glass-input rounded-lg px-2.5 py-1.5 text-xs"
+                            />
+                            <input
+                              type="text"
+                              placeholder="Subtítulo"
+                              value={editBannerSubtitle}
+                              onChange={e => setEditBannerSubtitle(e.target.value)}
+                              className="glass-input rounded-lg px-2.5 py-1.5 text-xs"
+                            />
+                            <input
+                              type="text"
+                              placeholder="Precio o beneficio (opcional)"
+                              value={editBannerPrice}
+                              onChange={e => setEditBannerPrice(e.target.value)}
+                              className="glass-input rounded-lg px-2.5 py-1.5 text-xs"
+                            />
+                          </div>
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setEditingBannerId(null)}
+                              className="px-2.5 py-1 rounded-lg btn-glass text-[10px] font-semibold text-[#8B93A7] cursor-pointer"
+                            >
+                              Cancelar
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!editBannerTitle.trim()}
+                              onClick={() => void handleSaveEditBanner()}
+                              className="px-3 py-1 rounded-lg btn-gold text-[10px] font-semibold cursor-pointer disabled:opacity-50"
+                            >
+                              Guardar cambios
+                            </button>
+                          </div>
                         </div>
-                        <div className="min-w-0 flex-1">
-                          {b.tag && (
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#D8B25A]/15 text-[#E8C875] mb-1 inline-block">
-                              {b.tag}
-                            </span>
-                          )}
-                          <p className="text-xs font-bold text-white truncate">{b.title}</p>
-                          <p className="text-[11px] text-[#8B93A7] truncate">{b.subtitle}</p>
-                          {b.price && <p className="text-xs font-bold text-[#E8C875] mt-0.5 tabular-nums">{b.price}</p>}
+                      ) : (
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            <div className="w-14 h-14 rounded-lg overflow-hidden bg-black/30 border border-white/10 shrink-0 flex items-center justify-center">
+                              {b.imageUrl ? (
+                                b.mediaType === 'video' ? (
+                                  <video src={b.imageUrl} muted loop playsInline className="w-full h-full object-cover" />
+                                ) : (
+                                  <img src={b.imageUrl} alt={b.title} className="w-full h-full object-cover" />
+                                )
+                              ) : (
+                                <ImageIcon className="w-5 h-5 text-[#8B93A7]/60" />
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              {b.tag && (
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#D8B25A]/15 text-[#E8C875] mb-1 inline-block">
+                                  {b.tag}
+                                </span>
+                              )}
+                              <p className="text-xs font-bold text-white truncate">{b.title}</p>
+                              <p className="text-[11px] text-[#8B93A7] truncate">{b.subtitle}</p>
+                              {b.price && <p className="text-xs font-bold text-[#E8C875] mt-0.5 tabular-nums">{b.price}</p>}
+                            </div>
+                          </div>
+                          <div className="flex flex-col items-end gap-1.5 shrink-0">
+                            <input
+                              ref={el => { bannerItemFileRefs.current[b.id] = el }}
+                              type="file"
+                              accept="image/*,video/mp4,video/webm"
+                              onChange={e => void handleExistingBannerMediaUpload(b.id, e)}
+                              className="hidden"
+                            />
+                            <button
+                              type="button"
+                              disabled={uploadingMedia}
+                              onClick={() => bannerItemFileRefs.current[b.id]?.click()}
+                              className="px-2.5 py-1 rounded-lg btn-glass text-[10px] font-semibold text-[#E8C875] flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                              title="Subir o cambiar imagen/video de este aviso"
+                            >
+                              <Upload className="w-3 h-3" />
+                              <span>{b.imageUrl ? 'Cambiar foto' : 'Subir foto'}</span>
+                            </button>
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => startEditBanner(b)}
+                                className="px-2 py-1 rounded-lg btn-glass text-[#C7CFDF] hover:text-white text-[10px] font-semibold flex items-center gap-1 cursor-pointer"
+                                title="Editar aviso"
+                              >
+                                <Pencil className="w-3 h-3" />
+                                <span>Editar</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (window.confirm(`¿Eliminar el aviso "${b.title}" de tu portada?`)) {
+                                    void handleRemoveBanner(b.id)
+                                  }
+                                }}
+                                className="px-2 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 text-rose-300 text-[10px] font-semibold flex items-center gap-1 cursor-pointer"
+                                title="Eliminar aviso"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                <span>Eliminar</span>
+                              </button>
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                      <div className="flex flex-col items-end gap-1.5 shrink-0">
-                        <input
-                          ref={el => { bannerItemFileRefs.current[b.id] = el }}
-                          type="file"
-                          accept="image/*,video/mp4,video/webm"
-                          onChange={e => void handleExistingBannerMediaUpload(b.id, e)}
-                          className="hidden"
-                        />
-                        <button
-                          type="button"
-                          disabled={uploadingMedia}
-                          onClick={() => bannerItemFileRefs.current[b.id]?.click()}
-                          className="px-2.5 py-1 rounded-lg btn-glass text-[10px] font-semibold text-[#E8C875] flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                          title="Subir o cambiar imagen/video de este aviso"
-                        >
-                          <Upload className="w-3 h-3" />
-                          <span>{b.imageUrl ? 'Cambiar' : 'Subir foto'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveBanner(b.id)}
-                          className="p-1.5 rounded-lg btn-glass text-[#8B93A7] hover:text-rose-400 cursor-pointer"
-                          title="Eliminar aviso"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -2277,6 +2400,27 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               </div>
             </div>
 
+            {(serviceFeedback || servicesError) && (
+              <div className={`p-3 rounded-xl text-xs font-medium flex items-center justify-between gap-2 border ${
+                serviceFeedback?.type === 'ok'
+                  ? 'bg-emerald-500/12 border-emerald-400/30 text-emerald-200'
+                  : 'bg-amber-500/12 border-amber-400/30 text-amber-200'
+              }`}>
+                <span className="flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>{serviceFeedback?.text || servicesError}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setServiceFeedback(null)}
+                  className="text-current opacity-70 hover:opacity-100 cursor-pointer"
+                  aria-label="Cerrar aviso"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
             {showAddService && (
               <form ref={addSvcFormRef} onSubmit={handleCreateNewService} className="glass-card-gold rounded-2xl p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                 <div className="sm:col-span-2">
@@ -2299,6 +2443,16 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                     placeholder="350"
                     value={newSvcPrice}
                     onChange={e => setNewSvcPrice(e.target.value)}
+                    className="w-full glass-input rounded-xl px-3 py-2 text-xs"
+                  />
+                </div>
+                <div className="sm:col-span-2 lg:col-span-4">
+                  <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">Descripción (opcional)</label>
+                  <textarea
+                    rows={2}
+                    placeholder="Describe qué incluye este servicio..."
+                    value={newSvcDescription}
+                    onChange={e => setNewSvcDescription(e.target.value)}
                     className="w-full glass-input rounded-xl px-3 py-2 text-xs"
                   />
                 </div>
@@ -2607,6 +2761,11 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                         <p className="text-xs text-[#8B93A7] mt-1">
                           {svc.durationMinutes} min{svc.bufferMinutes > 0 ? ` · ${svc.bufferMinutes} min entre citas` : ''}
                         </p>
+                        {svc.description && (
+                          <p className="text-[11px] text-[#9AA3B8] mt-1 line-clamp-2 leading-snug">
+                            {svc.description}
+                          </p>
+                        )}
                         {editingCategoryId === svc.id ? (
                           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                             <input
@@ -2725,6 +2884,116 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                       </div>
                     </div>
 
+                    {/* Edición completa inline del servicio */}
+                    {editingServiceId === svc.id && (
+                      <div className="glass-subcard rounded-xl p-3.5 border border-[#D8B25A]/35 space-y-2.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-bold text-[#E8C875]">Editar servicio</span>
+                          <button
+                            type="button"
+                            onClick={() => setEditingServiceId(null)}
+                            className="p-1 text-[#8B93A7] hover:text-white cursor-pointer"
+                            title="Cerrar edición"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div className="sm:col-span-2">
+                            <label className="text-[10px] font-medium text-[#9AA3B8] block mb-0.5">Nombre *</label>
+                            <input
+                              type="text"
+                              value={editSvcName}
+                              onChange={e => setEditSvcName(e.target.value)}
+                              className="w-full glass-input rounded-lg px-2.5 py-1.5 text-xs"
+                            />
+                          </div>
+                          <div className="sm:col-span-2">
+                            <label className="text-[10px] font-medium text-[#9AA3B8] block mb-0.5">Descripción</label>
+                            <textarea
+                              rows={2}
+                              value={editSvcDescription}
+                              onChange={e => setEditSvcDescription(e.target.value)}
+                              placeholder="¿Qué incluye este servicio?"
+                              className="w-full glass-input rounded-lg px-2.5 py-1.5 text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[10px] font-medium text-[#9AA3B8] block mb-0.5">Precio (MXN)</label>
+                            <input
+                              type="number"
+                              min={0}
+                              value={editSvcPrice}
+                              onChange={e => setEditSvcPrice(e.target.value)}
+                              className="w-full glass-input rounded-lg px-2.5 py-1.5 text-xs tabular-nums"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[10px] font-medium text-[#9AA3B8] block mb-0.5">Categoría</label>
+                            <input
+                              type="text"
+                              list="b2b-service-categories-list"
+                              value={editSvcCategory}
+                              onChange={e => setEditSvcCategory(e.target.value)}
+                              className="w-full glass-input rounded-lg px-2.5 py-1.5 text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[10px] font-medium text-[#9AA3B8] block mb-0.5">Duración (min)</label>
+                            <input
+                              type="number"
+                              min={5}
+                              value={editSvcDuration}
+                              onChange={e => setEditSvcDuration(e.target.value)}
+                              className="w-full glass-input rounded-lg px-2.5 py-1.5 text-xs tabular-nums"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[10px] font-medium text-[#9AA3B8] block mb-0.5">Tiempo entre citas (min)</label>
+                            <input
+                              type="number"
+                              min={0}
+                              value={editSvcBuffer}
+                              onChange={e => setEditSvcBuffer(e.target.value)}
+                              className="w-full glass-input rounded-lg px-2.5 py-1.5 text-xs tabular-nums"
+                            />
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-end gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => setEditingServiceId(null)}
+                            className="px-3 py-1.5 rounded-lg btn-glass text-[11px] font-semibold text-[#8B93A7] cursor-pointer"
+                          >
+                            Cancelar
+                          </button>
+                          <button
+                            type="button"
+                            disabled={savingServices || !editSvcName.trim()}
+                            onClick={async () => {
+                              if (guardDemo()) return
+                              const ok = await updateServiceOptions(svc.id, {
+                                name: editSvcName,
+                                description: editSvcDescription,
+                                price: Number(editSvcPrice),
+                                durationMinutes: Number(editSvcDuration),
+                                bufferMinutes: Number(editSvcBuffer),
+                                category: editSvcCategory,
+                              })
+                              if (ok) {
+                                setEditingServiceId(null)
+                                setServiceFeedback({ type: 'ok', text: `Servicio "${editSvcName.trim()}" actualizado.` })
+                                window.setTimeout(() => setServiceFeedback(null), 3500)
+                              }
+                            }}
+                            className="px-3.5 py-1.5 rounded-lg btn-gold text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                          >
+                            {savingServices ? 'Guardando...' : 'Guardar cambios'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
                     {/* Nivel inferior: Precio + Acciones sin solapamiento */}
                     <div className="pt-3 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
                       {editingPriceId === svc.id ? (
@@ -2817,6 +3086,52 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                           }`}
                         >
                           {svc.isActive !== false ? 'Activo' : 'Pausado'}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (guardDemo()) return
+                            if (editingServiceId === svc.id) {
+                              setEditingServiceId(null)
+                              return
+                            }
+                            setEditingServiceId(svc.id)
+                            setEditSvcName(svc.name)
+                            setEditSvcDescription(svc.description || '')
+                            setEditSvcPrice(String(svc.price))
+                            setEditSvcDuration(String(svc.durationMinutes))
+                            setEditSvcBuffer(String(svc.bufferMinutes ?? 10))
+                            setEditSvcCategory(svc.category || 'General')
+                          }}
+                          className="text-[11px] font-semibold px-2.5 py-1 rounded-lg btn-glass text-[#E8C875] flex items-center gap-1 cursor-pointer"
+                          title="Editar nombre, descripción, precio y duración"
+                        >
+                          <Pencil className="w-3 h-3" />
+                          <span>Editar</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={savingServices}
+                          onClick={async () => {
+                            if (guardDemo()) return
+                            if (!window.confirm(`¿Eliminar el servicio "${svc.name}"? Si tiene citas previas, se pausará automáticamente para proteger tu historial.`)) return
+                            const res = await deleteService(svc.id)
+                            if (res.ok && res.mode === 'deactivated') {
+                              setServiceFeedback({ type: 'warn', text: res.message || 'Servicio pausado por tener citas previas.' })
+                            } else if (res.ok && res.mode === 'deleted') {
+                              setServiceFeedback({ type: 'ok', text: `Servicio "${svc.name}" eliminado.` })
+                            } else if (!res.ok) {
+                              setServiceFeedback({ type: 'warn', text: res.message || 'No pudimos eliminar el servicio.' })
+                            }
+                            window.setTimeout(() => setServiceFeedback(null), 5000)
+                          }}
+                          className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 text-rose-300 flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                          title="Eliminar servicio"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          <span>Eliminar</span>
                         </button>
                       </div>
                     </div>
@@ -3060,10 +3375,11 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                               setEditStaffRole(sp.role)
                               setEditStaffPin(sp.pin || '1234')
                             }}
-                            className="p-2 rounded-lg bg-white/[0.06] text-[#9AA3B8] hover:text-white cursor-pointer"
+                            className="px-2.5 py-2 rounded-lg bg-white/[0.06] text-[#C7CFDF] hover:text-white text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
                             title="Editar"
                           >
                             <Pencil className="w-3.5 h-3.5" />
+                            <span>Editar</span>
                           </button>
                           <button
                             type="button"
@@ -3072,10 +3388,11 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                                 void deactivateStaffMember(sp.id)
                               }
                             }}
-                            className="p-2 rounded-lg bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 cursor-pointer"
+                            className="px-2.5 py-2 rounded-lg bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 border border-rose-400/30 text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
                             title="Desactivar especialista"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
+                            <span>Baja</span>
                           </button>
                         </>
                       )}

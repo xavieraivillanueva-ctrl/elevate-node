@@ -128,6 +128,10 @@ export function useManageServices(businessId?: string) {
   const updateServiceOptions = async (
     serviceId: string,
     opts: {
+      name?: string
+      description?: string
+      price?: number
+      durationMinutes?: number
       category?: string
       bufferMinutes?: number
       isVip?: boolean
@@ -139,15 +143,25 @@ export function useManageServices(businessId?: string) {
       galleryUrls?: ServiceMediaItem[]
     }
   ) => {
+    const cleanName = opts.name !== undefined ? opts.name.trim() : undefined
+    if (cleanName !== undefined && !cleanName) {
+      setError('El nombre del servicio no puede quedar vacío.')
+      return false
+    }
     setSaving(true)
+    setError(null)
     try {
       const payload: Record<string, any> = {}
       const normalizedCat = opts.category !== undefined ? (opts.category.trim() || 'General') : undefined
       const normalizedGallery = opts.galleryUrls !== undefined
         ? normalizeServiceGallery(opts.galleryUrls)
         : undefined
+      if (cleanName !== undefined) payload.name = cleanName
+      if (opts.description !== undefined) payload.description = opts.description.trim()
+      if (opts.price !== undefined) payload.price = Math.max(0, Number(opts.price) || 0)
+      if (opts.durationMinutes !== undefined) payload.duration_minutes = Math.max(5, Math.round(Number(opts.durationMinutes) || 30))
       if (normalizedCat !== undefined) payload.category = normalizedCat
-      if (opts.bufferMinutes !== undefined) payload.buffer_minutes = opts.bufferMinutes
+      if (opts.bufferMinutes !== undefined) payload.buffer_minutes = Math.max(0, Math.round(Number(opts.bufferMinutes) || 0))
       if (opts.isVip !== undefined) payload.is_vip = opts.isVip
       if (opts.serviceKind !== undefined) payload.service_kind = opts.serviceKind
       if (opts.parentServiceId !== undefined) payload.parent_service_id = opts.parentServiceId || null
@@ -172,6 +186,11 @@ export function useManageServices(businessId?: string) {
             ? {
                 ...s,
                 ...opts,
+                ...(cleanName !== undefined ? { name: cleanName } : {}),
+                ...(opts.description !== undefined ? { description: opts.description.trim() } : {}),
+                ...(opts.price !== undefined ? { price: payload.price } : {}),
+                ...(opts.durationMinutes !== undefined ? { durationMinutes: payload.duration_minutes } : {}),
+                ...(opts.bufferMinutes !== undefined ? { bufferMinutes: payload.buffer_minutes } : {}),
                 ...(normalizedCat !== undefined ? { category: normalizedCat } : {}),
                 ...(normalizedGallery !== undefined
                   ? {
@@ -186,8 +205,47 @@ export function useManageServices(businessId?: string) {
       )
       return true
     } catch (err: any) {
-      setError(err.message)
+      setError(translateUserError(err?.message, 'No pudimos actualizar el servicio.'))
       return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const deleteService = async (
+    serviceId: string
+  ): Promise<{ ok: boolean; mode: 'deleted' | 'deactivated' | 'error'; message?: string }> => {
+    setSaving(true)
+    setError(null)
+    try {
+      const { error: delError } = await supabase
+        .from('services')
+        .delete()
+        .eq('id', serviceId)
+      if (!delError) {
+        setServices(prev => prev.filter(s => s.id !== serviceId))
+        return { ok: true, mode: 'deleted' }
+      }
+      const msg = String(delError.message || '').toLowerCase()
+      const isFkViolation = delError.code === '23503' || msg.includes('foreign key') || msg.includes('appointments_service_id_fkey')
+      if (isFkViolation) {
+        const { error: updErr } = await supabase
+          .from('services')
+          .update({ is_active: false })
+          .eq('id', serviceId)
+        if (updErr) throw updErr
+        setServices(prev => prev.map(s => s.id === serviceId ? { ...s, isActive: false } : s))
+        return {
+          ok: true,
+          mode: 'deactivated',
+          message: 'Este servicio tiene citas en el historial; se pausó y ocultó para conservar tu contabilidad.',
+        }
+      }
+      throw delError
+    } catch (err: any) {
+      const friendly = translateUserError(err?.message, 'No pudimos eliminar el servicio.')
+      setError(friendly)
+      return { ok: false, mode: 'error', message: friendly }
     } finally {
       setSaving(false)
     }
@@ -303,6 +361,7 @@ export function useManageServices(businessId?: string) {
     updateServiceOptions,
     toggleServiceActive,
     createService,
+    deleteService,
     refetch: fetchServices,
   }
 }
