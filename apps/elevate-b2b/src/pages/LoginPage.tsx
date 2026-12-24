@@ -22,7 +22,19 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
   const [mode, setMode] = useState<AuthMode>('login')
   const [businessName, setBusinessName] = useState('')
   const [verticalKey, setVerticalKey] = useState<VerticalKey>('general')
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(() => {
+    try {
+      return (new URLSearchParams(window.location.search).get('email') || '').trim()
+    } catch {
+      return ''
+    }
+  })
+  const [partnerBiz, setPartnerBiz] = useState<{
+    name: string
+    slug: string
+    subtitle?: string | null
+    logoUrl?: string | null
+  } | null>(null)
   const [password, setPassword] = useState('')
   const [showPwd, setShowPwd] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -32,6 +44,34 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
   const [acceptedLegal, setAcceptedLegal] = useState(false)
   const [errorMsg, setErrorMsg] = useState(initialError)
   const [successMsg, setSuccessMsg] = useState('')
+
+  useEffect(() => {
+    let active = true
+    try {
+      const qs = new URLSearchParams(window.location.search)
+      const slug = (qs.get('b') || qs.get('negocio') || '').trim().toLowerCase()
+      if (!slug) return
+      supabase
+        .from('businesses')
+        .select('name, slug, subtitle, theme_config')
+        .eq('slug', slug)
+        .is('archived_at', null)
+        .maybeSingle()
+        .then(({ data }) => {
+          if (!active || !data) return
+          const theme = (data as any).theme_config || {}
+          setPartnerBiz({
+            name: (data as any).name,
+            slug: (data as any).slug,
+            subtitle: (data as any).subtitle || null,
+            logoUrl: typeof theme.logo_url === 'string' && theme.logo_url.trim() ? theme.logo_url.trim() : null,
+          })
+        })
+    } catch {
+      // ignore
+    }
+    return () => { active = false }
+  }, [])
 
   useEffect(() => {
     if (initialError) setErrorMsg(initialError)
@@ -246,13 +286,38 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
             </button>
           </div>
 
+          {/* Personalized Partner Banner (when ?b=<slug> is present) */}
+          {partnerBiz && mode === 'login' && (
+            <div className="mb-5 flex items-center gap-3.5 p-3.5 rounded-2xl bg-gradient-to-r from-[#D8B25A]/15 via-white/[0.04] to-transparent border border-[#D8B25A]/35">
+              {partnerBiz.logoUrl ? (
+                <img
+                  src={partnerBiz.logoUrl}
+                  alt={partnerBiz.name}
+                  className="w-12 h-12 rounded-xl object-cover border border-[#D8B25A]/45 shrink-0 bg-[#0B0C10]"
+                />
+              ) : (
+                <div className="w-12 h-12 rounded-xl bg-[#D8B25A]/20 border border-[#D8B25A]/40 flex items-center justify-center shrink-0">
+                  <Building2 className="w-5 h-5 text-[#D8B25A]" />
+                </div>
+              )}
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#D8B25A]">
+                  Acceso exclusivo para socio
+                </p>
+                <p className="text-base font-bold text-white truncate">
+                  {partnerBiz.name}
+                </p>
+              </div>
+            </div>
+          )}
+
           {/* Heading */}
           <div className="text-center mb-6">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.05] border border-white/[0.09] text-[11px] font-semibold text-[#D8B25A] mb-3">
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>
                 {mode === 'login'
-                  ? 'Acceso para negocios afiliados'
+                  ? (partnerBiz ? `Panel oficial · ${partnerBiz.name}` : 'Acceso para negocios afiliados')
                   : mode === 'register'
                     ? 'Configura tu negocio en un minuto'
                     : 'Recuperación de cuenta'}
@@ -260,14 +325,16 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
             </div>
             <h1 className="text-2xl font-bold text-white tracking-tight">
               {mode === 'login'
-                ? 'Bienvenido de vuelta'
+                ? (partnerBiz ? `Bienvenido, ${partnerBiz.name}` : 'Bienvenido de vuelta')
                 : mode === 'register'
                   ? 'Crea tu cuenta comercial'
                   : 'Restablecer contraseña'}
             </h1>
             <p className="text-xs text-[#9AA3B8] mt-1">
               {mode === 'login'
-                ? 'Ingresa con tu cuenta para administrar tu agenda, equipo y cobros.'
+                ? (partnerBiz
+                    ? 'Ingresa tus credenciales de socio para administrar tu agenda, equipo y cobros.'
+                    : 'Ingresa con tu cuenta para administrar tu agenda, equipo y cobros.')
                 : mode === 'register'
                   ? 'Elige tu giro para adaptar herramientas, vocabulario y reservas a tu medida.'
                   : 'Te enviaremos un enlace seguro a tu correo electrónico.'}
@@ -384,7 +451,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
                   <span className="w-4 h-4 border-2 border-[#FFFFFF] border-t-transparent rounded-full animate-spin" />
                 ) : (
                   <>
-                    <span>Entrar a mi panel</span>
+                    <span>{partnerBiz ? `Entrar a ${partnerBiz.name}` : 'Entrar a mi panel'}</span>
                     <ArrowRight className="w-4 h-4" />
                   </>
                 )}

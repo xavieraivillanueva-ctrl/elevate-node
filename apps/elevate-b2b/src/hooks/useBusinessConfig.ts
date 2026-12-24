@@ -206,8 +206,19 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
       const mapped = (rows || []).map(mapRowToBusinessConfig)
       setLinkedBusinesses(mapped)
 
+      let urlSlug: string | null = null
+      try {
+        const qs = new URLSearchParams(window.location.search)
+        urlSlug = (qs.get('b') || qs.get('negocio') || '').trim().toLowerCase() || null
+      } catch {
+        urlSlug = null
+      }
       const targetId = overrideId || selectedBusinessId || businessId
-      const chosen = (targetId && mapped.find(b => b.id === targetId)) || mapped[0] || null
+      const chosen =
+        (targetId && mapped.find(b => b.id === targetId)) ||
+        (urlSlug && mapped.find(b => (b.slug || '').toLowerCase() === urlSlug)) ||
+        mapped[0] ||
+        null
       setBusiness(chosen)
       if (!chosen) setNeedsSetup(true)
     } catch (err: any) {
