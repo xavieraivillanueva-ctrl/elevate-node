@@ -2,11 +2,12 @@
 import { supabase } from '../lib/supabase'
 import { DEMO_STAFF } from '../data/demoSandbox'
 import { translateUserError } from '../lib/uiUtils'
+import type { StaffScheduleConfig } from '../types'
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const PUBLIC_STAFF_COLS =
   'id, business_id, name, role, status, avatar_url, retention_rate, avg_duration_minutes, ' +
-  'qr_claimed, is_online, is_active, last_seen_at, created_at'
+  'qr_claimed, is_online, is_active, last_seen_at, schedule_config, created_at'
 
 export interface StaffSpecialist {
   id: string
@@ -23,7 +24,7 @@ export interface StaffSpecialist {
   isOnline?: boolean
   isActive?: boolean
   lastSeenAt?: string | null
-  schedule_config?: Record<string, unknown>
+  schedule_config?: StaffScheduleConfig
 }
 
 function mapStaffRow(st: any, creds?: { pin?: string | null; qr_pairing_token?: string | null }): StaffSpecialist {
@@ -42,6 +43,7 @@ function mapStaffRow(st: any, creds?: { pin?: string | null; qr_pairing_token?: 
     isOnline: Boolean(st.is_online),
     isActive: st.is_active !== false,
     lastSeenAt: st.last_seen_at || null,
+    schedule_config: (st.schedule_config || {}) as StaffScheduleConfig,
   }
 }
 

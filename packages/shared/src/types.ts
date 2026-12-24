@@ -285,6 +285,22 @@ export interface Service {
   galleryUrls?: ServiceMediaItem[];
 }
 
+export interface TimeBreak {
+  start: string; // Formato "HH:MM"
+  end: string;   // Formato "HH:MM"
+}
+
+export interface DayScheduleConfig {
+  enabled: boolean;
+  start: string; // Formato "HH:MM"
+  end: string;   // Formato "HH:MM"
+  breaks: TimeBreak[];
+}
+
+export type DayOfWeekIndex = '0' | '1' | '2' | '3' | '4' | '5' | '6';
+
+export type StaffScheduleConfig = Partial<Record<DayOfWeekIndex, DayScheduleConfig>>;
+
 export interface StaffMember {
   id: string;
   businessId: string;
@@ -300,12 +316,12 @@ export interface StaffMember {
   lastSeenAt?: string | null;
   retentionRate?: number;
   avgDurationMinutes?: number;
-  schedule_config?: Record<string, unknown>;
+  schedule_config?: StaffScheduleConfig;
   scheduleBlocks?: ScheduleBlock[];
 }
 
 export interface StaffSpecialist extends StaffMember {
-  schedule_config?: Record<string, unknown>;
+  schedule_config?: StaffScheduleConfig;
 }
 
 export interface ScheduleBlock {
