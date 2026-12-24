@@ -3,7 +3,7 @@ import {
   ArrowLeft, MapPin, Clock, Star, ChevronLeft, ChevronRight, Check, Calendar,
   Loader2, Crown, BellRing, CreditCard, Store, AlertTriangle, Copy,
   Lock, ShieldCheck, Tag, Landmark, Upload, CheckCircle2, Info,
-  Download, Settings2, LayoutGrid, List, Maximize2, Images
+  Download, Settings2, LayoutGrid, List, Maximize2, Images, Users
 } from 'lucide-react'
 import { ElevateLogo } from '../components/ElevateLogo'
 import { CategoryIcon } from '../components/CategoryIcon'
@@ -186,11 +186,15 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   const primaryTextCol = getReadableTextColor(primaryCol)
   const accentTextCol = getReadableTextColor(accentCol)
   const accentOnPrimary = pickContrastingColor(primaryCol, accentCol, primaryTextCol)
-  const hasSingleStaff = biz.staff.length === 1
+  const isMultiStaff = biz.modules_enabled?.multi_staff === true
+  const hasSingleStaff = biz.staff.length === 1 && !isMultiStaff
   const activeSteps: readonly Step[] = hasSingleStaff
     ? ['step1', 'step3', 'step4', 'step5']
     : ['step1', 'step2', 'step3', 'step4', 'step5']
-  const staffTerm = getStaffTerm(biz.category, biz.verticalKey)
+  const staffTerm = (biz.ui_labels?.staff_singular || '').trim() || getStaffTerm(biz.category, biz.verticalKey)
+  const staffPluralLabel = (biz.ui_labels?.staff_plural || '').trim() || (
+    staffTerm.toLowerCase() === 'barbero' ? 'Barberos' : `${staffTerm}s`
+  )
   const catInfo = CATEGORIES.find(c => c.id === (biz.verticalKey || biz.category) || c.dbCategory === biz.category)
 
   const dateSlots = useMemo(
@@ -201,6 +205,10 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   const [selectedService, setSelectedService] = useState<Service | null>(null)
   const [expandedBaseService, setExpandedBaseService] = useState<Service | null>(null)
   const [selectedStaff, setSelectedStaff] = useState<StaffMember | null>(null)
+  const [anyStaffSelected, setAnyStaffSelected] = useState(false)
+  const selectedStaffDisplay = selectedStaff
+    ? selectedStaff.name
+    : (anyStaffSelected ? `Cualquier ${staffTerm.toLowerCase()} disponible` : staffTerm)
   const [pendingManageToken, setPendingManageToken] = useState<string>(() => makeBookingToken())
   const [installPrompt, setInstallPrompt] = useState<any>(() =>
     typeof window !== 'undefined' ? (window as any).__elevateInstallPrompt || null : null
@@ -383,7 +391,8 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
 
   const advanceFromService = (svc: Service) => {
     setSelectedService(svc)
-    if (biz.staff.length === 1) {
+    if (hasSingleStaff) {
+      setAnyStaffSelected(false)
       setSelectedStaff(biz.staff[0])
       setSelectedTime(null)
       setStep('step3')
@@ -535,7 +544,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   } = useAvailability({
     businessId: biz.id,
     dateStr: selectedSlot?.fullDateStr,
-    specialistId: selectedStaff?.id,
+    specialistId: anyStaffSelected ? undefined : selectedStaff?.id,
     workingHours: biz.workingHours,
     durationMinutes: selectedService?.durationMinutes || 45,
     bufferMinutes: selectedService?.bufferMinutes ?? 15,
@@ -549,6 +558,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
     setSelectedService(null)
     setExpandedBaseService(null)
     setSelectedStaff(null)
+    setAnyStaffSelected(false)
     setSelectedTime(null)
     setSlotConflictMsg(null)
     setShowWaitlistForm(false)
@@ -624,7 +634,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   }
 
   const handleConfirmPayAtVenue = async () => {
-    if (!selectedService || !selectedStaff || !selectedTime) return
+    if (!selectedService || (!selectedStaff && !anyStaffSelected) || !selectedTime) return
     if (clientName.trim().length < 2 || clientPhone.replace(/\D/g, '').length < 10) {
       setSlotConflictMsg('Por favor ingresa tu nombre completo y teléfono válido (10 dígitos).')
       return
@@ -643,7 +653,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
       businessId: biz.id,
       businessSlug: biz.slug,
       serviceId: selectedService.id,
-      specialistId: selectedStaff.id,
+      specialistId: anyStaffSelected ? null : (selectedStaff?.id || null),
       clientId: userId,
       clientName,
       clientPhone,
@@ -663,7 +673,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   }
 
   const handleConfirmSpeiDirect = async () => {
-    if (!selectedService || !selectedStaff || !selectedTime) return
+    if (!selectedService || (!selectedStaff && !anyStaffSelected) || !selectedTime) return
     if (clientName.trim().length < 2 || clientPhone.replace(/\D/g, '').length < 10) {
       setSlotConflictMsg('Por favor ingresa tu nombre completo y teléfono válido (10 dígitos).')
       return
@@ -706,7 +716,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
         businessId: biz.id,
         businessSlug: biz.slug,
         serviceId: selectedService.id,
-        specialistId: selectedStaff.id,
+        specialistId: anyStaffSelected ? null : (selectedStaff?.id || null),
         clientId: userId,
         clientName,
         clientPhone,
@@ -1238,10 +1248,10 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                 <div className="glass-card-light rounded-2xl p-6 text-center space-y-3">
                   <AlertTriangle className="w-8 h-8 text-amber-600 mx-auto" />
                   <p className="text-sm font-bold text-[#0A1628]">
-                    Sin {staffTerm.toLowerCase()}s disponibles en este momento
+                    Sin {staffPluralLabel.toLowerCase()} disponibles en este momento
                   </p>
                   <p className="text-xs text-[#5C6D85]">
-                    Este estudio aún no ha publicado especialistas activas para reservar en línea.
+                    Aún no hay {staffPluralLabel.toLowerCase()} disponibles para reservar en línea.
                   </p>
                   <button
                     type="button"
@@ -1253,14 +1263,38 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                 </div>
               ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {isMultiStaff && (
+                  <button
+                    type="button"
+                    onClick={() => { setAnyStaffSelected(true); setSelectedStaff(null); setSelectedTime(null); setStep('step3') }}
+                    className={`card-hover glass-card-light rounded-2xl p-4 text-center transition cursor-pointer col-span-2 sm:col-span-3 flex flex-col sm:flex-row items-center justify-center gap-3 ${
+                      anyStaffSelected ? 'border-[#0A1628] ring-2 ring-[#D8B25A]/50' : ''
+                    }`}
+                  >
+                    <div
+                      className="w-12 h-12 rounded-full flex items-center justify-center shrink-0 shadow-sm"
+                      style={{ backgroundColor: primaryCol, color: accentCol }}
+                    >
+                      <Users className="w-5 h-5" />
+                    </div>
+                    <div className="text-center sm:text-left">
+                      <p className="text-sm font-bold text-[#0A1628] leading-tight">
+                        Cualquier {staffTerm.toLowerCase()} disponible
+                      </p>
+                      <p className="text-[11px] text-[#5C6D85] mt-0.5">
+                        Asignación automática al próximo turno libre
+                      </p>
+                    </div>
+                  </button>
+                )}
                 {biz.staff.map(sp => {
                   const st = statusConfig[sp.status] || statusConfig.disponible
                   return (
                     <button
                       key={sp.id}
-                      onClick={() => { setSelectedStaff(sp); setSelectedTime(null); setStep('step3') }}
+                      onClick={() => { setAnyStaffSelected(false); setSelectedStaff(sp); setSelectedTime(null); setStep('step3') }}
                       className={`card-hover glass-card-light rounded-2xl p-4 text-center transition cursor-pointer ${
-                        selectedStaff?.id === sp.id ? 'border-[#0A1628]' : ''
+                        !anyStaffSelected && selectedStaff?.id === sp.id ? 'border-[#0A1628]' : ''
                       }`}
                     >
                       {sp.avatarUrl ? (
@@ -1457,7 +1491,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
 
               <div className="glass-card-light rounded-2xl p-4 space-y-2">
                 <p className="text-xs font-bold text-[#5C6D85] uppercase tracking-wider">Resumen de tu cita</p>
-                <div className="flex justify-between text-sm"><span className="text-[#5C6D85]">{staffTerm}</span><span className="font-bold text-[#0A1628]">{selectedStaff?.name}</span></div>
+                <div className="flex justify-between text-sm"><span className="text-[#5C6D85]">{staffTerm}</span><span className="font-bold text-[#0A1628]">{selectedStaffDisplay}</span></div>
                 <div className="flex justify-between text-sm"><span className="text-[#5C6D85]">Servicio</span><span className="font-bold text-[#0A1628]">{selectedService?.name}</span></div>
                 <div className="flex justify-between text-sm"><span className="text-[#5C6D85]">Fecha</span><span className="font-bold text-[#0A1628]">{selectedSlot.dayName} {selectedSlot.dayNumber} {selectedSlot.monthName} · {selectedTime} hrs</span></div>
                 <div className="h-px bg-[#0A1628]/8 my-1" />
@@ -1846,7 +1880,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                     appointmentDetails={{
                       businessId: biz.id,
                       serviceId: selectedService.id,
-                      specialistId: selectedStaff?.id,
+                      specialistId: anyStaffSelected ? undefined : selectedStaff?.id,
                       clientId: userId,
                       clientName,
                       clientPhone,
@@ -1858,7 +1892,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                     isSubmitting={bookingState === 'loading'}
                     onError={(err) => setSlotConflictMsg(err)}
                     onSuccess={async (paymentIntentId, actualCaptureMode: PaymentCaptureMode) => {
-                      if (!selectedStaff || !selectedTime) return
+                      if ((!selectedStaff && !anyStaffSelected) || !selectedTime) return
                       const paidAmt = hasRequiredDeposit ? depositAmount : selectedService.price
                       const remAmt = hasRequiredDeposit ? remainingBalance : 0
                       const nextPayStatus = actualCaptureMode === 'manual' ? 'authorized' : 'captured'
@@ -1866,7 +1900,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                         businessId: biz.id,
                         businessSlug: biz.slug,
                         serviceId: selectedService.id,
-                        specialistId: selectedStaff.id,
+                        specialistId: anyStaffSelected ? null : (selectedStaff?.id || null),
                         clientId: userId,
                         clientName,
                         clientPhone,
@@ -1969,7 +2003,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
 
               <div className="w-full glass-card-light rounded-2xl p-5 text-left space-y-3">
                 <div className="flex justify-between text-sm"><span className="text-[#5C6D85]">Negocio</span><span className="font-bold text-[#0A1628]">{biz.name}</span></div>
-                <div className="flex justify-between text-sm"><span className="text-[#5C6D85]">{staffTerm}</span><span className="font-bold text-[#0A1628]">{selectedStaff?.name}</span></div>
+                <div className="flex justify-between text-sm"><span className="text-[#5C6D85]">{staffTerm}</span><span className="font-bold text-[#0A1628]">{selectedStaffDisplay}</span></div>
                 <div className="flex justify-between text-sm"><span className="text-[#5C6D85]">Servicio</span><span className="font-bold text-[#0A1628]">{selectedService?.name}</span></div>
                 <div className="flex justify-between text-sm"><span className="text-[#5C6D85]">Fecha</span><span className="font-bold text-[#0A1628]">{selectedSlot.dayName} {selectedSlot.dayNumber} {selectedSlot.monthName} · {selectedTime} hrs</span></div>
                 <div className="flex justify-between items-start gap-4 text-sm">
@@ -2036,7 +2070,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                     onClick={() => downloadAppointmentICS({
                       businessName: biz.name,
                       serviceName: selectedService.name,
-                      specialistName: selectedStaff?.name,
+                      specialistName: selectedStaffDisplay,
                       dateStr: selectedSlot.fullDateStr,
                       timeSlot: selectedTime,
                       durationMinutes: selectedService.durationMinutes,

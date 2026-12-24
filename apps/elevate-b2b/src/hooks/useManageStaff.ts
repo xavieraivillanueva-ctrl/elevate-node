@@ -330,6 +330,29 @@ export function useManageStaff(businessId?: string) {
     }
   }
 
+  const updateStaffSchedule = async (staffId: string, scheduleConfig: StaffScheduleConfig) => {
+    if (businessId === 'demo-sandbox') {
+      setStaff(prev => prev.map(s => (s.id === staffId ? { ...s, schedule_config: scheduleConfig } : s)))
+      return true
+    }
+    setSaving(true)
+    setError(null)
+    try {
+      const { error: updateError } = await supabase
+        .from('staff_specialists')
+        .update({ schedule_config: scheduleConfig })
+        .eq('id', staffId)
+      if (updateError) throw updateError
+      setStaff(prev => prev.map(s => (s.id === staffId ? { ...s, schedule_config: scheduleConfig } : s)))
+      return true
+    } catch (err: any) {
+      setError(translateUserError(err?.message))
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return {
     staff,
     loading,
@@ -339,6 +362,7 @@ export function useManageStaff(businessId?: string) {
     updateStaffAvatar,
     addStaffMember,
     updateStaffMember,
+    updateStaffSchedule,
     deactivateStaffMember,
     regenerateStaffQr,
     endStaffShiftByManager,

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react'
 import {
-  Bell, Calendar, CheckCircle2, Clock, Delete, Loader2, LogOut,
+  Bell, Calendar, CheckCircle2, ChevronDown, ChevronUp, Clock, Delete, FileText, Loader2, LogOut,
   Play, RefreshCw, ShieldCheck, Camera, Banknote, AlertTriangle
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
@@ -40,6 +40,9 @@ interface StaffAppt {
   remaining_balance: number
   service_name: string
   duration_minutes: number
+  technical_notes?: string | null
+  total_visits?: number
+  last_visit_at?: string | null
 }
 
 interface StaffNotif {
@@ -116,6 +119,7 @@ export const StaffMobilePortal: React.FC<StaffMobilePortalProps> = ({
   const [loadingFeed, setLoadingFeed] = useState(false)
   const [actionBusyId, setActionBusyId] = useState<string | null>(null)
   const [uploadingPhoto, setUploadingPhoto] = useState(false)
+  const [expandedNotesId, setExpandedNotesId] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const photoInputRef = useRef<HTMLInputElement>(null)
 
@@ -593,6 +597,58 @@ export const StaffMobilePortal: React.FC<StaffMobilePortalProps> = ({
                       <span>Anticipo SPEI en revisión por el propietario.</span>
                     </div>
                   )}
+
+                  {/* Ficha colapsable de historial y preferencias del cliente */}
+                  {(() => {
+                    const hasNotes = Boolean(a.technical_notes && a.technical_notes.trim().length > 0)
+                    const visits = Number(a.total_visits || 0)
+                    const isExpanded = expandedNotesId === a.id
+                    const lastVisitFormatted = a.last_visit_at
+                      ? new Date(a.last_visit_at).toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' })
+                      : null
+                    return (
+                      <div className="rounded-xl bg-white/[0.03] border border-white/[0.08] overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() => setExpandedNotesId(prev => (prev === a.id ? null : a.id))}
+                          className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-white/[0.03] transition cursor-pointer"
+                        >
+                          <span className="flex items-center gap-1.5 text-[11px] font-semibold text-[#C7CFDF] min-w-0">
+                            <FileText className={`w-3.5 h-3.5 shrink-0 ${hasNotes ? 'text-[#D8B25A]' : 'text-[#8B93A7]'}`} />
+                            <span className="truncate">
+                              Ficha del cliente · {visits > 0 ? `${visits} ${visits === 1 ? 'visita' : 'visitas'}` : 'Cliente nuevo'}
+                            </span>
+                            {hasNotes && (
+                              <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-[#D8B25A]/20 text-[#F4D584] border border-[#D8B25A]/35 shrink-0">
+                                Notas
+                              </span>
+                            )}
+                          </span>
+                          {isExpanded ? (
+                            <ChevronUp className="w-3.5 h-3.5 text-[#8B93A7] shrink-0" />
+                          ) : (
+                            <ChevronDown className="w-3.5 h-3.5 text-[#8B93A7] shrink-0" />
+                          )}
+                        </button>
+                        {isExpanded && (
+                          <div className="px-3 pb-3 pt-1 border-t border-white/[0.06] space-y-2 text-[11px]">
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[#9AA3B8]">
+                              <span>Visitas previas: <strong className="text-white">{visits}</strong></span>
+                              <span>Última visita: <strong className="text-white">{lastVisitFormatted || 'Primera cita'}</strong></span>
+                            </div>
+                            <div className="rounded-lg bg-black/25 border border-white/[0.06] p-2.5">
+                              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#D8B25A] mb-1">
+                                Preferencias / notas técnicas
+                              </p>
+                              <p className={`text-xs leading-relaxed whitespace-pre-line ${hasNotes ? 'text-[#E5E9F2]' : 'text-[#8B93A7] italic'}`}>
+                                {hasNotes ? a.technical_notes : 'Sin notas técnicas registradas aún.'}
+                              </p>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })()}
 
                   {a.status === 'confirmada' && a.payment_status !== 'pending_spei' && (
                     <button

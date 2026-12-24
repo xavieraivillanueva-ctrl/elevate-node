@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '../lib/supabase'
-import { DEFAULT_WORKING_HOURS, getDefaultVerticalModules, type DepositType, type MediaType, type VerticalKey, type VerticalModulesConfig, type WorkingHours } from '../types'
+import { DEFAULT_WORKING_HOURS, getDefaultVerticalModules, type BusinessModulesEnabled, type BusinessUiLabels, type DepositType, type MediaType, type VerticalKey, type VerticalModulesConfig, type WorkingHours } from '../types'
 import { getVerticalPersonality } from '../data/verticalPersonalities'
 import { translateUserError } from '../lib/uiUtils'
 import { DEMO_BUSINESS } from '../data/demoSandbox'
@@ -30,6 +30,8 @@ export interface BusinessConfig {
   mapsUrl?: string | null
   archivedAt?: string | null
   enabledModules?: Partial<VerticalModulesConfig>
+  modulesEnabled?: BusinessModulesEnabled
+  uiLabels?: BusinessUiLabels
   schedule: string
   isOpen: boolean
   clabePayout?: string
@@ -71,7 +73,7 @@ export interface BusinessConfig {
 
 const B2B_BUSINESS_COLS =
   'id, name, slug, type, subtitle, address, city, latitude, longitude, maps_url, archived_at, ' +
-  'enabled_modules, schedule, is_open, platform_suspended, clabe_payout, theme_config, working_hours, ' +
+  'enabled_modules, modules_enabled, ui_labels, schedule, is_open, platform_suspended, clabe_payout, theme_config, working_hours, ' +
   'allow_pay_at_venue, deposit_type, deposit_value, cancellation_window_hours, ' +
   'booking_fee_amount, booking_fee_payer, maintenance_plan, maintenance_fee_per_booking, ' +
   'monthly_fixed_fee, setup_total_amount, setup_paid_amount, setup_installment_per_booking, ' +
@@ -96,6 +98,14 @@ function mapRowToBusinessConfig(data: any): BusinessConfig {
     mapsUrl: data.maps_url || theme.maps_url || null,
     archivedAt: data.archived_at || null,
     enabledModules: data.enabled_modules && typeof data.enabled_modules === 'object' ? data.enabled_modules : getDefaultVerticalModules(personality.id),
+    modulesEnabled: {
+      multi_staff: Boolean(data.modules_enabled?.multi_staff),
+      walk_ins: Boolean(data.modules_enabled?.walk_ins),
+      retail_pos: Boolean(data.modules_enabled?.retail_pos),
+      commissions: Boolean(data.modules_enabled?.commissions),
+      tech_notes: data.modules_enabled?.tech_notes !== false,
+    },
+    uiLabels: data.ui_labels && typeof data.ui_labels === 'object' ? data.ui_labels : {},
     schedule: data.schedule,
     isOpen: Boolean(data.is_open),
     clabePayout: data.clabe_payout,

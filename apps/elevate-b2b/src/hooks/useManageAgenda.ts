@@ -53,6 +53,7 @@ export interface B2BAppointment {
   finalSpeiReceiptUrl?: string | null
   finalAmountPaid: number
   noshowAutoCapturedAt?: string | null
+  isWalkIn?: boolean
   paymentStatus: ExtendedPaymentStatus
   status: B2BAppointmentStatus
   createdAt: string
@@ -95,7 +96,7 @@ export function useManageAgenda(businessId?: string) {
             payment_method, payment_capture_mode, spei_payment_option, stripe_payment_intent_id,
             spei_receipt_url, spei_hold_expires_at, credit_applied_amount,
             final_payment_status, final_payment_method, final_spei_receipt_url, final_amount_paid,
-            noshow_auto_captured_at,
+            noshow_auto_captured_at, is_walk_in,
             payment_status, status, created_at,
             services ( name, duration_minutes, buffer_minutes ),
             staff_specialists ( name )
@@ -161,6 +162,7 @@ export function useManageAgenda(businessId?: string) {
           finalSpeiReceiptUrl: a.final_spei_receipt_url || null,
           finalAmountPaid: Number(a.final_amount_paid || 0),
           noshowAutoCapturedAt: a.noshow_auto_captured_at || null,
+          isWalkIn: Boolean(a.is_walk_in),
           paymentStatus: (a.payment_status || 'pendiente') as ExtendedPaymentStatus,
           status: (a.status || 'confirmada') as B2BAppointmentStatus,
           createdAt: a.created_at,
@@ -564,6 +566,69 @@ export function useManageAgenda(businessId?: string) {
     }
   }
 
+  const createWalkInAppointment = async (payload: {
+    clientName: string
+    clientPhone?: string
+    serviceId: string
+    specialistId: string
+    price: number
+    paymentMethod: 'cash' | 'venue'
+    markPaidNow: boolean
+  }) => {
+    if (!businessId || businessId === 'demo-sandbox' || !UUID_REGEX.test(businessId)) {
+      setError('Esta acción requiere sesión real en tu negocio.')
+      return false
+    }
+    setSaving(true)
+    setError(null)
+    try {
+      const now = new Date()
+      const mxDate = now.toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' })
+      const mxTime = now.toLocaleTimeString('en-GB', {
+        timeZone: 'America/Mexico_City',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }).slice(0, 5)
+      const nowIso = now.toISOString()
+      const cleanPrice = Math.max(0, Number(payload.price || 0))
+      const cleanPhone = (payload.clientPhone || '').replace(/\D/g, '')
+      const insertPayload: Record<string, any> = {
+        business_id: businessId,
+        service_id: payload.serviceId,
+        specialist_id: payload.specialistId,
+        client_name: payload.clientName.trim() || 'Cliente Walk-in',
+        client_phone: cleanPhone.length >= 10 ? cleanPhone : '0000000000',
+        appointment_date: mxDate,
+        time_slot: mxTime,
+        total_price: cleanPrice,
+        deposit_paid_amount: 0,
+        service_fee_amount: 0,
+        remaining_balance: payload.markPaidNow ? 0 : cleanPrice,
+        payment_method: payload.paymentMethod,
+        payment_capture_mode: 'none',
+        is_walk_in: true,
+        payment_status: payload.markPaidNow ? 'pagado' : 'en_local',
+        final_payment_status: payload.markPaidNow ? 'paid' : 'none',
+        final_payment_method: payload.markPaidNow ? 'cash' : null,
+        final_amount_paid: payload.markPaidNow ? cleanPrice : 0,
+        status: payload.markPaidNow ? 'completada' : 'en_curso',
+        checked_in_at: nowIso,
+        completed_at: payload.markPaidNow ? nowIso : null,
+      }
+
+      const { error: insertErr } = await supabase.from('appointments').insert(insertPayload)
+      if (insertErr) throw insertErr
+      await fetchAll()
+      return true
+    } catch (err: any) {
+      setError(translateUserError(err?.message, 'No se pudo registrar el turno express.'))
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return {
     appointments,
     blockedSlots,
@@ -579,6 +644,7 @@ export function useManageAgenda(businessId?: string) {
     confirmFinalPaymentAndComplete,
     rejectFinalSpeiReceipt,
     rescheduleAppointmentB2B,
+    createWalkInAppointment,
     createBlockedSlot,
     createBlockedSlotsBatch,
     deleteBlockedSlot,

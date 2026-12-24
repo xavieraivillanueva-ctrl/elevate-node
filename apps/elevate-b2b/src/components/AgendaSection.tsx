@@ -3,10 +3,12 @@ import {
   Calendar, Clock, Ban, BellRing, Check, Play, XCircle,
   RefreshCw, Loader2, User, Copy, CheckCircle2, FileText,
   UserX, CalendarClock, X, Landmark, ExternalLink, Lock, Phone, AlertTriangle,
-  Banknote, Send, ChevronLeft, ChevronRight, Unlock
+  Banknote, Send, ChevronLeft, ChevronRight, Unlock, Zap
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useManageAgenda, type B2BAppointment } from '../hooks/useManageAgenda'
+import type { ServiceItem } from '../hooks/useManageServices'
+import { WalkInModal } from './WalkInModal'
 import {
   AgendaCalendar,
   MiniMonthPickerB2B,
@@ -28,6 +30,8 @@ interface AgendaSectionProps {
   businessName: string
   businessSlug: string
   staff: StaffSpecialist[]
+  services?: ServiceItem[]
+  walkInsEnabled?: boolean
   personality: VerticalPersonality
   workingHours?: WorkingHours
   maxAdvanceBookingDays?: number
@@ -112,6 +116,8 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
   businessName,
   businessSlug,
   staff,
+  services = [],
+  walkInsEnabled = false,
   personality,
   workingHours,
   maxAdvanceBookingDays = 30,
@@ -133,6 +139,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
     confirmFinalPaymentAndComplete,
     rejectFinalSpeiReceipt,
     rescheduleAppointmentB2B,
+    createWalkInAppointment,
     createBlockedSlot,
     createBlockedSlotsBatch,
     deleteBlockedSlot,
@@ -146,6 +153,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
   const [dateScope, setDateScope] = useState<AgendaDateScope>('semana')
   const [specialistFilter, setSpecialistFilter] = useState<string>('all')
   const [copiedLink, setCopiedLink] = useState(false)
+  const [showWalkInModal, setShowWalkInModal] = useState(false)
   const [demoNotice, setDemoNotice] = useState<string | null>(null)
 
   const [rescheduleTarget, setRescheduleTarget] = useState<B2BAppointment | null>(null)
@@ -482,6 +490,22 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          {walkInsEnabled && (
+            <button
+              type="button"
+              onClick={() => {
+                if (isDemoMode) {
+                  setDemoNotice('Estás en la vista de demostración. Inicia sesión para registrar turnos express.')
+                  return
+                }
+                setShowWalkInModal(true)
+              }}
+              className="px-3.5 py-2 rounded-xl btn-gold text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Zap className="w-4 h-4" />
+              <span>+ Walk-in / Turno Express</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={handleCopyBookingLink}
@@ -786,6 +810,12 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                             {appt.paymentStatus === 'authorized' && <Lock className="w-2.5 h-2.5" />}
                             <span>{payBadge.label}</span>
                           </span>
+                          {appt.isWalkIn && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#D8B25A]/15 text-[#F4D584] border border-[#D8B25A]/40 flex items-center gap-1">
+                              <Zap className="w-2.5 h-2.5" />
+                              <span>Walk-in</span>
+                            </span>
+                          )}
                           {minsPastStart >= 0 && minsPastStart <= 30 && (
                             <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-500/18 text-rose-300 border border-rose-400/35 flex items-center gap-1">
                               <Clock className="w-3 h-3" />
@@ -1475,6 +1505,17 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
             ))
           )}
         </div>
+      )}
+
+      {showWalkInModal && walkInsEnabled && (
+        <WalkInModal
+          services={services}
+          staff={staff}
+          staffSingular={personality.staffSingular}
+          saving={saving}
+          onClose={() => setShowWalkInModal(false)}
+          onSubmit={createWalkInAppointment}
+        />
       )}
     </div>
   )

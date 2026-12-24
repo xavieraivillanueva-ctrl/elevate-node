@@ -14,7 +14,7 @@ export function useLiveBusiness(identifier: string = 'dary-lashes') {
 
         const PUBLIC_BUSINESS_COLS =
           'id, name, slug, type, subtitle, address, city, latitude, longitude, maps_url, archived_at, ' +
-          'enabled_modules, schedule, is_open, platform_suspended, theme_config, working_hours, ' +
+          'enabled_modules, modules_enabled, ui_labels, schedule, is_open, platform_suspended, theme_config, working_hours, ' +
           'allow_pay_at_venue, deposit_type, deposit_value, cancellation_window_hours, ' +
           'booking_fee_amount, booking_fee_payer, min_advance_booking_hours, max_advance_booking_days, ' +
           'noshow_grace_minutes, card_enabled, spei_hold_minutes, spei_enabled, ' +
@@ -168,6 +168,14 @@ export function useLiveBusiness(identifier: string = 'dary-lashes') {
           mapsUrl: bizData.maps_url || theme.maps_url || null,
           archivedAt: bizData.archived_at || null,
           enabledModules: bizData.enabled_modules && typeof bizData.enabled_modules === 'object' ? bizData.enabled_modules : {},
+          modules_enabled: {
+            multi_staff: Boolean(bizData.modules_enabled?.multi_staff),
+            walk_ins: Boolean(bizData.modules_enabled?.walk_ins),
+            retail_pos: Boolean(bizData.modules_enabled?.retail_pos),
+            commissions: Boolean(bizData.modules_enabled?.commissions),
+            tech_notes: bizData.modules_enabled?.tech_notes !== false,
+          },
+          ui_labels: bizData.ui_labels && typeof bizData.ui_labels === 'object' ? bizData.ui_labels : {},
           schedule: bizData.schedule || 'Lun a Sáb: 10:00 – 20:00',
           isOpen: Boolean(bizData.is_open),
           rating: Number(theme.rating || 5.0),

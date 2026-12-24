@@ -8,7 +8,7 @@ import {
   Smartphone, Pencil, Upload, Plus, Globe, PauseCircle, Rocket, Camera, X,
   Palette, Image as ImageIcon, MousePointerClick, Copy, Crown, Menu, Landmark,
   TrendingUp, Activity, Building2, ArrowRight, Lock, Unlock, QrCode, Navigation,
-  Trash2, ShieldCheck, Sparkles, Tag
+  Trash2, ShieldCheck, Sparkles, Tag, CalendarClock
 } from 'lucide-react'
 import { extractPaletteFromFile, extractPaletteFromUrl, type ExtractedPalette } from '../lib/colorExtractor'
 import { QRCodeCanvas } from 'qrcode.react'
@@ -42,6 +42,7 @@ const B2BNotificationCenter = lazy(() => import('../components/B2BNotificationCe
 const BranchesSection = lazy(() => import('../components/BranchesSection').then(m => ({ default: m.BranchesSection })))
 const OwnerPinModal = lazy(() => import('../components/OwnerPinModal').then(m => ({ default: m.OwnerPinModal })))
 const FinanceAccountingSection = lazy(() => import('../components/FinanceAccountingSection').then(m => ({ default: m.FinanceAccountingSection })))
+const StaffScheduleModal = lazy(() => import('../components/StaffScheduleModal').then(m => ({ default: m.StaffScheduleModal })))
 
 type Section = 'cockpit' | 'agenda' | 'clientas' | 'escaparate' | 'servicios' | 'staff' | 'contabilidad' | 'inventario' | 'sucursales' | 'perfil' | 'ajustes'
 
@@ -132,6 +133,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   const [pendingTeamLock, setPendingTeamLock] = useState(false)
   const [pendingSection, setPendingSection] = useState<Section | null>(null)
   const [qrModalStaff, setQrModalStaff] = useState<StaffSpecialist | null>(null)
+  const [scheduleModalStaff, setScheduleModalStaff] = useState<StaffSpecialist | null>(null)
   const [qrCopied, setQrCopied] = useState(false)
   const [editingStaffId, setEditingStaffId] = useState<string | null>(null)
   const [editStaffName, setEditStaffName] = useState('')
@@ -252,6 +254,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     updateStaffAvatar,
     addStaffMember,
     updateStaffMember,
+    updateStaffSchedule,
     deactivateStaffMember,
     regenerateStaffQr,
     endStaffShiftByManager,
@@ -1367,6 +1370,8 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 businessName={business?.name || 'Mi negocio'}
                 businessSlug={business?.slug || ''}
                 staff={dbStaff}
+                services={dbServices}
+                walkInsEnabled={business?.modulesEnabled?.walk_ins === true}
                 personality={personality}
                 workingHours={business?.workingHours}
                 maxAdvanceBookingDays={business?.maxAdvanceBookingDays}
@@ -2503,7 +2508,13 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                       ref={newSvcCatInputRef}
                       type="text"
                       required
-                      placeholder={`Ej. ${personality.defaultServiceCategory}, Cejas, Pestañas Naturales...`}
+                      placeholder={
+                        personality.id === 'barberia'
+                          ? 'Ej. Cortes, Barba, Paquetes VIP...'
+                          : personality.id === 'lashes'
+                            ? 'Ej. Pestañas, Cejas, Lifting...'
+                            : `Ej. ${personality.defaultServiceCategory}, Especiales, Paquetes...`
+                      }
                       value={newSvcCategory}
                       onChange={e => setNewSvcCategory(e.target.value)}
                       className="w-full sm:max-w-sm glass-input rounded-xl px-3 py-2 text-xs"
@@ -3358,6 +3369,17 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                         </>
                       ) : (
                         <>
+                          {business?.modulesEnabled?.multi_staff === true && (
+                            <button
+                              type="button"
+                              onClick={() => setScheduleModalStaff(sp)}
+                              className="px-2.5 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/35 text-sky-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                              title="Configurar turnos y descansos"
+                            >
+                              <CalendarClock className="w-3.5 h-3.5" />
+                              <span>Turnos y descansos</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => setQrModalStaff(sp)}
@@ -3414,6 +3436,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 periodDays={periodDays}
                 onChangePeriodDays={setPeriodDays}
                 inventoryItems={inventoryItems}
+                staff={dbStaff}
                 personality={personality}
                 isDemoMode={isDemoMode}
                 onOpenBankConfig={() => navigateToSection('perfil')}
@@ -3453,6 +3476,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             <Suspense fallback={<div className="py-12 text-center text-xs text-[#8B93A7]">Cargando sucursales...</div>}>
               <BranchesSection
                 activeBusinessId={business?.id || ''}
+                currentVerticalKey={business?.verticalKey}
                 isDemoMode={isDemoMode}
                 onSelectBranch={(id) => {
                   selectBusiness(id)
@@ -4242,6 +4266,20 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {scheduleModalStaff && business?.modulesEnabled?.multi_staff === true && (
+        <Suspense fallback={null}>
+          <StaffScheduleModal
+            staffMember={scheduleModalStaff}
+            saving={savingStaff}
+            onClose={() => setScheduleModalStaff(null)}
+            onSave={async (staffId, cfg) => {
+              if (guardDemo()) return false
+              return updateStaffSchedule(staffId, cfg)
+            }}
+          />
+        </Suspense>
       )}
     </div>
   )

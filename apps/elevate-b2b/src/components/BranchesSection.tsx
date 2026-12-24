@@ -26,6 +26,7 @@ interface LiveBranchRow {
 
 interface BranchesSectionProps {
   activeBusinessId: string
+  currentVerticalKey?: VerticalKey
   isDemoMode?: boolean
   onSelectBranch: (branchId: string) => void
   onCreateBranch: (payload: {
@@ -41,6 +42,7 @@ interface BranchesSectionProps {
 
 export const BranchesSection: React.FC<BranchesSectionProps> = ({
   activeBusinessId,
+  currentVerticalKey,
   isDemoMode,
   onSelectBranch,
   onCreateBranch,
@@ -56,7 +58,7 @@ export const BranchesSection: React.FC<BranchesSectionProps> = ({
   const [newName, setNewName] = useState('')
   const [newAddress, setNewAddress] = useState('')
   const [newCity, setNewCity] = useState('')
-  const [newVertical, setNewVertical] = useState<VerticalKey>('lashes')
+  const [newVertical, setNewVertical] = useState<VerticalKey>(currentVerticalKey || 'general')
   const [creating, setCreating] = useState(false)
 
   const fetchSummary = useCallback(async () => {
@@ -312,7 +314,7 @@ export const BranchesSection: React.FC<BranchesSectionProps> = ({
                   required
                   value={newName}
                   onChange={e => setNewName(e.target.value)}
-                  placeholder="ej. Dary Lashes · San Pedro"
+                  placeholder={`ej. Sucursal Centro · ${selectedPersonality.label}`}
                   className="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm"
                 />
               </div>

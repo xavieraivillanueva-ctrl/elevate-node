@@ -285,3 +285,66 @@ export function exportInventoryValuationCsv(params: {
   const slug = slugifyFilenamePart(businessSlug || businessName)
   downloadCsvForExcel(`elevate-inventario-valuacion-${slug}-${todayStamp()}.csv`, headers, rows)
 }
+
+export interface CommissionCsvRow {
+  specialistName: string
+  appointmentsCount: number
+  grossRevenue: number
+  collectedRevenue: number
+  commissionPct: number
+  commissionPayout: number
+  shopMargin: number
+}
+
+export function exportCommissionsCsv(params: {
+  businessName: string
+  businessSlug?: string
+  dateRangeLabel: string
+  staffLabel: string
+  rows: CommissionCsvRow[]
+}): void {
+  const { businessName, businessSlug, dateRangeLabel, staffLabel, rows } = params
+  const headers = [
+    staffLabel,
+    'Citas Atendidas',
+    'Volumen Bruto (MXN)',
+    'Cobrado Real (MXN)',
+    '% Comisión',
+    `Pago al ${staffLabel} (MXN)`,
+    'Margen Establecimiento (MXN)',
+  ]
+
+  const totals = rows.reduce(
+    (acc, r) => ({
+      count: acc.count + r.appointmentsCount,
+      gross: acc.gross + r.grossRevenue,
+      collected: acc.collected + r.collectedRevenue,
+      payout: acc.payout + r.commissionPayout,
+      margin: acc.margin + r.shopMargin,
+    }),
+    { count: 0, gross: 0, collected: 0, payout: 0, margin: 0 },
+  )
+
+  const body: unknown[][] = rows.map(r => [
+    r.specialistName,
+    r.appointmentsCount,
+    round2(r.grossRevenue),
+    round2(r.collectedRevenue),
+    round2(r.commissionPct),
+    round2(r.commissionPayout),
+    round2(r.shopMargin),
+  ])
+
+  body.push([
+    `TOTAL (${dateRangeLabel})`,
+    totals.count,
+    round2(totals.gross),
+    round2(totals.collected),
+    '',
+    round2(totals.payout),
+    round2(totals.margin),
+  ])
+
+  const slug = slugifyFilenamePart(businessSlug || businessName)
+  downloadCsvForExcel(`elevate-comisiones-${slug}-${todayStamp()}.csv`, headers, body)
+}

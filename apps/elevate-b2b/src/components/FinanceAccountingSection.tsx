@@ -2,12 +2,14 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import {
   Download, FileSpreadsheet, Package, RefreshCw, Search, TrendingUp,
   Wallet, Clock, CheckCircle2, AlertTriangle, Landmark,
-  BarChart3, Users, Sparkles, Filter, Loader2, Check, Calendar, BookOpen,
+  BarChart3, Users, Sparkles, Filter, Loader2, Check, Calendar, BookOpen, Percent,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import type { BusinessConfig } from '../hooks/useBusinessConfig'
 import type { VerticalPersonality } from '../data/verticalPersonalities'
+import type { StaffSpecialist } from '../hooks/useManageStaff'
 import type { BusinessAnalytics, InventoryItem } from '../types'
+import { CommissionsSection } from './CommissionsSection'
 import { DEMO_APPOINTMENTS } from '../data/demoSandbox'
 import {
   exportAccountingLedgerCsv,
@@ -19,7 +21,7 @@ import {
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 type RangePreset = 'today' | '7' | '30' | '90' | 'all' | 'custom'
-type FinanceTab = 'metricas' | 'libro' | 'excel'
+type FinanceTab = 'metricas' | 'libro' | 'excel' | 'comisiones'
 type StatusFilter = 'all' | 'completada' | 'confirmada' | 'en_curso' | 'cancelled_noshow'
 type MethodFilter = 'all' | 'spei' | 'cash' | 'card'
 
@@ -50,6 +52,7 @@ export interface FinanceAccountingSectionProps {
   periodDays: 7 | 30 | 90
   onChangePeriodDays: (days: 7 | 30 | 90) => void
   inventoryItems: InventoryItem[]
+  staff?: StaffSpecialist[]
   personality: VerticalPersonality
   isDemoMode?: boolean
   onOpenBankConfig: () => void
@@ -164,6 +167,7 @@ export const FinanceAccountingSection: React.FC<FinanceAccountingSectionProps> =
   periodDays,
   onChangePeriodDays,
   inventoryItems,
+  staff = [],
   personality,
   isDemoMode = false,
   onOpenBankConfig,
@@ -653,30 +657,39 @@ export const FinanceAccountingSection: React.FC<FinanceAccountingSectionProps> =
       </div>
 
       {/* Navigation Tabs */}
-      <div className="grid grid-cols-3 gap-1.5 glass-subcard p-1.5 rounded-2xl">
-        {([
-          { id: 'metricas', label: 'Gráficos y métricas', shortLabel: 'Métricas', icon: BarChart3 },
-          { id: 'libro', label: `Libro contable (${filteredRecords.length})`, shortLabel: `Libro (${filteredRecords.length})`, icon: BookOpen },
-          { id: 'excel', label: 'Reportes Excel (.csv)', shortLabel: 'Excel', icon: FileSpreadsheet },
-        ] as const).map(tab => {
-          const Icon = tab.icon
-          const active = activeTab === tab.id
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center justify-center gap-1.5 sm:gap-2 px-2 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold transition whitespace-nowrap cursor-pointer ${
-                active ? 'bg-[#D8B25A] text-[#0B0C10]' : 'text-[#9AA3B8] hover:text-white'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5 shrink-0" />
-              <span className="sm:hidden">{tab.shortLabel}</span>
-              <span className="hidden sm:inline">{tab.label}</span>
-            </button>
-          )
-        })}
-      </div>
+      {(() => {
+        const showCommissions = business?.modulesEnabled?.commissions === true
+        const tabs = [
+          { id: 'metricas' as const, label: 'Gráficos y métricas', shortLabel: 'Métricas', icon: BarChart3 },
+          { id: 'libro' as const, label: `Libro contable (${filteredRecords.length})`, shortLabel: `Libro (${filteredRecords.length})`, icon: BookOpen },
+          ...(showCommissions
+            ? [{ id: 'comisiones' as const, label: 'Comisiones', shortLabel: 'Comis.', icon: Percent }]
+            : []),
+          { id: 'excel' as const, label: 'Reportes Excel (.csv)', shortLabel: 'Excel', icon: FileSpreadsheet },
+        ]
+        return (
+          <div className={`grid ${showCommissions ? 'grid-cols-4' : 'grid-cols-3'} gap-1.5 glass-subcard p-1.5 rounded-2xl`}>
+            {tabs.map(tab => {
+              const Icon = tab.icon
+              const active = activeTab === tab.id
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`flex items-center justify-center gap-1.5 sm:gap-2 px-2 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold transition whitespace-nowrap cursor-pointer ${
+                    active ? 'bg-[#D8B25A] text-[#0B0C10]' : 'text-[#9AA3B8] hover:text-white'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span className="sm:hidden">{tab.shortLabel}</span>
+                  <span className="hidden sm:inline">{tab.label}</span>
+                </button>
+              )
+            })}
+          </div>
+        )
+      })()}
 
       {/* TAB 1: Gráficos y métricas */}
       {activeTab === 'metricas' && (
@@ -943,6 +956,19 @@ export const FinanceAccountingSection: React.FC<FinanceAccountingSectionProps> =
             </div>
           )}
         </div>
+      )}
+
+      {/* TAB: Comisiones (solo cuando modules_enabled.commissions === true) */}
+      {activeTab === 'comisiones' && business?.modulesEnabled?.commissions === true && (
+        <CommissionsSection
+          businessId={business?.id}
+          businessName={business?.name || 'Mi negocio'}
+          businessSlug={business?.slug}
+          staff={staff}
+          staffSingular={business?.uiLabels?.staff_singular || personality.staffSingular}
+          staffPlural={business?.uiLabels?.staff_plural || personality.staffPlural}
+          isDemoMode={isDemoMode}
+        />
       )}
 
       {/* TAB 3: Reportes Excel (.csv) */}
