@@ -54,6 +54,16 @@ interface StaffNotif {
   created_at: string
 }
 
+interface StaffComplianceTask {
+  id: string
+  title: string
+  category: string
+  frequency: string
+  completed_today: boolean
+  last_completed_at?: string | null
+  last_completed_by?: string | null
+}
+
 const SESSION_KEY = 'elevate_staff_session_v1'
 
 export function readStoredStaffSession(): StaffPortalSession | null {
@@ -115,7 +125,9 @@ export const StaffMobilePortal: React.FC<StaffMobilePortalProps> = ({
   const [profile, setProfile] = useState<StaffProfileInfo | null>(null)
   const [appointments, setAppointments] = useState<StaffAppt[]>([])
   const [notifications, setNotifications] = useState<StaffNotif[]>([])
-  const [activeTab, setActiveTab] = useState<'agenda' | 'avisos'>('agenda')
+  const [complianceEnabled, setComplianceEnabled] = useState(false)
+  const [complianceTasks, setComplianceTasks] = useState<StaffComplianceTask[]>([])
+  const [activeTab, setActiveTab] = useState<'agenda' | 'avisos' | 'sanidad'>('agenda')
   const [loadingFeed, setLoadingFeed] = useState(false)
   const [actionBusyId, setActionBusyId] = useState<string | null>(null)
   const [uploadingPhoto, setUploadingPhoto] = useState(false)
@@ -164,6 +176,8 @@ export const StaffMobilePortal: React.FC<StaffMobilePortalProps> = ({
     setProfile(st)
     setAppointments(Array.isArray(data.appointments) ? data.appointments : [])
     setNotifications(Array.isArray(data.notifications) ? data.notifications : [])
+    setComplianceEnabled(Boolean(data.compliance_enabled))
+    setComplianceTasks(Array.isArray(data.compliance_tasks) ? data.compliance_tasks : [])
     if (st.business_logo_url !== activeSession.businessLogoUrl || st.business_name !== activeSession.businessName) {
       const updated: StaffPortalSession = {
         ...activeSession,
@@ -532,7 +546,7 @@ export const StaffMobilePortal: React.FC<StaffMobilePortalProps> = ({
         </section>
 
         {/* Sub-tabs */}
-        <div className="grid grid-cols-2 gap-2">
+        <div className={`grid ${complianceEnabled ? 'grid-cols-3' : 'grid-cols-2'} gap-2`}>
           <button
             type="button"
             onClick={() => setActiveTab('agenda')}
@@ -545,6 +559,20 @@ export const StaffMobilePortal: React.FC<StaffMobilePortalProps> = ({
             <Calendar className="w-3.5 h-3.5" />
             <span>Mis citas ({appointments.length})</span>
           </button>
+          {complianceEnabled && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('sanidad')}
+              className={`py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border cursor-pointer ${
+                activeTab === 'sanidad'
+                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40'
+                  : 'bg-white/[0.03] text-[#8B93A7] border-white/[0.08]'
+              }`}
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>Sanidad ({complianceTasks.filter(t => t.completed_today).length}/{complianceTasks.length})</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -703,6 +731,62 @@ export const StaffMobilePortal: React.FC<StaffMobilePortalProps> = ({
                       )}
                     </div>
                   )}
+                </div>
+              ))}
+            </div>
+          )
+        ) : activeTab === 'sanidad' && complianceEnabled ? (
+          complianceTasks.length === 0 ? (
+            <div className="glass-card rounded-2xl p-8 text-center text-xs text-[#8B93A7]">
+              No hay tareas sanitarias configuradas por el administrador.
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {complianceTasks.map(task => (
+                <div key={task.id} className="glass-card rounded-2xl p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-white">{task.title}</p>
+                      <p className="text-[10px] text-[#9AA3B8] mt-0.5 capitalize">
+                        {task.category} · {task.frequency}
+                        {task.last_completed_by ? ` · Último: ${task.last_completed_by}` : ''}
+                      </p>
+                    </div>
+                    {task.completed_today && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30 shrink-0">
+                        Hecho hoy
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={actionBusyId === task.id}
+                    onClick={async () => {
+                      if (!session) return
+                      setActionBusyId(task.id)
+                      try {
+                        const { data, error } = await supabase.rpc('complete_compliance_task_by_staff', {
+                          p_staff_id: session.staffId,
+                          p_business_id: session.businessId,
+                          p_device_token: session.deviceToken,
+                          p_task_id: task.id,
+                          p_notes: null,
+                        })
+                        if (error || !data?.ok) {
+                          showToast(data?.error || error?.message || 'No se pudo registrar la tarea.')
+                          return
+                        }
+                        showToast(`Registrado: ${task.title}`)
+                        await fetchFeed(session, true)
+                      } finally {
+                        setActionBusyId(null)
+                      }
+                    }}
+                    className="w-full py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    {actionBusyId === task.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+                    <span>{task.completed_today ? 'Registrar nuevamente' : 'Marcar como completada'}</span>
+                  </button>
                 </div>
               ))}
             </div>

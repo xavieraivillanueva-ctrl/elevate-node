@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import {
-  User, Landmark, ShieldCheck, Bell, Download, Check, Loader2, Save, Clock, AlertTriangle, Mail
+  User, Landmark, ShieldCheck, Bell, Download, Check, Loader2, Save, Clock, AlertTriangle, Mail, Star, ExternalLink
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { IOSPushGuide } from './IOSPushGuide'
@@ -28,6 +28,7 @@ interface PartnerProfileSectionProps {
     maxAdvanceBookingDays: number
     noshowGraceMinutes: number
   }) => Promise<boolean>
+  onSaveGoogleReviewsUrl?: (url: string) => Promise<boolean>
 }
 
 const vapidPublicKey = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined
@@ -57,6 +58,7 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
   isDemoMode = false,
   onSaveBankAndSpei,
   onSaveBookingRules,
+  onSaveGoogleReviewsUrl,
 }) => {
   const [authUser, setAuthUser] = useState<{ id: string; email?: string; avatarUrl?: string; provider?: string } | null>(null)
 
@@ -72,6 +74,33 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
   const [maxAdvanceD, setMaxAdvanceD] = useState(String(business?.maxAdvanceBookingDays ?? 45))
   const [graceMins, setGraceMins] = useState(String(business?.noshowGraceMinutes ?? 20))
   const [rulesSaved, setRulesSaved] = useState(false)
+
+  const [reviewsUrl, setReviewsUrl] = useState(business?.googleReviewsUrl || '')
+  const [reviewsUrlSaved, setReviewsUrlSaved] = useState(false)
+  const [reviews, setReviews] = useState<Array<{ id: string; rating: number; comment?: string | null; routed_to_google: boolean; created_at: string }>>([])
+  const [loadingReviews, setLoadingReviews] = useState(false)
+
+  useEffect(() => {
+    setReviewsUrl(business?.googleReviewsUrl || '')
+  }, [business?.googleReviewsUrl])
+
+  useEffect(() => {
+    if (!business?.id || isDemoMode || business.modulesEnabled?.reputation_shield !== true) {
+      setReviews([])
+      return
+    }
+    setLoadingReviews(true)
+    supabase
+      .from('appointment_reviews')
+      .select('id, rating, comment, routed_to_google, created_at')
+      .eq('business_id', business.id)
+      .order('created_at', { ascending: false })
+      .limit(20)
+      .then(({ data }) => {
+        setReviews(Array.isArray(data) ? data : [])
+        setLoadingReviews(false)
+      })
+  }, [business?.id, business?.modulesEnabled?.reputation_shield, isDemoMode])
 
   const [installPrompt, setInstallPrompt] = useState<any>(() =>
     typeof window !== 'undefined' ? (window as any).__elevateInstallPrompt || null : null
@@ -901,6 +930,95 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
           />
         )}
       </div>
+
+      {/* Escudo de Reputación (solo Plan Pro: reputation_shield === true) */}
+      {business?.modulesEnabled?.reputation_shield === true && (
+        <div className="glass-card-gold rounded-2xl p-5 space-y-4">
+          <div className="flex items-start justify-between gap-3 flex-wrap">
+            <div>
+              <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                <Star className="w-4 h-4 text-[#D8B25A]" />
+                <span>Escudo de Reputación · Google Reviews</span>
+              </h3>
+              <p className="text-xs text-[#9AA3B8] mt-0.5">
+                Las calificaciones de 1 a 3★ llegan aquí en privado; las de 4 y 5★ se invitan a publicar en tu perfil de Google.
+              </p>
+            </div>
+            {reviewsUrl.trim() && (
+              <a
+                href={reviewsUrl.trim()}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[11px] font-semibold text-[#E8C875] flex items-center gap-1 hover:underline"
+              >
+                <span>Abrir enlace</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            )}
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="url"
+              value={reviewsUrl}
+              onChange={e => { setReviewsUrl(e.target.value); setReviewsUrlSaved(false) }}
+              placeholder="https://g.page/r/.../review"
+              className="flex-1 glass-input rounded-xl px-3.5 py-2.5 text-xs"
+            />
+            <button
+              type="button"
+              disabled={saving || isDemoMode || !onSaveGoogleReviewsUrl}
+              onClick={async () => {
+                if (!onSaveGoogleReviewsUrl) return
+                const ok = await onSaveGoogleReviewsUrl(reviewsUrl)
+                if (ok) {
+                  setReviewsUrlSaved(true)
+                  setTimeout(() => setReviewsUrlSaved(false), 2500)
+                }
+              }}
+              className="px-4 py-2.5 rounded-xl btn-gold text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              {reviewsUrlSaved ? <Check className="w-4 h-4" /> : <Save className="w-4 h-4" />}
+              <span>{reviewsUrlSaved ? 'Guardado' : 'Guardar URL'}</span>
+            </button>
+          </div>
+
+          <div className="space-y-2 pt-2 border-t border-white/[0.08]">
+            <p className="text-[11px] font-semibold text-[#9AA3B8] uppercase tracking-wider">
+              Monitor reciente ({reviews.length})
+            </p>
+            {loadingReviews ? (
+              <div className="py-4 flex justify-center"><Loader2 className="w-4 h-4 animate-spin text-[#D8B25A]" /></div>
+            ) : reviews.length === 0 ? (
+              <p className="text-xs text-[#8B93A7]">Aún no se han recibido encuestas post-servicio.</p>
+            ) : (
+              <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                {reviews.map(rv => (
+                  <div
+                    key={rv.id}
+                    className={`rounded-xl p-3 border text-xs ${
+                      rv.rating <= 3
+                        ? 'bg-rose-500/10 border-rose-400/35 text-rose-100'
+                        : 'bg-emerald-500/10 border-emerald-400/30 text-emerald-100'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold">{'★'.repeat(rv.rating)}{'☆'.repeat(5 - rv.rating)} ({rv.rating}/5)</span>
+                      <span className="text-[10px] font-semibold opacity-80">
+                        {rv.rating <= 3 ? 'Alerta interna privada' : rv.routed_to_google ? 'Invitado a Google' : 'Calificación positiva'}
+                      </span>
+                    </div>
+                    {rv.comment && <p className="mt-1 opacity-90">{rv.comment}</p>}
+                    <p className="text-[10px] opacity-65 mt-1">
+                      {new Date(rv.created_at).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' })}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   )
 }

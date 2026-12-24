@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import {
   Calendar, Clock, MapPin, User, CheckCircle2, XCircle,
   Loader2, ArrowLeft, RefreshCw, AlertTriangle, Upload,
-  Landmark, Copy, Banknote
+  Landmark, Copy, Banknote, Star, ExternalLink
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { ElevateLogo } from '../components/ElevateLogo'
@@ -68,6 +68,14 @@ interface ManagedAppointment {
   can_cancel_with_refund?: boolean
   deposit_forfeited_on_late_cancel?: boolean
   can_self_manage: boolean
+  reputation_shield_enabled?: boolean
+  google_reviews_url?: string | null
+  existing_review?: {
+    rating: number
+    comment?: string | null
+    routed_to_google: boolean
+    created_at: string
+  } | null
 }
 
 interface ManageAppointmentPageProps {
@@ -145,6 +153,11 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
   const [changingFinalMethod, setChangingFinalMethod] = useState(false)
   const [iosPushBusy, setIosPushBusy] = useState(false)
   const [manageUserId, setManageUserId] = useState<string | undefined>(undefined)
+  const [reviewRating, setReviewRating] = useState<number>(0)
+  const [reviewComment, setReviewComment] = useState('')
+  const [reviewSubmitting, setReviewSubmitting] = useState(false)
+  const [reviewError, setReviewError] = useState<string | null>(null)
+  const [reviewSubmitted, setReviewSubmitted] = useState<{ rating: number; routedToGoogle: boolean; googleUrl?: string | null } | null>(null)
   const interactiveOpenRef = useRef(false)
   const rescheduleSectionRef = useRef<HTMLDivElement>(null)
   const cancelSectionRef = useRef<HTMLDivElement>(null)
@@ -935,6 +948,123 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                   )}
                 </div>
               )}
+
+              {/* Escudo de Reputación Post-Servicio (Plan Pro: reputation_shield === true) */}
+              {appt.status === 'completada' && appt.reputation_shield_enabled && (() => {
+                const done = reviewSubmitted || (appt.existing_review
+                  ? {
+                      rating: appt.existing_review.rating,
+                      routedToGoogle: appt.existing_review.routed_to_google,
+                      googleUrl: appt.existing_review.rating >= 4 ? appt.google_reviews_url : null,
+                    }
+                  : null)
+
+                if (done) {
+                  const isHigh = done.rating >= 4
+                  return (
+                    <div className={`p-4 rounded-2xl border text-xs space-y-2.5 ${
+                      isHigh
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                        : 'bg-amber-50 border-amber-200 text-amber-900'
+                    }`}>
+                      <p className="font-bold flex items-center gap-1.5">
+                        <CheckCircle2 className={`w-4 h-4 shrink-0 ${isHigh ? 'text-emerald-600' : 'text-amber-600'}`} />
+                        <span>¡Gracias por tu calificación ({done.rating}/5★)!</span>
+                      </p>
+                      {isHigh ? (
+                        done.googleUrl ? (
+                          <div className="space-y-2">
+                            <p>Tu opinión nos ayuda muchísimo. ¿Nos apoyas compartiendo tu reseña en Google?</p>
+                            <a
+                              href={done.googleUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="w-full py-2.5 px-4 rounded-xl bg-[#0A1628] text-[#F4D584] font-bold flex items-center justify-center gap-2 hover:opacity-95 transition"
+                            >
+                              <Star className="w-4 h-4 fill-[#F4D584]" />
+                              <span>Dejar reseña en Google Reviews</span>
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </a>
+                          </div>
+                        ) : (
+                          <p>Nos alegra muchísimo que hayas disfrutado tu experiencia en {appt.business_name}.</p>
+                        )
+                      ) : (
+                        <p>
+                          Lamentamos que tu experiencia no haya sido perfecta. Tu comentario fue enviado en privado a la gerencia de <strong>{appt.business_name}</strong> para darte seguimiento personal.
+                        </p>
+                      )}
+                    </div>
+                  )
+                }
+
+                return (
+                  <div className="p-4 rounded-2xl bg-[#0A1628]/[0.03] border border-[#0A1628]/12 space-y-3">
+                    <div className="text-center">
+                      <p className="text-xs font-bold text-[#0A1628]">¿Cómo estuvo tu atención en {appt.business_name}?</p>
+                      <p className="text-[11px] text-[#5C6D85] mt-0.5">Tu opinión toma solo 5 segundos</p>
+                    </div>
+                    <div className="flex items-center justify-center gap-2">
+                      {[1, 2, 3, 4, 5].map(n => (
+                        <button
+                          key={n}
+                          type="button"
+                          onClick={() => { setReviewRating(n); setReviewError(null) }}
+                          className="p-1.5 rounded-xl hover:bg-[#D8B25A]/15 transition cursor-pointer"
+                          aria-label={`${n} estrellas`}
+                        >
+                          <Star
+                            className={`w-7 h-7 transition ${
+                              n <= reviewRating
+                                ? 'text-[#D8B25A] fill-[#D8B25A] scale-105'
+                                : 'text-[#CBD5E1]'
+                            }`}
+                          />
+                        </button>
+                      ))}
+                    </div>
+                    {reviewRating > 0 && (
+                      <>
+                        <textarea
+                          rows={2}
+                          value={reviewComment}
+                          onChange={e => setReviewComment(e.target.value)}
+                          placeholder={reviewRating <= 3 ? 'Cuéntanos qué podemos mejorar (mensaje privado para gerencia)...' : 'Comentario opcional...'}
+                          className="w-full rounded-xl border border-[#0A1628]/15 bg-white px-3 py-2 text-xs text-[#0A1628]"
+                        />
+                        {reviewError && <p className="text-[11px] text-rose-600 font-medium">{reviewError}</p>}
+                        <button
+                          type="button"
+                          disabled={reviewSubmitting}
+                          onClick={async () => {
+                            setReviewSubmitting(true)
+                            setReviewError(null)
+                            const { data, error } = await supabase.rpc('submit_appointment_review', {
+                              p_token: appt.manage_token,
+                              p_rating: reviewRating,
+                              p_comment: reviewComment.trim() || null,
+                            })
+                            setReviewSubmitting(false)
+                            if (error || !data?.ok) {
+                              setReviewError(translateUserError(data?.error || error?.message, 'No pudimos guardar tu calificación.'))
+                              return
+                            }
+                            setReviewSubmitted({
+                              rating: reviewRating,
+                              routedToGoogle: Boolean(data.routed_to_google),
+                              googleUrl: data.google_reviews_url || null,
+                            })
+                          }}
+                          className="w-full py-2.5 rounded-xl bg-[#0A1628] text-[#F4D584] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          {reviewSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                          <span>{reviewSubmitting ? 'Enviando...' : 'Enviar calificación'}</span>
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )
+              })()}
 
               <div className="bg-[#0A1628]/[0.03] rounded-2xl p-3.5 space-y-1.5 text-xs border border-[#0A1628]/8 tabular-nums">
                 <div className="flex justify-between">

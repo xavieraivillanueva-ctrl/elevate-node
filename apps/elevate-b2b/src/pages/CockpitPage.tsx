@@ -43,8 +43,10 @@ const BranchesSection = lazy(() => import('../components/BranchesSection').then(
 const OwnerPinModal = lazy(() => import('../components/OwnerPinModal').then(m => ({ default: m.OwnerPinModal })))
 const FinanceAccountingSection = lazy(() => import('../components/FinanceAccountingSection').then(m => ({ default: m.FinanceAccountingSection })))
 const StaffScheduleModal = lazy(() => import('../components/StaffScheduleModal').then(m => ({ default: m.StaffScheduleModal })))
+const UpgradeProModal = lazy(() => import('../components/UpgradeProModal').then(m => ({ default: m.UpgradeProModal })))
+const ComplianceSection = lazy(() => import('../components/ComplianceSection').then(m => ({ default: m.ComplianceSection })))
 
-type Section = 'cockpit' | 'agenda' | 'clientas' | 'escaparate' | 'servicios' | 'staff' | 'contabilidad' | 'inventario' | 'sucursales' | 'perfil' | 'ajustes'
+type Section = 'cockpit' | 'agenda' | 'clientas' | 'escaparate' | 'servicios' | 'staff' | 'contabilidad' | 'inventario' | 'cumplimiento' | 'sucursales' | 'perfil' | 'ajustes'
 
 const OWNER_PROTECTED_SECTIONS: Section[] = ['contabilidad', 'clientas', 'staff', 'sucursales', 'ajustes', 'perfil']
 
@@ -134,6 +136,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   const [pendingSection, setPendingSection] = useState<Section | null>(null)
   const [qrModalStaff, setQrModalStaff] = useState<StaffSpecialist | null>(null)
   const [scheduleModalStaff, setScheduleModalStaff] = useState<StaffSpecialist | null>(null)
+  const [showUpgradeProModal, setShowUpgradeProModal] = useState(false)
   const [qrCopied, setQrCopied] = useState(false)
   const [editingStaffId, setEditingStaffId] = useState<string | null>(null)
   const [editStaffName, setEditStaffName] = useState('')
@@ -195,6 +198,8 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     needsSetup,
     createInitialBusiness,
     acceptLegalTerms,
+    upgradeToPro,
+    updateGoogleReviewsUrl,
     createBranch,
     archiveBranch,
     updateEnabledModules,
@@ -920,6 +925,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
         { id: 'servicios',  label: 'Servicios',      icon: <Briefcase className="w-4 h-4" /> },
         ...(activeModules.staffPortal ? [{ id: 'staff' as Section, label: 'Equipo', icon: <Users className="w-4 h-4" /> }] : []),
         ...(activeModules.inventoryBom ? [{ id: 'inventario' as Section, label: 'Inventario', icon: <Package className="w-4 h-4" /> }] : []),
+        ...(business?.modulesEnabled?.compliance_checklists === true ? [{ id: 'cumplimiento' as Section, label: 'Sanidad COFEPRIS', icon: <ShieldCheck className="w-4 h-4" /> }] : []),
         { id: 'escaparate', label: 'Página Pública', icon: <Store className="w-4 h-4" /> },
       ],
     },
@@ -1372,6 +1378,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 staff={dbStaff}
                 services={dbServices}
                 walkInsEnabled={business?.modulesEnabled?.walk_ins === true}
+                massContingencyEnabled={business?.modulesEnabled?.mass_contingency_alert === true}
                 personality={personality}
                 workingHours={business?.workingHours}
                 maxAdvanceBookingDays={business?.maxAdvanceBookingDays}
@@ -1413,12 +1420,30 @@ export const CockpitPage: React.FC<CockpitProps> = ({
           <main className="flex-1 p-4 md:p-6 pb-24 md:pb-8 overflow-auto space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h1 className="text-xl font-bold text-white">Resumen de {business?.name}</h1>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h1 className="text-xl font-bold text-white">Resumen de {business?.name}</h1>
+                  {business?.planTier === 'pro' ? (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#D8B25A]/20 text-[#F4D584] border border-[#D8B25A]/40">
+                      <Crown className="w-3 h-3" /> Plan Pro
+                    </span>
+                  ) : null}
+                </div>
                 <p className="text-xs text-[#8B93A7] mt-0.5">
                   Indicadores reales de ocupación, ingresos y atención para tu {personality.venueNoun}.
                 </p>
               </div>
-              <div className="relative grid grid-cols-3 glass-subcard p-1 rounded-xl w-fit">
+              <div className="flex items-center gap-2 flex-wrap">
+                {business?.planTier !== 'pro' && (
+                  <button
+                    type="button"
+                    onClick={() => setShowUpgradeProModal(true)}
+                    className="px-3.5 py-2 rounded-xl btn-gold text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-lg"
+                  >
+                    <Crown className="w-3.5 h-3.5" />
+                    <span>Subir a Nivel Pro</span>
+                  </button>
+                )}
+                <div className="relative grid grid-cols-3 glass-subcard p-1 rounded-xl w-fit">
                 <div
                   aria-hidden="true"
                   className="absolute top-1 bottom-1 left-1 rounded-lg bg-[#D8B25A] shadow-sm transition-transform duration-300"
@@ -1442,6 +1467,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                     {d} días
                   </button>
                 ))}
+                </div>
               </div>
             </div>
 
@@ -3470,6 +3496,21 @@ export const CockpitPage: React.FC<CockpitProps> = ({
           </main>
         )}
 
+        {/* ── CUMPLIMIENTO SANITARIO (COFEPRIS / RPBI - PLAN PRO) ── */}
+        {section === 'cumplimiento' && business?.modulesEnabled?.compliance_checklists === true && (
+          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-8 overflow-auto">
+            <Suspense fallback={<div className="py-12 text-center text-xs text-[#8B93A7]">Cargando bitácoras sanitarias...</div>}>
+              <ComplianceSection
+                businessId={business?.id}
+                businessName={business?.name || 'Mi negocio'}
+                businessSlug={business?.slug}
+                operatorName={partnerName}
+                isDemoMode={isDemoMode}
+              />
+            </Suspense>
+          </main>
+        )}
+
         {/* ── SUCURSALES ──────────────────────────────────────── */}
         {section === 'sucursales' && (
           <main className="flex-1 p-4 md:p-6 pb-24 md:pb-8 overflow-auto">
@@ -3503,6 +3544,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 isDemoMode={isDemoMode}
                 onSaveBankAndSpei={updateBankAndSpeiDetails}
                 onSaveBookingRules={updateBookingRules}
+                onSaveGoogleReviewsUrl={updateGoogleReviewsUrl}
               />
             </Suspense>
           </main>
@@ -4277,6 +4319,21 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             onSave={async (staffId, cfg) => {
               if (guardDemo()) return false
               return updateStaffSchedule(staffId, cfg)
+            }}
+          />
+        </Suspense>
+      )}
+
+      {showUpgradeProModal && business && business.planTier !== 'pro' && (
+        <Suspense fallback={null}>
+          <UpgradeProModal
+            businessName={business.name}
+            saving={savingConfig}
+            errorMsg={configError}
+            onClose={() => setShowUpgradeProModal(false)}
+            onConfirmUpgrade={async (termsVersion) => {
+              if (guardDemo()) return false
+              return upgradeToPro(termsVersion)
             }}
           />
         </Suspense>

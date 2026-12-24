@@ -64,12 +64,47 @@ export interface ClientCredit {
   created_at: string;
 }
 
+export type PlanTier = 'base' | 'pro';
+
 export interface BusinessModulesEnabled {
   multi_staff: boolean;
   walk_ins: boolean;
   retail_pos: boolean;
   commissions: boolean;
   tech_notes: boolean;
+  compliance_checklists?: boolean;
+  reputation_shield?: boolean;
+  mass_contingency_alert?: boolean;
+}
+
+export interface ComplianceTask {
+  id: string;
+  business_id: string;
+  title: string;
+  category: string;
+  frequency: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface ComplianceLog {
+  id: string;
+  business_id: string;
+  task_id: string;
+  completed_by_name: string;
+  completed_by_staff_id?: string | null;
+  completed_at: string;
+  notes?: string | null;
+}
+
+export interface AppointmentReview {
+  id: string;
+  business_id: string;
+  appointment_id: string;
+  rating: number;
+  comment?: string | null;
+  routed_to_google: boolean;
+  created_at: string;
 }
 
 export interface BusinessUiLabels {
@@ -135,7 +170,9 @@ export type NotificationType =
   | 'waitlist_open'
   | 'retouch_invite'
   | 'staff_alert'
-  | 'inventory_low';
+  | 'inventory_low'
+  | 'reputation_alert'
+  | 'contingency_alert';
 
 export interface AppNotification {
   id: string;

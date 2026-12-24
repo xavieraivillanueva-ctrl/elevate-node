@@ -3,12 +3,13 @@ import {
   Calendar, Clock, Ban, BellRing, Check, Play, XCircle,
   RefreshCw, Loader2, User, Copy, CheckCircle2, FileText,
   UserX, CalendarClock, X, Landmark, ExternalLink, Lock, Phone, AlertTriangle,
-  Banknote, Send, ChevronLeft, ChevronRight, Unlock, Zap
+  Banknote, Send, ChevronLeft, ChevronRight, Unlock, Zap, ShieldAlert
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useManageAgenda, type B2BAppointment } from '../hooks/useManageAgenda'
 import type { ServiceItem } from '../hooks/useManageServices'
 import { WalkInModal } from './WalkInModal'
+import { ContingencyModal } from './ContingencyModal'
 import {
   AgendaCalendar,
   MiniMonthPickerB2B,
@@ -32,6 +33,7 @@ interface AgendaSectionProps {
   staff: StaffSpecialist[]
   services?: ServiceItem[]
   walkInsEnabled?: boolean
+  massContingencyEnabled?: boolean
   personality: VerticalPersonality
   workingHours?: WorkingHours
   maxAdvanceBookingDays?: number
@@ -118,6 +120,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
   staff,
   services = [],
   walkInsEnabled = false,
+  massContingencyEnabled = false,
   personality,
   workingHours,
   maxAdvanceBookingDays = 30,
@@ -154,6 +157,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
   const [specialistFilter, setSpecialistFilter] = useState<string>('all')
   const [copiedLink, setCopiedLink] = useState(false)
   const [showWalkInModal, setShowWalkInModal] = useState(false)
+  const [showContingencyModal, setShowContingencyModal] = useState(false)
   const [demoNotice, setDemoNotice] = useState<string | null>(null)
 
   const [rescheduleTarget, setRescheduleTarget] = useState<B2BAppointment | null>(null)
@@ -490,6 +494,22 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          {massContingencyEnabled && (
+            <button
+              type="button"
+              onClick={() => {
+                if (isDemoMode) {
+                  setDemoNotice('Estás en la vista de demostración. Inicia sesión para emitir alertas masivas.')
+                  return
+                }
+                setShowContingencyModal(true)
+              }}
+              className="px-3.5 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-rose-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <ShieldAlert className="w-4 h-4" />
+              <span>Alerta Masiva / Contingencia</span>
+            </button>
+          )}
           {walkInsEnabled && (
             <button
               type="button"
@@ -1515,6 +1535,22 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
           saving={saving}
           onClose={() => setShowWalkInModal(false)}
           onSubmit={createWalkInAppointment}
+        />
+      )}
+
+      {showContingencyModal && massContingencyEnabled && businessId && (
+        <ContingencyModal
+          businessId={businessId}
+          dateStr={selectedDate || getTodayStr()}
+          affectedCount={appointments.filter(
+            a => a.appointmentDate === (selectedDate || getTodayStr()) && (a.status === 'confirmada' || a.status === 'en_curso')
+          ).length}
+          onClose={() => setShowContingencyModal(false)}
+          onCompleted={(summary) => {
+            setDemoNotice(summary)
+            window.setTimeout(() => setDemoNotice(prev => (prev === summary ? null : prev)), 5000)
+            void refetch()
+          }}
         />
       )}
     </div>

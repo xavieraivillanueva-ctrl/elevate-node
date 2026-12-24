@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '../lib/supabase'
-import { DEFAULT_WORKING_HOURS, getDefaultVerticalModules, type BusinessModulesEnabled, type BusinessUiLabels, type DepositType, type MediaType, type VerticalKey, type VerticalModulesConfig, type WorkingHours } from '../types'
+import { DEFAULT_WORKING_HOURS, getDefaultVerticalModules, type BusinessModulesEnabled, type BusinessUiLabels, type DepositType, type MediaType, type PlanTier, type VerticalKey, type VerticalModulesConfig, type WorkingHours } from '../types'
 import { getVerticalPersonality } from '../data/verticalPersonalities'
 import { translateUserError } from '../lib/uiUtils'
 import { DEMO_BUSINESS } from '../data/demoSandbox'
@@ -32,6 +32,10 @@ export interface BusinessConfig {
   enabledModules?: Partial<VerticalModulesConfig>
   modulesEnabled?: BusinessModulesEnabled
   uiLabels?: BusinessUiLabels
+  planTier?: PlanTier
+  planUpgradedAt?: string | null
+  planAcceptedPriceMxn?: number | null
+  googleReviewsUrl?: string | null
   schedule: string
   isOpen: boolean
   clabePayout?: string
@@ -73,7 +77,7 @@ export interface BusinessConfig {
 
 const B2B_BUSINESS_COLS =
   'id, name, slug, type, subtitle, address, city, latitude, longitude, maps_url, archived_at, ' +
-  'enabled_modules, modules_enabled, ui_labels, schedule, is_open, platform_suspended, clabe_payout, theme_config, working_hours, ' +
+  'enabled_modules, modules_enabled, ui_labels, plan_tier, plan_upgraded_at, plan_accepted_price_mxn, google_reviews_url, schedule, is_open, platform_suspended, clabe_payout, theme_config, working_hours, ' +
   'allow_pay_at_venue, deposit_type, deposit_value, cancellation_window_hours, ' +
   'booking_fee_amount, booking_fee_payer, maintenance_plan, maintenance_fee_per_booking, ' +
   'monthly_fixed_fee, setup_total_amount, setup_paid_amount, setup_installment_per_booking, ' +
@@ -104,8 +108,15 @@ function mapRowToBusinessConfig(data: any): BusinessConfig {
       retail_pos: Boolean(data.modules_enabled?.retail_pos),
       commissions: Boolean(data.modules_enabled?.commissions),
       tech_notes: data.modules_enabled?.tech_notes !== false,
+      compliance_checklists: Boolean(data.modules_enabled?.compliance_checklists),
+      reputation_shield: Boolean(data.modules_enabled?.reputation_shield),
+      mass_contingency_alert: Boolean(data.modules_enabled?.mass_contingency_alert),
     },
     uiLabels: data.ui_labels && typeof data.ui_labels === 'object' ? data.ui_labels : {},
+    planTier: (data.plan_tier === 'pro' ? 'pro' : 'base') as PlanTier,
+    planUpgradedAt: data.plan_upgraded_at || null,
+    planAcceptedPriceMxn: data.plan_accepted_price_mxn !== null && data.plan_accepted_price_mxn !== undefined ? Number(data.plan_accepted_price_mxn) : null,
+    googleReviewsUrl: data.google_reviews_url || null,
     schedule: data.schedule,
     isOpen: Boolean(data.is_open),
     clabePayout: data.clabe_payout,
@@ -887,6 +898,50 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
     }
   }
 
+  const upgradeToPro = async (termsVersion = 'v1_pro_2026') => {
+    if (demoGuard() || !business?.id) return false
+    setSaving(true)
+    setError(null)
+    try {
+      const { data, error: rpcErr } = await supabase.rpc('upgrade_business_to_pro', {
+        p_business_id: business.id,
+        p_terms_version: termsVersion,
+      })
+      if (rpcErr || !data?.ok) {
+        throw rpcErr || new Error(data?.error || 'No se pudo activar el Plan Pro.')
+      }
+      await fetchConfig(business.id)
+      return true
+    } catch (err: any) {
+      setError(translateUserError(err?.message, 'No se pudo activar el Plan Pro en este momento.'))
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const updateGoogleReviewsUrl = async (url: string) => {
+    if (demoGuard() || !business?.id) return false
+    setSaving(true)
+    setError(null)
+    try {
+      const clean = url.trim() || null
+      const { error: updErr } = await supabase
+        .from('businesses')
+        .update({ google_reviews_url: clean })
+        .eq('id', business.id)
+      if (updErr) throw updErr
+      setBusiness(prev => (prev ? { ...prev, googleReviewsUrl: clean } : null))
+      setLinkedBusinesses(prev => prev.map(b => (b.id === business.id ? { ...b, googleReviewsUrl: clean } : b)))
+      return true
+    } catch (err: any) {
+      setError(translateUserError(err?.message, 'No se pudo guardar el enlace de Google Reviews.'))
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return {
     business,
     linkedBusinesses,
@@ -894,6 +949,8 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
     needsSetup,
     createInitialBusiness,
     acceptLegalTerms,
+    upgradeToPro,
+    updateGoogleReviewsUrl,
     createBranch,
     archiveBranch,
     updateEnabledModules,

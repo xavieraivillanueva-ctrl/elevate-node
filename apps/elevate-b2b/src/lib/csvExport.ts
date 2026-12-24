@@ -348,3 +348,38 @@ export function exportCommissionsCsv(params: {
   const slug = slugifyFilenamePart(businessSlug || businessName)
   downloadCsvForExcel(`elevate-comisiones-${slug}-${todayStamp()}.csv`, headers, body)
 }
+
+export interface ComplianceLogCsvRow {
+  completedAt: string
+  taskTitle: string
+  category: string
+  frequency: string
+  completedByName: string
+  notes?: string | null
+}
+
+export function exportComplianceLogsCsv(params: {
+  businessName: string
+  businessSlug?: string
+  rows: ComplianceLogCsvRow[]
+}): void {
+  const { businessName, businessSlug, rows } = params
+  const headers = [
+    'Fecha / Hora',
+    'Tarea Sanitaria',
+    'Categoría',
+    'Frecuencia',
+    'Realizado Por',
+    'Observaciones',
+  ]
+  const body: unknown[][] = rows.map(r => [
+    r.completedAt,
+    r.taskTitle,
+    r.category,
+    r.frequency,
+    r.completedByName,
+    r.notes || '',
+  ])
+  const slug = slugifyFilenamePart(businessSlug || businessName)
+  downloadCsvForExcel(`elevate-bitacora-cofepris-${slug}-${todayStamp()}.csv`, headers, body)
+}
