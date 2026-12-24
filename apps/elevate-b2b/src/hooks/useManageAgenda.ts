@@ -633,6 +633,56 @@ export function useManageAgenda(businessId?: string) {
     }
   }
 
+  const markAttendanceOutcome = async (appt: B2BAppointment, attended: boolean) => {
+    setSaving(true)
+    setError(null)
+    try {
+      if (!attended) {
+        const { error: err } = await supabase
+          .from('appointments')
+          .update({
+            status: 'no_show',
+            completed_at: null,
+            cancellation_reason: 'Inasistencia',
+          })
+          .eq('id', appt.id)
+        if (err) throw err
+        await fetchAll()
+        return true
+      }
+
+      const nowIso = new Date().toISOString()
+      const patch: Record<string, any> = {
+        status: 'completada',
+        checked_in_at: appt.checkedInAt || nowIso,
+        completed_at: nowIso,
+        cancellation_reason: null,
+        noshow_auto_captured_at: null,
+        remaining_balance: 0,
+        final_payment_status: 'paid',
+        final_payment_method: appt.finalPaymentMethod || (appt.paymentMethod === 'spei_direct' ? 'spei_direct' : 'cash'),
+        final_amount_paid: appt.remainingBalance > 0 ? appt.remainingBalance : (appt.finalAmountPaid || appt.totalPrice),
+        final_payment_confirmed_at: nowIso,
+      }
+      if (appt.paymentStatus === 'en_local' || appt.paymentStatus === 'pendiente') {
+        patch.payment_status = 'pagado'
+      }
+
+      const { error: err } = await supabase
+        .from('appointments')
+        .update(patch)
+        .eq('id', appt.id)
+      if (err) throw err
+      await fetchAll()
+      return true
+    } catch (err: any) {
+      setError(translateUserError(err?.message, 'No se pudo actualizar la asistencia de la cita.'))
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return {
     appointments,
     blockedSlots,
@@ -642,6 +692,7 @@ export function useManageAgenda(businessId?: string) {
     error,
     refetch: fetchAll,
     updateAppointmentStatus,
+    markAttendanceOutcome,
     confirmCheckInWithCapture,
     reviewSpeiPayment,
     requestFinalPayment,

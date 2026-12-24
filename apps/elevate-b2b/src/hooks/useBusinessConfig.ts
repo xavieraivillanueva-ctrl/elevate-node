@@ -4,6 +4,7 @@ import { DEFAULT_WORKING_HOURS, getDefaultVerticalModules, type BusinessModulesE
 import { getVerticalPersonality } from '../data/verticalPersonalities'
 import { translateUserError } from '../lib/uiUtils'
 import { DEMO_BUSINESS } from '../data/demoSandbox'
+import { reportElevateEvent } from '../lib/elevateTelemetry'
 
 export interface PromoBanner {
   id: string
@@ -280,53 +281,38 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
         return false
       }
 
-      const personality = getVerticalPersonality(payload.verticalKey, payload.verticalKey)
-      const slugBase = cleanName.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'negocio'
-      const slug = `${slugBase}-${userId.slice(0, 6)}`
+      const { data, error: rpcErr } = await supabase.rpc('register_initial_business', {
+        p_name: cleanName,
+        p_vertical_key: payload.verticalKey,
+        p_legal_accepted_version: payload.legalAcceptedVersion || 'v1.0-2026-12',
+      })
 
-      const { data: rawCreated, error: createErr } = await supabase
-        .from('businesses')
-        .insert({
-          name: cleanName,
-          slug,
-          type: personality.dbType,
-          subtitle: personality.description,
-          address: 'Dirección por configurar',
-          schedule: 'Lun a Sáb: 10:00 – 20:00',
-          is_open: false,
-          enabled_modules: getDefaultVerticalModules(personality.id),
-          ...(payload.legalAcceptedVersion ? {
-            legal_accepted_at: new Date().toISOString(),
-            legal_accepted_version: payload.legalAcceptedVersion,
-            legal_accepted_by: userId,
-          } : {}),
-          theme_config: {
-            vertical_key: personality.id,
-            primary_color: personality.primaryColor,
-            accent_color: personality.accentColor,
-            cta_text: personality.defaultCtaText,
-          },
-        })
-        .select(B2B_BUSINESS_COLS)
-        .single()
-      const created = rawCreated as any
+      if (rpcErr || !data?.ok || !data?.business) {
+        setError(translateUserError(data?.error || rpcErr?.message, 'No se pudo registrar tu negocio. Contacta a soporte para activarlo al instante.'))
+        return false
+      }
 
-      if (createErr) throw createErr
-
-      const { error: linkErr } = await supabase
-        .from('business_owners')
-        .insert({
-          user_id: userId,
-          business_id: created.id,
-          role: 'owner',
-        })
-
-      if (linkErr) throw linkErr
-
-      const mapped = mapRowToBusinessConfig(created)
+      const mapped = mapRowToBusinessConfig(data.business)
       setBusiness(mapped)
       setLinkedBusinesses(prev => [mapped, ...prev])
+      setSelectedBusinessId(mapped.id)
       setNeedsSetup(false)
+
+      // Disparo en background al webhook CEO (Resend + Web Push)
+      void reportElevateEvent({
+        eventType: 'new_partner_draft',
+        severity: 'info',
+        sourceApp: 'b2b',
+        existingEventId: data.event_id || null,
+        businessId: mapped.id,
+        businessFolio: data.client_folio || mapped.clientFolio || null,
+        businessName: mapped.name,
+        verticalKey: payload.verticalKey,
+        section: 'onboarding',
+        subject: `Nuevo socio en borrador: ${mapped.name}`,
+        message: `Se dio de alta ${mapped.name} (${data.client_folio || mapped.clientFolio || 'EN-NUEVO'}) en giro "${payload.verticalKey}" en modo borrador.`,
+      })
+
       return true
     } catch (err: any) {
       setError(translateUserError(err?.message, 'Tu cuenta está activa, pero aún requiere vinculación de negocio. Contacta a soporte para activarla al instante.'))
@@ -664,10 +650,12 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
   }) => {
     if (demoGuard() || !business?.id) return false
     const cleanClabe = payload.speiClabe.replace(/\D/g, '')
-    if (cleanClabe.length !== 18) {
-      setError('La CLABE interbancaria debe tener exactamente 18 dígitos numéricos.')
+    if (payload.speiEnabled && cleanClabe.length !== 18) {
+      setError('La CLABE interbancaria debe tener exactamente 18 dígitos numéricos para habilitar transferencia SPEI.')
       return false
     }
+    const validClabe = cleanClabe.length === 18 ? cleanClabe : null
+    const nextSpeiEnabled = Boolean(payload.speiEnabled && validClabe)
     const nextHoldMins = payload.speiHoldMinutes !== undefined
       ? Math.max(15, Math.min(240, Math.round(Number(payload.speiHoldMinutes) || 60)))
       : (business.speiHoldMinutes ?? 60)
@@ -681,11 +669,11 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
       const { error: updateError } = await supabase
         .from('businesses')
         .update({
-          spei_enabled: payload.speiEnabled,
+          spei_enabled: nextSpeiEnabled,
           spei_bank_name: payload.speiBankName.trim() || null,
           spei_beneficiary: payload.speiBeneficiary.trim() || null,
-          spei_clabe: cleanClabe,
-          clabe_payout: cleanClabe,
+          spei_clabe: validClabe,
+          clabe_payout: validClabe,
           card_enabled: nextCardEnabled,
           spei_hold_minutes: nextHoldMins,
           updated_at: new Date().toISOString(),
@@ -696,11 +684,11 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
         prev
           ? {
               ...prev,
-              speiEnabled: payload.speiEnabled,
+              speiEnabled: nextSpeiEnabled,
               speiBankName: payload.speiBankName.trim() || null,
               speiBeneficiary: payload.speiBeneficiary.trim() || null,
-              speiClabe: cleanClabe,
-              clabePayout: cleanClabe,
+              speiClabe: validClabe,
+              clabePayout: validClabe || undefined,
               cardEnabled: nextCardEnabled,
               speiHoldMinutes: nextHoldMins,
             }

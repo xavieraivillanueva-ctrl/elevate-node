@@ -334,7 +334,9 @@ export const BranchesSection: React.FC<BranchesSectionProps> = ({
                   className="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm bg-[#0F172A]"
                 >
                   {VERTICAL_LIST.map(v => (
-                    <option key={v.id} value={v.id}>{v.label} — {v.description}</option>
+                    <option key={v.id} value={v.id}>
+                      {v.label}{v.availability === 'assisted_pilot' ? ' (Piloto asistido)' : ''} — {v.description}
+                    </option>
                   ))}
                 </select>
               </div>

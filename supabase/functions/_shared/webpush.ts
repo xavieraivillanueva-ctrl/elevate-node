@@ -4,7 +4,7 @@ export interface NotificationPayload {
   notificationId?: string | null
   recipientUserId?: string | null
   recipientPhone?: string | null
-  recipientRole: 'client' | 'business'
+  recipientRole: 'client' | 'business' | 'ceo'
   businessId?: string | null
   appointmentId?: string | null
   type:
@@ -25,6 +25,9 @@ export interface NotificationPayload {
     | 'retouch_invite'
     | 'staff_alert'
     | 'inventory_low'
+    | 'reputation_alert'
+    | 'contingency_alert'
+    | 'ceo_alert'
   title: string
   body: string
   actionUrl?: string | null
@@ -164,6 +167,14 @@ export async function resolvePushSubscriptions(
   supabaseAdmin: SupabaseClient,
   payload: Pick<NotificationPayload, 'recipientRole' | 'businessId' | 'recipientUserId' | 'recipientPhone'>
 ): Promise<PushSubscriptionRow[]> {
+  if (payload.recipientRole === 'ceo') {
+    const { data } = await supabaseAdmin
+      .from('push_subscriptions')
+      .select('id, endpoint, p256dh, auth')
+      .eq('role', 'ceo')
+    return (data || []) as PushSubscriptionRow[]
+  }
+
   if (payload.recipientRole === 'business' && payload.businessId) {
     const { data } = await supabaseAdmin
       .from('push_subscriptions')
@@ -235,7 +246,13 @@ export async function deliverWebPush(
     id: payload.notificationId || undefined,
     title: payload.title,
     body: payload.body,
-    url: payload.actionUrl || (payload.recipientRole === 'business' ? '/?section=agenda' : '/?tab=citas'),
+    url: payload.actionUrl || (
+      payload.recipientRole === 'ceo'
+        ? '/#elevate-overview'
+        : payload.recipientRole === 'business'
+          ? '/?section=agenda'
+          : '/?tab=citas'
+    ),
     type: payload.type,
   })
 

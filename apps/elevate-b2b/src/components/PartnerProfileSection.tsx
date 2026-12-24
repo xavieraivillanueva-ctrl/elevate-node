@@ -143,11 +143,12 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
 
   useEffect(() => {
     if (business) {
-      setSpeiEnabled(business.speiEnabled !== false)
+      const existingClabe = (business.speiClabe || business.clabePayout || '').replace(/\D/g, '')
+      setSpeiEnabled(Boolean(business.speiEnabled) && existingClabe.length === 18)
       setSpeiHoldMinutes(String(business.speiHoldMinutes ?? 60))
       setBankName(business.speiBankName || '')
       setBeneficiary(business.speiBeneficiary || partnerName || '')
-      setClabe(business.speiClabe || business.clabePayout || '')
+      setClabe(existingClabe)
       setMinAdvanceH(String(business.minAdvanceBookingHours ?? 2))
       setMaxAdvanceD(String(business.maxAdvanceBookingDays ?? 45))
       setGraceMins(String(business.noshowGraceMinutes ?? 20))
@@ -155,6 +156,7 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
   }, [business, partnerName])
 
   const clabeDigits = clabe.replace(/\D/g, '')
+  const hasValidClabe = clabeDigits.length === 18
 
   const handleSaveBank = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -163,15 +165,15 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
       setBankError('Estás en la vista de demostración. Inicia sesión con tu cuenta para guardar datos bancarios.')
       return
     }
-    if (clabeDigits.length !== 18) {
-      setBankError('La CLABE interbancaria debe tener exactamente 18 dígitos numéricos.')
+    if (speiEnabled && !hasValidClabe) {
+      setBankError('Registra una CLABE interbancaria válida de 18 dígitos para habilitar transferencia SPEI.')
       return
     }
     const ok = await onSaveBankAndSpei({
-      speiEnabled,
+      speiEnabled: speiEnabled && hasValidClabe,
       speiBankName: bankName,
       speiBeneficiary: beneficiary,
-      speiClabe: clabeDigits,
+      speiClabe: hasValidClabe ? clabeDigits : '',
       cardEnabled: false,
       speiHoldMinutes: Number(speiHoldMinutes) || 60,
     })
@@ -542,12 +544,13 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-4">
-            <label className="flex items-center gap-2 text-xs font-semibold text-white cursor-pointer">
+            <label className={`flex items-center gap-2 text-xs font-semibold ${hasValidClabe ? 'text-white cursor-pointer' : 'text-[#6B7387] cursor-not-allowed'}`}>
               <input
                 type="checkbox"
-                checked={speiEnabled}
-                onChange={e => setSpeiEnabled(e.target.checked)}
-                className="accent-[#D8B25A]"
+                checked={speiEnabled && hasValidClabe}
+                disabled={!hasValidClabe}
+                onChange={e => setSpeiEnabled(hasValidClabe ? e.target.checked : false)}
+                className="accent-[#D8B25A] disabled:opacity-40"
               />
               <span>Aceptar transferencia SPEI</span>
             </label>
@@ -556,6 +559,13 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
             </span>
           </div>
         </div>
+
+        {!hasValidClabe && (
+          <div className="p-3 rounded-xl bg-amber-500/12 border border-amber-400/30 text-xs text-amber-200 flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+            <span>Registra tu CLABE de 18 dígitos para habilitar transferencia SPEI en tu escaparate de reservas.</span>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
@@ -607,7 +617,11 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
             maxLength={18}
             placeholder="012345678901234567"
             value={clabe}
-            onChange={e => setClabe(e.target.value.replace(/\D/g, '').slice(0, 18))}
+            onChange={e => {
+              const next = e.target.value.replace(/\D/g, '').slice(0, 18)
+              setClabe(next)
+              if (next.length !== 18 && speiEnabled) setSpeiEnabled(false)
+            }}
             className="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm font-mono tracking-wider"
           />
         </div>

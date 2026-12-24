@@ -8,7 +8,7 @@ import {
   Smartphone, Pencil, Upload, Plus, Globe, PauseCircle, Rocket, Camera, X,
   Palette, Image as ImageIcon, MousePointerClick, Copy, Crown, Menu, Landmark,
   TrendingUp, Activity, Building2, ArrowRight, Lock, Unlock, QrCode, Navigation,
-  Trash2, ShieldCheck, Sparkles, Tag, CalendarClock
+  Trash2, ShieldCheck, Sparkles, Tag, CalendarClock, LifeBuoy, CheckCircle2
 } from 'lucide-react'
 import { extractPaletteFromFile, extractPaletteFromUrl, type ExtractedPalette } from '../lib/colorExtractor'
 import { QRCodeCanvas } from 'qrcode.react'
@@ -23,6 +23,8 @@ import { getVerticalPersonality, VERTICAL_LIST, MODULE_META } from '../data/vert
 import { CATEGORY_PRESETS } from '../data/categoryPresets'
 import { useBusinessConfig, PromoBanner } from '../hooks/useBusinessConfig'
 import { LEGAL_VERSION_B2B } from '../lib/legalConstants'
+import { reportElevateEvent } from '../lib/elevateTelemetry'
+import { SupportModal } from '../components/SupportModal'
 import { useManageStaff, type StaffSpecialist } from '../hooks/useManageStaff'
 import { useManageServices } from '../hooks/useManageServices'
 import { useStorageUpload } from '../hooks/useStorageUpload'
@@ -190,6 +192,11 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   const [setupLegalAccepted, setSetupLegalAccepted] = useState(false)
   const [legalModalOpen, setLegalModalOpen] = useState(false)
   const [legalModalAccepted, setLegalModalAccepted] = useState(false)
+  const [supportOpen, setSupportOpen] = useState(false)
+  const [pilotRequestPhone, setPilotRequestPhone] = useState('')
+  const [pilotRequestNote, setPilotRequestNote] = useState('')
+  const [pilotSending, setPilotSending] = useState(false)
+  const [pilotSentMsg, setPilotSentMsg] = useState<string | null>(null)
 
   const {
     business,
@@ -956,6 +963,8 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
   // Real authenticated user without linked business yet
   if (!isDemoMode && (needsSetup || !business)) {
+    const selectedSetupVertical = getVerticalPersonality(setupVerticalKey, setupVerticalKey)
+    const isAssistedPilotVertical = selectedSetupVertical.availability === 'assisted_pilot'
     return (
       <div className="min-h-screen obsidian-bg flex flex-col items-center justify-center px-4 py-10">
         <div className="mb-6">
@@ -964,7 +973,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
         <form
           onSubmit={async (e) => {
             e.preventDefault()
-            if (!setupLegalAccepted) return
+            if (isAssistedPilotVertical || !setupLegalAccepted) return
             await createInitialBusiness({
               name: setupBizName,
               verticalKey: setupVerticalKey,
@@ -976,7 +985,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
           <div>
             <h1 className="text-xl font-bold text-white">Vincula tu primer negocio</h1>
             <p className="text-xs text-[#8B93A7] mt-1">
-              Tu cuenta aún no tiene un negocio activo. Completa estos dos datos para abrir tu panel personalizado.
+              Tu cuenta se creará en <strong>modo borrador privado</strong> para que configures servicios, horarios y CLABE antes de hacerla visible al público.
             </p>
           </div>
 
@@ -994,7 +1003,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               <input
                 type="text"
                 required
-                placeholder="ej. Consultorio Integral o Salón Central"
+                placeholder="ej. Barbería Central o Estudio Aura"
                 value={setupBizName}
                 onChange={e => setSetupBizName(e.target.value)}
                 className="bg-transparent text-sm text-white outline-none w-full placeholder:text-[#5B728F]"
@@ -1004,81 +1013,173 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
           <div>
             <label className="text-xs font-semibold text-[#B8C7DC] mb-2 block">Giro del negocio</label>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-56 overflow-y-auto pr-1">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-60 overflow-y-auto pr-1">
               {VERTICAL_LIST.map(vt => {
                 const selected = setupVerticalKey === vt.id
+                const isPilot = vt.availability === 'assisted_pilot'
                 return (
                   <button
                     key={vt.id}
                     type="button"
-                    onClick={() => setSetupVerticalKey(vt.id)}
+                    onClick={() => {
+                      setSetupVerticalKey(vt.id)
+                      setPilotSentMsg(null)
+                    }}
                     className={`p-3 rounded-2xl border text-left transition flex flex-col gap-1.5 cursor-pointer ${
                       selected
-                        ? 'bg-[#D8B25A]/15 border-[#D8B25A]'
+                        ? isPilot
+                          ? 'bg-amber-500/15 border-amber-400/60'
+                          : 'bg-[#D8B25A]/15 border-[#D8B25A]'
                         : 'glass-subcard hover:border-white/25'
                     }`}
                   >
-                    <CategoryIcon iconKey={vt.iconKey} className={`w-4 h-4 ${selected ? 'text-[#D8B25A]' : 'text-[#9AA3B8]'}`} />
+                    <div className="flex items-center justify-between gap-1">
+                      <CategoryIcon iconKey={vt.iconKey} className={`w-4 h-4 ${selected ? (isPilot ? 'text-amber-300' : 'text-[#D8B25A]') : 'text-[#9AA3B8]'}`} />
+                      {isPilot && (
+                        <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-amber-500/20 text-amber-200 border border-amber-400/35">
+                          Piloto asistido
+                        </span>
+                      )}
+                    </div>
                     <span className="text-xs font-bold text-white leading-tight">{vt.label}</span>
                   </button>
                 )
               })}
             </div>
-            <div className="mt-3 p-3 rounded-xl bg-white/[0.04] border border-white/[0.08] space-y-1.5">
-              <p className="text-[11px] font-bold text-[#D8B25A]">
-                Módulos activos para {getVerticalPersonality(setupVerticalKey, setupVerticalKey).label}
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                {MODULE_META.map(m => {
-                  const enabled = getDefaultVerticalModules(setupVerticalKey)[m.key]
-                  return (
-                    <span
-                      key={m.key}
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                        enabled ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/[0.05] text-[#6E778B] line-through'
-                      }`}
-                    >
-                      {m.label}
-                    </span>
-                  )
-                })}
+
+            {isAssistedPilotVertical ? (
+              <div className="mt-3 p-4 rounded-2xl bg-amber-500/10 border border-amber-400/35 space-y-3">
+                <div className="space-y-1">
+                  <p className="text-xs font-bold text-amber-200">
+                    Próximamente · Piloto asistido para {selectedSetupVertical.label}
+                  </p>
+                  <p className="text-[11px] text-[#D6E1F0] leading-relaxed">
+                    Este giro requiere flujos especializados que configuramos contigo directamente. Déjanos tu contacto para abrir tu piloto asistido o inicia hoy con <strong>Otro Negocio (Citas 1-a-1)</strong> en borrador.
+                  </p>
+                </div>
+                {pilotSentMsg ? (
+                  <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-400/35 text-xs text-emerald-200 flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>{pilotSentMsg}</span>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <input
+                      type="tel"
+                      value={pilotRequestPhone}
+                      onChange={e => setPilotRequestPhone(e.target.value)}
+                      placeholder="Tu WhatsApp o teléfono (10 dígitos)"
+                      className="w-full glass-input rounded-xl px-3 py-2 text-xs"
+                    />
+                    <textarea
+                      rows={2}
+                      value={pilotRequestNote}
+                      onChange={e => setPilotRequestNote(e.target.value)}
+                      placeholder="Cuéntanos brevemente qué necesitas (ej. expedientes, cupos grupales, placas...)"
+                      className="w-full glass-input rounded-xl px-3 py-2 text-xs resize-none"
+                    />
+                  </div>
+                )}
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <button
+                    type="button"
+                    disabled={pilotSending || Boolean(pilotSentMsg)}
+                    onClick={async () => {
+                      setPilotSending(true)
+                      const res = await reportElevateEvent({
+                        eventType: 'pilot_request',
+                        severity: 'info',
+                        sourceApp: 'b2b',
+                        businessName: setupBizName.trim() || selectedSetupVertical.label,
+                        verticalKey: selectedSetupVertical.id,
+                        reporterPhone: pilotRequestPhone.trim() || null,
+                        section: 'onboarding',
+                        subject: `Solicitud piloto asistido: ${selectedSetupVertical.label}`,
+                        message: `Negocio: ${setupBizName.trim() || 'Por definir'}\nGiro: ${selectedSetupVertical.label}\nTel: ${pilotRequestPhone.trim() || 'No proporcionado'}\nNota: ${pilotRequestNote.trim() || 'Sin nota adicional'}`,
+                      })
+                      setPilotSending(false)
+                      if (res.ok) {
+                        setPilotSentMsg('Solicitud enviada. El equipo de Elevate Node te contactará para co-diseñar tu piloto.')
+                      }
+                    }}
+                    className="flex-1 py-2.5 px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#0B0C10] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  >
+                    {pilotSending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                    <span>{pilotSentMsg ? 'Solicitud enviada' : 'Solicitar piloto asistido'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSetupVerticalKey('general')
+                      setPilotSentMsg(null)
+                    }}
+                    className="py-2.5 px-3 rounded-xl btn-glass text-xs font-semibold text-white cursor-pointer"
+                  >
+                    Usar Otro Negocio (Citas 1-a-1)
+                  </button>
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="mt-3 p-3 rounded-xl bg-white/[0.04] border border-white/[0.08] space-y-1.5">
+                <p className="text-[11px] font-bold text-[#D8B25A]">
+                  Módulos activos para {selectedSetupVertical.label}
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {MODULE_META.map(m => {
+                    const enabled = getDefaultVerticalModules(setupVerticalKey)[m.key]
+                    return (
+                      <span
+                        key={m.key}
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                          enabled ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/[0.05] text-[#6E778B] line-through'
+                        }`}
+                      >
+                        {m.label}
+                      </span>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
           </div>
 
-          <label className="flex items-start gap-2.5 p-3 rounded-xl bg-white/[0.03] border border-white/[0.09] text-[11px] text-[#B8C7DC] leading-snug cursor-pointer">
-            <input
-              type="checkbox"
-              checked={setupLegalAccepted}
-              onChange={e => setSetupLegalAccepted(e.target.checked)}
-              className="mt-0.5 accent-[#D8B25A] rounded shrink-0"
-            />
-            <span>
-              Acepto el{' '}
-              <a href="/contrato-b2b" target="_blank" rel="noopener noreferrer" className="text-[#E8C875] underline hover:text-white">
-                Contrato SaaS B2B y Anexo DPA
-              </a>
-              , los{' '}
-              <a href="/terminos" target="_blank" rel="noopener noreferrer" className="text-[#E8C875] underline hover:text-white">
-                Términos de Uso
-              </a>{' '}
-              y el{' '}
-              <a href="/privacidad" target="_blank" rel="noopener noreferrer" className="text-[#E8C875] underline hover:text-white">
-                Aviso de Privacidad (LFPDPPP)
-              </a>
-              .
-            </span>
-          </label>
+          {!isAssistedPilotVertical && (
+            <label className="flex items-start gap-2.5 p-3 rounded-xl bg-white/[0.03] border border-white/[0.09] text-[11px] text-[#B8C7DC] leading-snug cursor-pointer">
+              <input
+                type="checkbox"
+                checked={setupLegalAccepted}
+                onChange={e => setSetupLegalAccepted(e.target.checked)}
+                className="mt-0.5 accent-[#D8B25A] rounded shrink-0"
+              />
+              <span>
+                Acepto el{' '}
+                <a href="/contrato-b2b" target="_blank" rel="noopener noreferrer" className="text-[#E8C875] underline hover:text-white">
+                  Contrato SaaS B2B y Anexo DPA
+                </a>
+                , los{' '}
+                <a href="/terminos" target="_blank" rel="noopener noreferrer" className="text-[#E8C875] underline hover:text-white">
+                  Términos de Uso
+                </a>{' '}
+                y el{' '}
+                <a href="/privacidad" target="_blank" rel="noopener noreferrer" className="text-[#E8C875] underline hover:text-white">
+                  Aviso de Privacidad (LFPDPPP)
+                </a>
+                .
+              </span>
+            </label>
+          )}
 
           <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
-            <button
-              type="submit"
-              disabled={savingConfig || !setupBizName.trim() || !setupLegalAccepted}
-              className="flex-1 py-3 rounded-xl btn-gold text-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-            >
-              {savingConfig ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowRight className="w-4 h-4" />}
-              <span>Crear y entrar a mi panel</span>
-            </button>
+            {!isAssistedPilotVertical && (
+              <button
+                type="submit"
+                disabled={savingConfig || !setupBizName.trim() || !setupLegalAccepted}
+                className="flex-1 py-3 rounded-xl btn-gold text-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                {savingConfig ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowRight className="w-4 h-4" />}
+                <span>Crear negocio en borrador</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={onLogout}
@@ -1087,7 +1188,25 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               Cerrar sesión
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setSupportOpen(true)}
+            className="w-full pt-1 text-center text-[11px] font-semibold text-[#9AA3B8] hover:text-[#D8B25A] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <LifeBuoy className="w-3.5 h-3.5" />
+            <span>¿Necesitas ayuda? Contactar a soporte</span>
+          </button>
         </form>
+
+        <SupportModal
+          isOpen={supportOpen}
+          onClose={() => setSupportOpen(false)}
+          businessName={setupBizName.trim() || null}
+          verticalKey={setupVerticalKey}
+          currentSection="onboarding"
+          defaultCategory="Activar borrador / Piloto"
+        />
       </div>
     )
   }
@@ -1195,6 +1314,14 @@ export const CockpitPage: React.FC<CockpitProps> = ({
         </nav>
 
         <div className="p-3 border-t border-[#222631] space-y-2">
+          <button
+            type="button"
+            onClick={() => setSupportOpen(true)}
+            className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-[#E8C875] bg-[#D8B25A]/10 hover:bg-[#D8B25A]/20 border border-[#D8B25A]/25 transition cursor-pointer"
+          >
+            <LifeBuoy className="w-4 h-4" />
+            <span>Soporte Elevate Node</span>
+          </button>
           <button
             type="button"
             onClick={onLogout}
@@ -1340,6 +1467,56 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             >
               Iniciar sesión
             </button>
+          </div>
+        )}
+
+        {!isDemoMode && business && !business.isOpen && (
+          <div className="mx-4 md:mx-6 mt-4 p-4 rounded-2xl bg-amber-500/10 border border-amber-400/35 text-xs space-y-2.5">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <div className="space-y-0.5">
+                <p className="font-bold text-amber-200 flex items-center gap-2">
+                  <PauseCircle className="w-4 h-4 text-amber-300 shrink-0" />
+                  <span>Modo borrador · Tu negocio aún no es visible al público</span>
+                </p>
+                <p className="text-[11px] text-[#C7CFDF]">
+                  Completa estos pasos rápidos antes de abrir tu enlace de reservas:
+                </p>
+              </div>
+              <div className="flex items-center gap-2 flex-wrap shrink-0">
+                <button
+                  type="button"
+                  onClick={() => navigateToSection('escaparate')}
+                  className="px-3 py-1.5 rounded-lg btn-gold text-[11px] font-bold cursor-pointer"
+                >
+                  Ir a Mi negocio / Publicar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigateToSection('perfil')}
+                  className="px-3 py-1.5 rounded-lg btn-glass text-[11px] font-semibold text-white cursor-pointer"
+                >
+                  Configurar CLABE
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSupportOpen(true)}
+                  className="px-3 py-1.5 rounded-lg btn-glass text-[11px] font-semibold text-[#E8C875] cursor-pointer"
+                >
+                  Pedir apoyo
+                </button>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2 text-[10px] font-semibold">
+              <span className={`px-2 py-0.5 rounded-full border ${dbServices.length > 0 ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30' : 'bg-white/[0.04] text-[#9AA3B8] border-white/10'}`}>
+                {dbServices.length > 0 ? '✓' : '○'} Servicios ({dbServices.length})
+              </span>
+              <span className={`px-2 py-0.5 rounded-full border ${(business.speiClabe || business.clabePayout || '').replace(/\D/g, '').length === 18 ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30' : 'bg-amber-500/15 text-amber-200 border-amber-400/30'}`}>
+                {(business.speiClabe || business.clabePayout || '').replace(/\D/g, '').length === 18 ? '✓' : '○'} CLABE 18 dígitos (SPEI)
+              </span>
+              <span className="px-2 py-0.5 rounded-full border bg-white/[0.04] text-[#9AA3B8] border-white/10">
+                ○ Publicar negocio
+              </span>
+            </div>
           </div>
         )}
 
@@ -4010,6 +4187,14 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
               <button
                 type="button"
+                onClick={() => { setMobileMoreOpen(false); setSupportOpen(true) }}
+                className="w-full flex items-center justify-center gap-2 px-3.5 py-3 rounded-xl text-xs font-semibold border border-[#D8B25A]/35 bg-[#D8B25A]/12 text-[#F4D584] cursor-pointer"
+              >
+                <LifeBuoy className="w-4 h-4" />
+                <span>Soporte Elevate Node</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => { setMobileMoreOpen(false); onLogout() }}
                 className="w-full flex items-center justify-center gap-2 px-3.5 py-3 rounded-xl text-xs font-semibold border border-rose-400/30 bg-rose-500/12 text-rose-300 cursor-pointer"
               >
@@ -4351,6 +4536,16 @@ export const CockpitPage: React.FC<CockpitProps> = ({
           />
         </Suspense>
       )}
+
+      <SupportModal
+        isOpen={supportOpen}
+        onClose={() => setSupportOpen(false)}
+        businessId={business?.id}
+        businessFolio={business?.clientFolio}
+        businessName={business?.name}
+        verticalKey={business?.verticalKey || business?.type}
+        currentSection={section}
+      />
     </div>
   )
 }

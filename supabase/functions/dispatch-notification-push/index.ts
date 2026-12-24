@@ -38,8 +38,8 @@ serve(async (req) => {
       })
     }
 
-    const recipientRole = body.recipient_role as 'business' | 'client'
-    if (recipientRole !== 'business' && recipientRole !== 'client') {
+    const recipientRole = body.recipient_role as 'business' | 'client' | 'ceo'
+    if (recipientRole !== 'business' && recipientRole !== 'client' && recipientRole !== 'ceo') {
       return new Response(JSON.stringify({ error: 'Invalid recipient_role' }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         status: 400,

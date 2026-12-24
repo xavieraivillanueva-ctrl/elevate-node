@@ -136,6 +136,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
     error,
     refetch,
     updateAppointmentStatus,
+    markAttendanceOutcome,
     confirmCheckInWithCapture,
     reviewSpeiPayment,
     requestFinalPayment,
@@ -1128,24 +1129,35 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                     {/* Controles de Cita */}
                     <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-white/[0.08]">
                       {appt.status === 'confirmada' && (
-                        <button
-                          disabled={saving}
-                          onClick={() => !guardDemo() && confirmCheckInWithCapture(appt)}
-                          className={`px-3.5 py-2 rounded-xl text-xs flex items-center gap-1.5 cursor-pointer ${
-                            appt.paymentStatus === 'pending_spei'
-                              ? 'btn-glass text-[#E8C875] border border-amber-400/35'
-                              : 'btn-gold'
-                          }`}
-                        >
-                          <Play className="w-3.5 h-3.5" />
-                          <span>
-                            {appt.paymentStatus === 'authorized'
-                              ? 'Confirmar llegada y cobrar anticipo'
-                              : appt.paymentStatus === 'pending_spei'
-                                ? 'Iniciar atención (sin validar SPEI)'
-                                : 'Confirmar llegada e iniciar'}
-                          </span>
-                        </button>
+                        <>
+                          <button
+                            disabled={saving}
+                            onClick={() => !guardDemo() && confirmCheckInWithCapture(appt)}
+                            className={`px-3.5 py-2 rounded-xl text-xs flex items-center gap-1.5 cursor-pointer ${
+                              appt.paymentStatus === 'pending_spei'
+                                ? 'btn-glass text-[#E8C875] border border-amber-400/35'
+                                : 'btn-gold'
+                            }`}
+                          >
+                            <Play className="w-3.5 h-3.5" />
+                            <span>
+                              {appt.paymentStatus === 'authorized'
+                                ? 'Confirmar llegada y cobrar anticipo'
+                                : appt.paymentStatus === 'pending_spei'
+                                  ? 'Iniciar atención (sin validar SPEI)'
+                                  : 'Confirmar llegada e iniciar'}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={saving}
+                            onClick={() => !guardDemo() && markAttendanceOutcome(appt, true)}
+                            className="px-3.5 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Sí asistió · Completar y cobrar</span>
+                          </button>
+                        </>
                       )}
 
                       {appt.status === 'en_curso' && appt.remainingBalance <= 0 && (
@@ -1157,6 +1169,56 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                           <Check className="w-3.5 h-3.5" />
                           <span>Finalizar cita (100% liquidada)</span>
                         </button>
+                      )}
+
+                      {appt.status === 'no_show' && (
+                        <div className="w-full flex flex-wrap items-center justify-between gap-2.5 p-3 rounded-xl bg-emerald-500/10 border border-emerald-400/30">
+                          <p className="text-[11px] text-emerald-200">
+                            ¿El cliente sí llegó y cobraste? Puedes marcarla como completada para que sume a tus ingresos y métricas.
+                          </p>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <button
+                              type="button"
+                              disabled={saving}
+                              onClick={() => !guardDemo() && markAttendanceOutcome(appt, true)}
+                              className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>¿Sí asistió? Marcar como Asistió y sumar cobro</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={saving}
+                              onClick={() => {
+                                setRescheduleTarget(appt)
+                                setReschedDate(pickNextOpenDateB2B(appt.appointmentDate, workingHours))
+                                setReschedTime('')
+                              }}
+                              className="px-3 py-2 rounded-xl btn-glass text-white text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <CalendarClock className="w-3.5 h-3.5 text-[#D8B25A]" />
+                              <span>Reprogramar</span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {appt.status === 'completada' && (
+                        <div className="flex items-center gap-2 flex-wrap w-full">
+                          <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30 inline-flex items-center gap-1.5">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Asistió · Cobro sumado</span>
+                          </span>
+                          <button
+                            type="button"
+                            disabled={saving}
+                            onClick={() => !guardDemo() && markAttendanceOutcome(appt, false)}
+                            className="px-2.5 py-1.5 rounded-xl bg-white/[0.04] hover:bg-rose-500/15 border border-white/10 hover:border-rose-400/30 text-[#8B93A7] hover:text-rose-300 text-[11px] font-semibold flex items-center gap-1 cursor-pointer ml-auto"
+                          >
+                            <UserX className="w-3 h-3" />
+                            <span>Corregir a no asistió</span>
+                          </button>
+                        </div>
                       )}
 
                       {(appt.status === 'confirmada' || appt.status === 'cancelada') && appt.paymentStatus !== 'pending_spei' && (
@@ -1187,7 +1249,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                         <button
                           type="button"
                           disabled={saving}
-                          onClick={() => !guardDemo() && updateAppointmentStatus(appt.id, 'no_show', 'Inasistencia')}
+                          onClick={() => !guardDemo() && markAttendanceOutcome(appt, false)}
                           className="px-3 py-2 rounded-xl bg-rose-500/12 hover:bg-rose-500/22 border border-rose-400/30 text-rose-300 text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer"
                         >
                           <UserX className="w-3.5 h-3.5" />

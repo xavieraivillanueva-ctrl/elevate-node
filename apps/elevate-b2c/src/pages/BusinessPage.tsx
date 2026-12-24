@@ -303,7 +303,8 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   const [wlError, setWlError] = useState<string | null>(null)
 
   const allowVenue = biz.allowPayAtVenue !== false
-  const speiEnabled = biz.speiEnabled !== false
+  const hasValidClabe = (biz.speiClabe || '').replace(/\D/g, '').length === 18
+  const speiEnabled = biz.speiEnabled !== false && hasValidClabe
   const cardEnabled = biz.cardEnabled !== false && Boolean(stripePromise)
   const speiHoldMinutes = Number(biz.speiHoldMinutes ?? 60)
   const hasRequiredDeposit = Boolean(

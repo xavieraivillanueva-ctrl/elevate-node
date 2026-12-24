@@ -3,6 +3,7 @@ import { DEFAULT_VERTICAL_MODULES, type BusinessCategory, type CategoryIconKey, 
 export interface VerticalPersonality {
   id: VerticalKey
   dbType: BusinessCategory
+  availability: 'active' | 'assisted_pilot'
   label: string
   description: string
   iconKey: CategoryIconKey
@@ -37,6 +38,7 @@ export const VERTICAL_PERSONALITIES: Record<VerticalKey, VerticalPersonality> = 
   barberia: {
     id: 'barberia',
     dbType: 'barberia',
+    availability: 'active',
     label: 'Barbería',
     description: 'Cortes, barba y cuidado personal',
     iconKey: 'scissors',
@@ -60,6 +62,7 @@ export const VERTICAL_PERSONALITIES: Record<VerticalKey, VerticalPersonality> = 
   lashes: {
     id: 'lashes',
     dbType: 'lashes',
+    availability: 'active',
     label: 'Pestañas y Cejas',
     description: 'Extensiones, lifting y diseño de cejas',
     iconKey: 'eye',
@@ -83,6 +86,7 @@ export const VERTICAL_PERSONALITIES: Record<VerticalKey, VerticalPersonality> = 
   nails: {
     id: 'nails',
     dbType: 'nails',
+    availability: 'active',
     label: 'Salón de Uñas',
     description: 'Manicura, gel y diseño',
     iconKey: 'sparkles',
@@ -106,6 +110,7 @@ export const VERTICAL_PERSONALITIES: Record<VerticalKey, VerticalPersonality> = 
   estetica: {
     id: 'estetica',
     dbType: 'estetica',
+    availability: 'active',
     label: 'Clínica Estética',
     description: 'Faciales y tratamientos corporales',
     iconKey: 'palette',
@@ -129,6 +134,7 @@ export const VERTICAL_PERSONALITIES: Record<VerticalKey, VerticalPersonality> = 
   spa: {
     id: 'spa',
     dbType: 'spa',
+    availability: 'active',
     label: 'Spa y Bienestar',
     description: 'Masajes, relajación y terapias',
     iconKey: 'leaf',
@@ -152,6 +158,7 @@ export const VERTICAL_PERSONALITIES: Record<VerticalKey, VerticalPersonality> = 
   salon: {
     id: 'salon',
     dbType: 'salon',
+    availability: 'active',
     label: 'Salón de Cabello',
     description: 'Corte, colorimetría y peinado',
     iconKey: 'scissors',
@@ -175,6 +182,7 @@ export const VERTICAL_PERSONALITIES: Record<VerticalKey, VerticalPersonality> = 
   salud: {
     id: 'salud',
     dbType: 'general',
+    availability: 'assisted_pilot',
     label: 'Salud y Consultorios',
     description: 'Consultas médicas, nutrición y psicología',
     iconKey: 'stethoscope',
@@ -198,6 +206,7 @@ export const VERTICAL_PERSONALITIES: Record<VerticalKey, VerticalPersonality> = 
   dental: {
     id: 'dental',
     dbType: 'general',
+    availability: 'assisted_pilot',
     label: 'Odontología',
     description: 'Consultorios y clínicas dentales',
     iconKey: 'smile',
@@ -221,6 +230,7 @@ export const VERTICAL_PERSONALITIES: Record<VerticalKey, VerticalPersonality> = 
   fitness: {
     id: 'fitness',
     dbType: 'general',
+    availability: 'assisted_pilot',
     label: 'Fitness y Entrenamiento',
     description: 'Clases, pilates, coaching y estudio físico',
     iconKey: 'dumbbell',
@@ -244,6 +254,7 @@ export const VERTICAL_PERSONALITIES: Record<VerticalKey, VerticalPersonality> = 
   veterinaria: {
     id: 'veterinaria',
     dbType: 'general',
+    availability: 'assisted_pilot',
     label: 'Veterinaria y Mascotas',
     description: 'Consultas, vacunas y estética canina',
     iconKey: 'paw',
@@ -267,6 +278,7 @@ export const VERTICAL_PERSONALITIES: Record<VerticalKey, VerticalPersonality> = 
   consultoria: {
     id: 'consultoria',
     dbType: 'general',
+    availability: 'assisted_pilot',
     label: 'Consultoría y Asesoría',
     description: 'Despachos, asesorías y servicios profesionales',
     iconKey: 'briefcase',
@@ -290,6 +302,7 @@ export const VERTICAL_PERSONALITIES: Record<VerticalKey, VerticalPersonality> = 
   automotriz: {
     id: 'automotriz',
     dbType: 'general',
+    availability: 'assisted_pilot',
     label: 'Automotriz y Detailing',
     description: 'Estética automotriz, taller y mantenimiento',
     iconKey: 'car',
@@ -313,6 +326,7 @@ export const VERTICAL_PERSONALITIES: Record<VerticalKey, VerticalPersonality> = 
   general: {
     id: 'general',
     dbType: 'general',
+    availability: 'active',
     label: 'Otro Negocio',
     description: 'Servicios personalizados por cita',
     iconKey: 'store',

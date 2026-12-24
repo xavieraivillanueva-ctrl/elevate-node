@@ -112,7 +112,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({
                 Contrato de Licenciamiento SaaS B2B y Procesamiento de Datos (DPA)
               </h1>
               <p className="text-xs text-[#9AA3B8]">
-                Última actualización: 21 de diciembre de 2026 · Versión {LEGAL_VERSION_B2B} · Aceptación electrónica (click-wrap)
+                Última actualización: 24 de diciembre de 2026 · Versión {LEGAL_VERSION_B2B} · Aceptación electrónica (click-wrap)
               </p>
             </header>
 
@@ -153,7 +153,17 @@ export const LegalPage: React.FC<LegalPageProps> = ({
             </section>
 
             <section className="space-y-2 text-sm leading-relaxed">
-              <h2 className="text-base font-bold text-white">5. Anexo DPA — Encargado de Datos Personales (LFPDPPP)</h2>
+              <h2 className="text-base font-bold text-white">5. Bitácoras sanitarias (COFEPRIS/RPBI), alertas operativas y herramientas auxiliares</h2>
+              <p>
+                Las bitácoras digitales de limpieza, desinfección, cambio de barbicida, manejo de residuos RPBI, exportación CSV, escudo de reputación (Google Reviews) y alertas de contingencia disponibles en Elevate Node constituyen exclusivamente <strong>herramientas digitales auxiliares de registro y apoyo operativo</strong>.
+              </p>
+              <p>
+                La ejecución material de los protocolos sanitarios, la vigencia de avisos de funcionamiento o licencias y <strong>la responsabilidad sanitaria y normativa ante COFEPRIS, Secretaría de Salud y cualquier autoridad competente permanecen en todo momento de forma exclusiva en el Socio Comercial y su establecimiento</strong>.
+              </p>
+            </section>
+
+            <section className="space-y-2 text-sm leading-relaxed">
+              <h2 className="text-base font-bold text-white">6. Anexo DPA — Encargado de Datos Personales (LFPDPPP)</h2>
               <p>
                 Conforme a la <strong>Ley Federal de Protección de Datos Personales en Posesión de los Particulares (LFPDPPP)</strong> y su Reglamento:
               </p>
@@ -168,7 +178,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({
             </section>
 
             <section className="space-y-2 text-sm leading-relaxed">
-              <h2 className="text-base font-bold text-white">6. Legislación y jurisdicción</h2>
+              <h2 className="text-base font-bold text-white">7. Legislación y jurisdicción</h2>
               <p>
                 Este contrato se rige por las leyes aplicables de los <strong>Estados Unidos Mexicanos</strong> (incluyendo el Código de Comercio en materia de aceptación electrónica y firma de mensajes de datos). Para cualquier controversia, las partes se someten a los tribunales competentes de <strong>Monterrey, Nuevo León, México</strong>.
               </p>
@@ -234,7 +244,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({
                 Términos de Uso de la Consola B2B
               </h1>
               <p className="text-xs text-[#9AA3B8]">
-                Última actualización: 21 de diciembre de 2026 · Versión {LEGAL_VERSION_B2B}
+                Última actualización: 24 de diciembre de 2026 · Versión {LEGAL_VERSION_B2B}
               </p>
             </header>
 
@@ -253,7 +263,14 @@ export const LegalPage: React.FC<LegalPageProps> = ({
             </section>
 
             <section className="space-y-2 text-sm leading-relaxed">
-              <h2 className="text-base font-bold text-white">3. Disponibilidad y soporte</h2>
+              <h2 className="text-base font-bold text-white">3. Responsabilidad sanitaria y bitácoras digitales (COFEPRIS/RPBI)</h2>
+              <p>
+                Los checklists y bitácoras digitales de limpieza, desinfección, control de insumos o RPBI son únicamente una <strong>herramienta de registro documental</strong>. Elevate Node no sustituye la supervisión física ni emite aval sanitario alguno; la <strong>responsabilidad sanitaria y de cumplimiento ante Secretaría de Salud / COFEPRIS</strong> permanece exclusivamente en el establecimiento y su titular.
+              </p>
+            </section>
+
+            <section className="space-y-2 text-sm leading-relaxed">
+              <h2 className="text-base font-bold text-white">4. Disponibilidad y soporte</h2>
               <p>
                 Elevate Node realiza esfuerzos razonables para mantener disponibilidad continua y respaldos periódicos, pudiendo efectuar mantenimientos programados con aviso previo. Estos Términos se complementan con el <strong>Contrato B2B &amp; Anexo DPA</strong> y se rigen por las leyes de los Estados Unidos Mexicanos (Monterrey, Nuevo León).
               </p>
