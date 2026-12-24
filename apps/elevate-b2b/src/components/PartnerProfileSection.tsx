@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import {
-  User, Landmark, ShieldCheck, Bell, Download, Check, Loader2, Save, Clock, AlertTriangle, Mail, Star, ExternalLink
+  User, Landmark, ShieldCheck, Bell, Download, Check, Loader2, Save, Clock, AlertTriangle, Mail, Star, ExternalLink, Copy, Hash
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { IOSPushGuide } from './IOSPushGuide'
@@ -74,6 +74,7 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
   const [maxAdvanceD, setMaxAdvanceD] = useState(String(business?.maxAdvanceBookingDays ?? 45))
   const [graceMins, setGraceMins] = useState(String(business?.noshowGraceMinutes ?? 20))
   const [rulesSaved, setRulesSaved] = useState(false)
+  const [copiedFolio, setCopiedFolio] = useState(false)
 
   const [reviewsUrl, setReviewsUrl] = useState(business?.googleReviewsUrl || '')
   const [reviewsUrlSaved, setReviewsUrlSaved] = useState(false)
@@ -498,6 +499,30 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
                 <span className="text-xs font-medium text-[#C7CFDF]">
                   {personality.venueNoun.charAt(0).toUpperCase() + personality.venueNoun.slice(1)}: <strong className="text-white">{business.name}</strong>
                 </span>
+              )}
+              {business?.clientFolio && (
+                <button
+                  type="button"
+                  title="Número de Cliente / Folio oficial para soporte y facturación en Elevate Node (clic para copiar)"
+                  onClick={() => {
+                    if (business.clientFolio) {
+                      navigator.clipboard?.writeText(business.clientFolio).catch(() => {})
+                      setCopiedFolio(true)
+                      setTimeout(() => setCopiedFolio(false), 2000)
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-[#D8B25A]/15 text-[#F4D584] border border-[#D8B25A]/35 hover:bg-[#D8B25A]/25 transition-colors cursor-pointer"
+                >
+                  <Hash className="w-3 h-3" />
+                  <span>Folio {business.clientFolio}</span>
+                  {copiedFolio ? (
+                    <span className="inline-flex items-center gap-0.5 text-[10px] font-sans text-emerald-300 ml-0.5">
+                      <Check className="w-3 h-3" /> Copiado
+                    </span>
+                  ) : (
+                    <Copy className="w-3 h-3 opacity-80 ml-0.5" />
+                  )}
+                </button>
               )}
             </div>
           </div>

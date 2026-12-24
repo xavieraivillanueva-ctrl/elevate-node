@@ -10,6 +10,8 @@ import { getDefaultVerticalModules } from '../types'
 
 interface LiveBranchRow {
   id: string
+  client_number?: number
+  client_folio?: string
   name: string
   slug: string
   type: string
@@ -210,8 +212,13 @@ export const BranchesSection: React.FC<BranchesSectionProps> = ({
                       </div>
                     )}
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <h3 className="text-sm font-bold text-white truncate">{b.name}</h3>
+                        {b.client_folio && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-white/[0.06] text-[#C7CFDF] border border-white/15 shrink-0">
+                            {b.client_folio}
+                          </span>
+                        )}
                         {isActive && (
                           <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-[#D8B25A]/20 text-[#F4D584] border border-[#D8B25A]/40 shrink-0">
                             Activa

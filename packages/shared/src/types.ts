@@ -233,6 +233,8 @@ export interface ServiceEligibility {
 
 export interface Business {
   id: string;
+  clientNumber?: number;
+  clientFolio?: string;
   name: string;
   category: BusinessCategory;
   verticalKey?: VerticalKey;
@@ -433,6 +435,8 @@ export interface InventoryMovement {
 
 export interface BranchSummary {
   id: string;
+  client_number?: number;
+  client_folio?: string;
   name: string;
   slug: string;
   city: string;

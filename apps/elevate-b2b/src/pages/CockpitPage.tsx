@@ -1137,10 +1137,18 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               <div className="min-w-0">
                 <p className="text-sm font-bold text-white truncate leading-tight">{business.name}</p>
                 <p className="text-[10px] font-semibold text-[#D8B25A] truncate">{personality.label}</p>
+                {business.clientFolio && (
+                  <p className="text-[10px] font-mono text-[#8B93A7] truncate mt-0.5">Folio {business.clientFolio}</p>
+                )}
               </div>
             </div>
           ) : (
-            <ElevateLogo variant="dark" size="sm" showTagline tagline={business?.name || 'Mi negocio'} />
+            <div className="space-y-1.5">
+              <ElevateLogo variant="dark" size="sm" showTagline tagline={business?.name || 'Mi negocio'} />
+              {business?.clientFolio && (
+                <p className="text-[10px] font-mono text-[#8B93A7] px-1">Folio {business.clientFolio}</p>
+              )}
+            </div>
           )}
           {linkedBusinesses.length > 1 && (
             <select
@@ -1149,7 +1157,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               className="w-full glass-input rounded-lg px-2.5 py-1.5 text-xs font-medium"
             >
               {linkedBusinesses.map(b => (
-                <option key={b.id} value={b.id} className="bg-[#12141A]">{b.name}</option>
+                <option key={b.id} value={b.id} className="bg-[#12141A]">{b.clientFolio ? `[${b.clientFolio}] ` : ''}{b.name}</option>
               ))}
             </select>
           )}
@@ -1422,6 +1430,11 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <h1 className="text-xl font-bold text-white">Resumen de {business?.name}</h1>
+                  {business?.clientFolio && (
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-white/[0.06] text-[#C7CFDF] border border-white/15">
+                      Cliente {business.clientFolio}
+                    </span>
+                  )}
                   {business?.planTier === 'pro' ? (
                     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#D8B25A]/20 text-[#F4D584] border border-[#D8B25A]/40">
                       <Crown className="w-3 h-3" /> Plan Pro
@@ -3959,7 +3972,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   className="w-full glass-input rounded-xl px-3 py-2 text-xs"
                 >
                   {linkedBusinesses.map(b => (
-                    <option key={b.id} value={b.id} className="bg-[#12141A]">{b.name}</option>
+                    <option key={b.id} value={b.id} className="bg-[#12141A]">{b.clientFolio ? `[${b.clientFolio}] ` : ''}{b.name}</option>
                   ))}
                 </select>
               )}

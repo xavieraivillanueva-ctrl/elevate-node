@@ -18,6 +18,8 @@ export interface PromoBanner {
 
 export interface BusinessConfig {
   id: string
+  clientNumber?: number
+  clientFolio?: string
   name: string
   slug: string
   type: string
@@ -76,7 +78,7 @@ export interface BusinessConfig {
 }
 
 const B2B_BUSINESS_COLS =
-  'id, name, slug, type, subtitle, address, city, latitude, longitude, maps_url, archived_at, ' +
+  'id, client_number, name, slug, type, subtitle, address, city, latitude, longitude, maps_url, archived_at, ' +
   'enabled_modules, modules_enabled, ui_labels, plan_tier, plan_upgraded_at, plan_accepted_price_mxn, google_reviews_url, schedule, is_open, platform_suspended, clabe_payout, theme_config, working_hours, ' +
   'allow_pay_at_venue, deposit_type, deposit_value, cancellation_window_hours, ' +
   'booking_fee_amount, booking_fee_payer, maintenance_plan, maintenance_fee_per_booking, ' +
@@ -90,6 +92,8 @@ function mapRowToBusinessConfig(data: any): BusinessConfig {
   const personality = getVerticalPersonality(data.type, theme.vertical_key)
   return {
     id: data.id,
+    clientNumber: data.client_number !== null && data.client_number !== undefined ? Number(data.client_number) : undefined,
+    clientFolio: data.client_number !== null && data.client_number !== undefined ? `EN-${data.client_number}` : undefined,
     name: data.name,
     slug: data.slug,
     type: data.type,
