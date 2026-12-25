@@ -8,7 +8,7 @@ import {
   Smartphone, Pencil, Upload, Plus, Globe, PauseCircle, Rocket, Camera, X,
   Palette, Image as ImageIcon, MousePointerClick, Copy, Crown, Menu, Landmark,
   TrendingUp, Activity, Building2, ArrowRight, Lock, Unlock, QrCode, Navigation,
-  Trash2, ShieldCheck, Sparkles, Tag, CalendarClock, LifeBuoy, CheckCircle2
+  Trash2, ShieldCheck, Sparkles, Tag, CalendarClock, CalendarSync, LifeBuoy, CheckCircle2
 } from 'lucide-react'
 import { extractPaletteFromFile, extractPaletteFromUrl, type ExtractedPalette } from '../lib/colorExtractor'
 import { QRCodeCanvas } from 'qrcode.react'
@@ -45,6 +45,7 @@ const BranchesSection = lazy(() => import('../components/BranchesSection').then(
 const OwnerPinModal = lazy(() => import('../components/OwnerPinModal').then(m => ({ default: m.OwnerPinModal })))
 const FinanceAccountingSection = lazy(() => import('../components/FinanceAccountingSection').then(m => ({ default: m.FinanceAccountingSection })))
 const StaffScheduleModal = lazy(() => import('../components/StaffScheduleModal').then(m => ({ default: m.StaffScheduleModal })))
+const StaffCalendarSyncModal = lazy(() => import('../components/StaffCalendarSyncModal').then(m => ({ default: m.StaffCalendarSyncModal })))
 const UpgradeProModal = lazy(() => import('../components/UpgradeProModal').then(m => ({ default: m.UpgradeProModal })))
 const ComplianceSection = lazy(() => import('../components/ComplianceSection').then(m => ({ default: m.ComplianceSection })))
 
@@ -138,6 +139,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   const [pendingSection, setPendingSection] = useState<Section | null>(null)
   const [qrModalStaff, setQrModalStaff] = useState<StaffSpecialist | null>(null)
   const [scheduleModalStaff, setScheduleModalStaff] = useState<StaffSpecialist | null>(null)
+  const [calendarModalStaff, setCalendarModalStaff] = useState<StaffSpecialist | null>(null)
   const [showUpgradeProModal, setShowUpgradeProModal] = useState(false)
   const [qrCopied, setQrCopied] = useState(false)
   const [editingStaffId, setEditingStaffId] = useState<string | null>(null)
@@ -267,6 +269,9 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     addStaffMember,
     updateStaffMember,
     updateStaffSchedule,
+    saveCalendarSync,
+    syncCalendarNow,
+    rotateCalendarToken,
     deactivateStaffMember,
     regenerateStaffQr,
     endStaffShiftByManager,
@@ -3598,6 +3603,22 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                           )}
                           <button
                             type="button"
+                            onClick={() => setCalendarModalStaff(sp)}
+                            className={`px-2.5 py-2 rounded-xl border text-[11px] font-bold flex items-center gap-1.5 cursor-pointer ${
+                              sp.icalSyncEnabled
+                                ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-400/40 text-emerald-200'
+                                : 'bg-white/[0.06] hover:bg-white/[0.12] border-white/15 text-[#C7CFDF]'
+                            }`}
+                            title="Sincronizar Google Calendar, Outlook o Apple Calendar"
+                          >
+                            <CalendarSync className="w-3.5 h-3.5" />
+                            <span>Calendario</span>
+                            {sp.icalSyncEnabled && (
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => setQrModalStaff(sp)}
                             className="px-2.5 py-2 rounded-xl bg-[#D8B25A]/15 hover:bg-[#D8B25A]/25 border border-[#D8B25A]/40 text-[#F4D584] text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                             title="Vincular celular por QR y PIN"
@@ -4517,6 +4538,28 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             onSave={async (staffId, cfg) => {
               if (guardDemo()) return false
               return updateStaffSchedule(staffId, cfg)
+            }}
+          />
+        </Suspense>
+      )}
+
+      {calendarModalStaff && (
+        <Suspense fallback={null}>
+          <StaffCalendarSyncModal
+            staffMember={dbStaff.find(s => s.id === calendarModalStaff.id) || calendarModalStaff}
+            saving={savingStaff}
+            onClose={() => setCalendarModalStaff(null)}
+            onSave={async (staffId, url, enabled) => {
+              if (guardDemo()) return { ok: false, error: 'Disponible fuera del modo demo.' }
+              return saveCalendarSync(staffId, url, enabled)
+            }}
+            onSyncNow={async (staffId) => {
+              if (guardDemo()) return { ok: false, error: 'Disponible fuera del modo demo.' }
+              return syncCalendarNow(staffId)
+            }}
+            onRotateToken={async (staffId) => {
+              if (guardDemo()) return { ok: false, error: 'Disponible fuera del modo demo.' }
+              return rotateCalendarToken(staffId)
             }}
           />
         </Suspense>

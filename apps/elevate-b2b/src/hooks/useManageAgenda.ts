@@ -181,6 +181,7 @@ export function useManageAgenda(businessId?: string) {
           startAt: b.start_at,
           endAt: b.end_at,
           reason: b.reason,
+          source: b.source === 'ical_sync' ? 'ical_sync' : 'manual',
           createdAt: b.created_at,
         }))
       )

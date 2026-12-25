@@ -38,6 +38,7 @@ interface UseAvailabilityParams {
   businessId?: string
   dateStr?: string
   specialistId?: string
+  isMultiStaff?: boolean
   workingHours?: WorkingHours
   durationMinutes?: number
   bufferMinutes?: number
@@ -48,6 +49,7 @@ export function useAvailability({
   businessId,
   dateStr,
   specialistId,
+  isMultiStaff = false,
   workingHours,
   durationMinutes = 45,
   bufferMinutes = 15,
@@ -119,6 +121,7 @@ export function useAvailability({
 
         for (const b of blockRes.data) {
           if (b.specialist_id && validSpec && b.specialist_id !== validSpec) continue
+          if (!validSpec && isMultiStaff && b.specialist_id) continue
           const bStart = new Date(b.start_at).getTime()
           const bEnd = new Date(b.end_at).getTime()
           if (bEnd <= dayStartMs || bStart >= dayEndMs) continue
@@ -164,7 +167,7 @@ export function useAvailability({
       setSlots(generated)
     }
     return generated
-  }, [businessId, dateStr, specialistId, workingHours, durationMinutes, bufferMinutes, minAdvanceHours])
+  }, [businessId, dateStr, specialistId, isMultiStaff, workingHours, durationMinutes, bufferMinutes, minAdvanceHours])
 
   useEffect(() => {
     let active = true

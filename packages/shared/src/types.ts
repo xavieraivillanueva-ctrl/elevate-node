@@ -375,6 +375,7 @@ export interface BlockedSlot {
   startAt: string;
   endAt: string;
   reason?: string | null;
+  source?: 'manual' | 'ical_sync';
   createdAt?: string;
 }
 

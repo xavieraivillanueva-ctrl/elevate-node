@@ -546,6 +546,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
     businessId: biz.id,
     dateStr: selectedSlot?.fullDateStr,
     specialistId: anyStaffSelected ? undefined : selectedStaff?.id,
+    isMultiStaff: biz.modules_enabled?.multi_staff === true,
     workingHours: biz.workingHours,
     durationMinutes: selectedService?.durationMinutes || 45,
     bufferMinutes: selectedService?.bufferMinutes ?? 15,

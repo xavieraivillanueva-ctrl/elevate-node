@@ -1491,9 +1491,16 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                     className="glass-card rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-3"
                   >
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-white truncate">
-                        {b.reason || 'No disponible'}
-                      </p>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <p className="text-xs font-bold text-white truncate">
+                          {b.reason || 'No disponible'}
+                        </p>
+                        {b.source === 'ical_sync' && (
+                          <span className="px-1.5 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/35 text-sky-200 text-[9px] font-bold uppercase tracking-wide shrink-0">
+                            Calendario externo
+                          </span>
+                        )}
+                      </div>
                       <p className="text-[11px] text-[#C7CFDF] tabular-nums mt-0.5">
                         {new Date(b.startAt).toLocaleString('es-MX', {
                           dateStyle: 'short',

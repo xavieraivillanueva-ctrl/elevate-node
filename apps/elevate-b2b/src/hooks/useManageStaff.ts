@@ -1,5 +1,5 @@
 ﻿import { useState, useEffect, useCallback } from 'react'
-import { supabase } from '../lib/supabase'
+import { supabase, supabaseUrl } from '../lib/supabase'
 import { DEMO_STAFF } from '../data/demoSandbox'
 import { translateUserError } from '../lib/uiUtils'
 import type { StaffScheduleConfig } from '../types'
@@ -7,7 +7,8 @@ import type { StaffScheduleConfig } from '../types'
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const PUBLIC_STAFF_COLS =
   'id, business_id, name, role, status, avatar_url, retention_rate, avg_duration_minutes, ' +
-  'qr_claimed, is_online, is_active, last_seen_at, schedule_config, created_at'
+  'qr_claimed, is_online, is_active, last_seen_at, schedule_config, ' +
+  'ical_sync_enabled, ical_last_synced_at, ical_last_sync_status, ical_last_sync_error, ical_synced_events_count, created_at'
 
 export interface StaffSpecialist {
   id: string
@@ -25,9 +26,31 @@ export interface StaffSpecialist {
   isActive?: boolean
   lastSeenAt?: string | null
   schedule_config?: StaffScheduleConfig
+  externalIcalUrl?: string | null
+  icalSyncEnabled?: boolean
+  icalFeedToken?: string | null
+  icalLastSyncedAt?: string | null
+  icalLastSyncStatus?: 'ok' | 'error' | null
+  icalLastSyncError?: string | null
+  icalSyncedEventsCount?: number
 }
 
-function mapStaffRow(st: any, creds?: { pin?: string | null; qr_pairing_token?: string | null }): StaffSpecialist {
+interface StaffCalendarSettingsRow {
+  external_ical_url?: string | null
+  ical_sync_enabled?: boolean
+  ical_feed_token?: string | null
+  ical_last_synced_at?: string | null
+  ical_last_sync_status?: string | null
+  ical_last_sync_error?: string | null
+  ical_synced_events_count?: number
+}
+
+function mapStaffRow(
+  st: any,
+  creds?: { pin?: string | null; qr_pairing_token?: string | null },
+  cal?: StaffCalendarSettingsRow
+): StaffSpecialist {
+  const statusVal = cal?.ical_last_sync_status ?? st.ical_last_sync_status ?? null
   return {
     id: st.id,
     businessId: st.business_id,
@@ -44,6 +67,13 @@ function mapStaffRow(st: any, creds?: { pin?: string | null; qr_pairing_token?: 
     isActive: st.is_active !== false,
     lastSeenAt: st.last_seen_at || null,
     schedule_config: (st.schedule_config || {}) as StaffScheduleConfig,
+    externalIcalUrl: cal?.external_ical_url ?? null,
+    icalSyncEnabled: Boolean(cal?.ical_sync_enabled ?? st.ical_sync_enabled),
+    icalFeedToken: cal?.ical_feed_token ?? null,
+    icalLastSyncedAt: cal?.ical_last_synced_at ?? st.ical_last_synced_at ?? null,
+    icalLastSyncStatus: statusVal === 'ok' || statusVal === 'error' ? statusVal : null,
+    icalLastSyncError: cal?.ical_last_sync_error ?? st.ical_last_sync_error ?? null,
+    icalSyncedEventsCount: Number(cal?.ical_synced_events_count ?? st.ical_synced_events_count ?? 0),
   }
 }
 
@@ -67,7 +97,7 @@ export function useManageStaff(businessId?: string) {
     setLoading(true)
     setError(null)
     try {
-      const [staffRes, credsRes] = await Promise.all([
+      const [staffRes, credsRes, calRes] = await Promise.all([
         supabase
           .from('staff_specialists')
           .select(PUBLIC_STAFF_COLS)
@@ -75,6 +105,7 @@ export function useManageStaff(businessId?: string) {
           .neq('is_active', false)
           .order('created_at', { ascending: true }) as unknown as Promise<{ data: any[] | null; error: any }>,
         supabase.rpc('get_business_staff_credentials', { p_business_id: businessId }),
+        supabase.rpc('get_staff_calendar_sync_settings', { p_business_id: businessId }),
       ])
 
       if (staffRes.error) throw staffRes.error
@@ -84,8 +115,14 @@ export function useManageStaff(businessId?: string) {
           credsMap.set(c.id, { pin: c.pin, qr_pairing_token: c.qr_pairing_token })
         }
       }
+      const calMap = new Map<string, StaffCalendarSettingsRow>()
+      if (!calRes.error && Array.isArray(calRes.data)) {
+        for (const c of calRes.data) {
+          calMap.set(c.id, c)
+        }
+      }
       if (staffRes.data) {
-        setStaff(staffRes.data.map(st => mapStaffRow(st, credsMap.get(st.id))))
+        setStaff(staffRes.data.map(st => mapStaffRow(st, credsMap.get(st.id), calMap.get(st.id))))
       }
     } catch (err: any) {
       setError(translateUserError(err?.message))
@@ -353,6 +390,116 @@ export function useManageStaff(businessId?: string) {
     }
   }
 
+  const saveCalendarSync = async (
+    staffId: string,
+    externalIcalUrl: string | null,
+    enabled: boolean
+  ): Promise<{ ok: boolean; error?: string; externalIcalUrl?: string | null; icalSyncEnabled?: boolean }> => {
+    setSaving(true)
+    setError(null)
+    try {
+      const { data, error: rpcErr } = await supabase.rpc('save_staff_calendar_sync', {
+        p_staff_id: staffId,
+        p_external_ical_url: externalIcalUrl || '',
+        p_enabled: enabled,
+      })
+      if (rpcErr) {
+        const msg = translateUserError(rpcErr.message, 'No se pudo guardar el calendario.')
+        setError(msg)
+        return { ok: false, error: msg }
+      }
+      if (!data?.ok) {
+        const msg = data?.error || 'No se pudo guardar el calendario.'
+        setError(msg)
+        return { ok: false, error: msg }
+      }
+      const nextUrl = (data.external_ical_url as string | null) ?? null
+      const nextEnabled = Boolean(data.ical_sync_enabled)
+      setStaff(prev =>
+        prev.map(s =>
+          s.id === staffId
+            ? {
+                ...s,
+                externalIcalUrl: nextUrl,
+                icalSyncEnabled: nextEnabled,
+                ...(!nextEnabled
+                  ? { icalLastSyncStatus: null, icalLastSyncError: null, icalSyncedEventsCount: 0 }
+                  : {}),
+              }
+            : s
+        )
+      )
+      return { ok: true, externalIcalUrl: nextUrl, icalSyncEnabled: nextEnabled }
+    } catch (err: any) {
+      const msg = translateUserError(err?.message, 'No se pudo guardar el calendario.')
+      setError(msg)
+      return { ok: false, error: msg }
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const syncCalendarNow = async (
+    staffId: string
+  ): Promise<{ ok: boolean; syncedCount?: number; error?: string }> => {
+    setSaving(true)
+    setError(null)
+    try {
+      const { data: sessionData } = await supabase.auth.getSession()
+      const accessToken = sessionData?.session?.access_token
+      if (!accessToken) {
+        return { ok: false, error: 'Tu sesión expiró. Inicia sesión nuevamente.' }
+      }
+      const res = await fetch(`${supabaseUrl}/functions/v1/sync-external-calendars`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({ staffId }),
+      })
+      const payload = await res.json().catch(() => ({}))
+      await fetchStaff()
+      if (!res.ok || !payload?.ok) {
+        return { ok: false, error: payload?.error || 'No se pudo sincronizar el calendario.' }
+      }
+      return { ok: true, syncedCount: Number(payload.syncedCount || 0) }
+    } catch (err: any) {
+      const msg = translateUserError(err?.message, 'Error de red al sincronizar el calendario.')
+      return { ok: false, error: msg }
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const rotateCalendarToken = async (
+    staffId: string
+  ): Promise<{ ok: boolean; token?: string; error?: string }> => {
+    setSaving(true)
+    setError(null)
+    try {
+      const { data, error: rpcErr } = await supabase.rpc('rotate_staff_ical_feed_token', {
+        p_staff_id: staffId,
+      })
+      if (rpcErr || !data?.ok || !data?.ical_feed_token) {
+        const msg = translateUserError(data?.error || rpcErr?.message, 'No se pudo regenerar el enlace.')
+        setError(msg)
+        return { ok: false, error: msg }
+      }
+      const newToken = String(data.ical_feed_token)
+      setStaff(prev =>
+        prev.map(s => (s.id === staffId ? { ...s, icalFeedToken: newToken } : s))
+      )
+      return { ok: true, token: newToken }
+    } catch (err: any) {
+      const msg = translateUserError(err?.message, 'No se pudo regenerar el enlace.')
+      setError(msg)
+      return { ok: false, error: msg }
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return {
     staff,
     loading,
@@ -363,6 +510,9 @@ export function useManageStaff(businessId?: string) {
     addStaffMember,
     updateStaffMember,
     updateStaffSchedule,
+    saveCalendarSync,
+    syncCalendarNow,
+    rotateCalendarToken,
     deactivateStaffMember,
     regenerateStaffQr,
     endStaffShiftByManager,
