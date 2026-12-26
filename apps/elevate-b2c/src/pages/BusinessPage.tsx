@@ -342,17 +342,18 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   })
 
   useEffect(() => {
+    const effectiveCardEnabled = cardEnabled && bookingMode === 'individual'
     if (hasRequiredDeposit || !allowVenue) {
       setPayMode(prev => {
         if (prev === 'spei_direct' && speiEnabled) return 'spei_direct'
-        if (cardEnabled) return 'stripe'
+        if (effectiveCardEnabled) return 'stripe'
         if (speiEnabled) return 'spei_direct'
-        return 'stripe'
+        return bookingMode === 'group' ? 'spei_direct' : 'stripe'
       })
     } else {
       setPayMode('venue')
     }
-  }, [hasRequiredDeposit, allowVenue, cardEnabled, speiEnabled])
+  }, [hasRequiredDeposit, allowVenue, cardEnabled, speiEnabled, bookingMode])
 
   useEffect(() => {
     if (!speiFile || !speiFile.type.startsWith('image/')) {
@@ -2431,22 +2432,30 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                   busy={iosPushBusy}
                 />
 
-                {selectedService && selectedTime && (
+                {((selectedService && selectedTime) || (bookingMode === 'group' && groupResult && selectedTime)) && (
                   <button
                     type="button"
-                    onClick={() => downloadAppointmentICS({
-                      businessName: biz.name,
-                      serviceName: selectedService.name,
-                      specialistName: selectedStaffDisplay,
-                      dateStr: selectedSlot.fullDateStr,
-                      timeSlot: selectedTime,
-                      durationMinutes: selectedService.durationMinutes,
-                      address: biz.address,
-                      city: biz.city,
-                      manageUrl: (confirmedCreditToken || manageToken)
-                        ? `${window.location.origin}/?manage=${confirmedCreditToken || manageToken}`
-                        : window.location.href,
-                    })}
+                    onClick={() => {
+                      const isGroup = bookingMode === 'group' && groupResult
+                      const primaryToken = confirmedCreditToken || manageToken || groupResult?.appointments?.[0]?.manageToken
+                      downloadAppointmentICS({
+                        businessName: biz.name,
+                        serviceName: isGroup
+                          ? `Cita de grupo (${groupResult.groupSize} personas)`
+                          : (selectedService?.name || 'Servicio'),
+                        specialistName: isGroup
+                          ? (groupResult.appointments.map(a => a.specialistName).filter((v, i, arr) => arr.indexOf(v) === i).join(', ') || 'Equipo')
+                          : selectedStaffDisplay,
+                        dateStr: selectedSlot.fullDateStr,
+                        timeSlot: selectedTime,
+                        durationMinutes: isGroup ? Math.max(30, groupTotalDuration) : (selectedService?.durationMinutes || 45),
+                        address: biz.address,
+                        city: biz.city,
+                        manageUrl: primaryToken
+                          ? `${window.location.origin}/?manage=${primaryToken}`
+                          : window.location.href,
+                      })
+                    }}
                     className="w-full py-2.5 px-3 rounded-xl border border-[#0A1628]/15 bg-white hover:bg-[#0A1628]/[0.03] text-[#0A1628] text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer"
                   >
                     <Calendar className="w-4 h-4 text-[#C89624]" />
