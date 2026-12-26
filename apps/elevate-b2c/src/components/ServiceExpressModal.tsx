@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react'
 import {
   X, ChevronLeft, ChevronRight, Maximize2, Crown, Clock,
-  Lock, Info, AlertTriangle, Loader2, ArrowRight, Images
+  Lock, Info, AlertTriangle, Loader2, ArrowRight, Images, Users
 } from 'lucide-react'
 import { CategoryIcon } from './CategoryIcon'
 import type { Service, ServiceEligibility, ServiceMediaItem } from '../types'
@@ -11,6 +11,7 @@ interface ServiceExpressModalProps {
   initialZoomIndex?: number | null
   onClose: () => void
   onBookService: (svc: Service) => void
+  onBookGroup?: (svc: Service) => void
   businessName: string
   primaryCol: string
   primaryTextCol: string
@@ -42,6 +43,7 @@ export const ServiceExpressModal: React.FC<ServiceExpressModalProps> = ({
   initialZoomIndex = null,
   onClose,
   onBookService,
+  onBookGroup,
   businessName,
   primaryCol,
   primaryTextCol,
@@ -499,6 +501,16 @@ export const ServiceExpressModal: React.FC<ServiceExpressModalProps> = ({
                 >
                   <span>Agendar este servicio · ${service.price.toLocaleString()} MXN</span>
                   <ArrowRight className="w-4 h-4" />
+                </button>
+              )}
+              {onBookGroup && (
+                <button
+                  type="button"
+                  onClick={() => onBookGroup(service)}
+                  className="w-full py-2.5 rounded-xl border border-[#0A1628]/14 bg-white hover:bg-[#0A1628]/[0.04] text-[#0A1628] text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
+                >
+                  <Users className="w-3.5 h-3.5 text-[#C89624]" />
+                  <span>¿Vienen en grupo? Reservar cita de grupo</span>
                 </button>
               )}
             </div>

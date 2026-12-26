@@ -29,6 +29,9 @@ export interface ClientAppointment {
   serviceFeeAmount?: number
   remainingBalance: number
   manageToken?: string
+  bookingGroupId?: string | null
+  groupSize?: number
+  guestName?: string | null
   speiPaymentOption?: SpeiPaymentOption
   speiReceiptUrl?: string | null
   finalPaymentStatus?: FinalPaymentStatus
@@ -63,6 +66,9 @@ export function useClientAppointments() {
           deposit_paid_amount,
           remaining_balance,
           manage_token,
+          booking_group_id,
+          group_size,
+          guest_name,
           spei_payment_option,
           spei_receipt_url,
           final_payment_status,
@@ -100,6 +106,9 @@ export function useClientAppointments() {
           depositPaidAmount: Number(a.deposit_paid_amount || 0),
           remainingBalance: Number(a.remaining_balance || 0),
           manageToken: a.manage_token || undefined,
+          bookingGroupId: a.booking_group_id || null,
+          groupSize: Number(a.group_size || 1),
+          guestName: a.guest_name || null,
           speiPaymentOption: (a.spei_payment_option || 'deposit') as SpeiPaymentOption,
           speiReceiptUrl: a.spei_receipt_url || null,
           finalPaymentStatus: (a.final_payment_status || 'none') as FinalPaymentStatus,

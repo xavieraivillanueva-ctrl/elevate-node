@@ -3,7 +3,7 @@ import {
   Calendar, Clock, Ban, BellRing, Check, Play, XCircle,
   RefreshCw, Loader2, User, Copy, CheckCircle2, FileText,
   UserX, CalendarClock, X, Landmark, ExternalLink, Lock, Phone, AlertTriangle,
-  Banknote, Send, ChevronLeft, ChevronRight, Unlock, Zap, ShieldAlert
+  Banknote, Send, ChevronLeft, ChevronRight, Unlock, Zap, ShieldAlert, Users
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useManageAgenda, type B2BAppointment } from '../hooks/useManageAgenda'
@@ -827,6 +827,17 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                           {appt.appointmentFolio && (
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-white/[0.06] text-[#C7CFDF] border border-white/15">
                               {appt.appointmentFolio}
+                            </span>
+                          )}
+                          {(appt.groupSize ?? 1) > 1 && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#D8B25A]/15 text-[#F4D584] border border-[#D8B25A]/40 flex items-center gap-1">
+                              <Users className="w-2.5 h-2.5" />
+                              <span>Grupo · {appt.groupSize}</span>
+                            </span>
+                          )}
+                          {appt.guestName && (appt.groupSize ?? 1) > 1 && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/[0.06] text-[#E2E8F0] border border-white/10">
+                              Invitado: {appt.guestName}
                             </span>
                           )}
                           <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${badge.cls}`}>

@@ -74,10 +74,15 @@ interface ManagedAppointment {
   can_self_manage: boolean
   reputation_shield_enabled?: boolean
   google_reviews_url?: string | null
+  booking_group_id?: string | null
+  group_size?: number
+  guest_name?: string | null
   existing_review?: {
     rating: number
     comment?: string | null
     routed_to_google: boolean
+    business_reply?: string | null
+    business_replied_at?: string | null
     created_at: string
   } | null
 }
@@ -974,13 +979,15 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                 </div>
               )}
 
-              {/* Escudo de Reputación Post-Servicio (Plan Pro: reputation_shield === true) */}
-              {appt.status === 'completada' && appt.reputation_shield_enabled && (() => {
+              {/* Calificación y Reseña Post-Servicio (disponible en toda cita completada; desvío Google Reviews en Plan Pro) */}
+              {appt.status === 'completada' && (() => {
                 const done = reviewSubmitted || (appt.existing_review
                   ? {
                       rating: appt.existing_review.rating,
                       routedToGoogle: appt.existing_review.routed_to_google,
-                      googleUrl: appt.existing_review.rating >= 4 ? appt.google_reviews_url : null,
+                      googleUrl: appt.reputation_shield_enabled && appt.existing_review.rating >= 4
+                        ? appt.google_reviews_url
+                        : null,
                     }
                   : null)
 
@@ -1016,8 +1023,14 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                         )
                       ) : (
                         <p>
-                          Lamentamos que tu experiencia no haya sido perfecta. Tu comentario fue enviado en privado a la gerencia de <strong>{appt.business_name}</strong> para darte seguimiento personal.
+                          Lamentamos que tu experiencia no haya sido perfecta. Tu comentario fue enviado a la gerencia de <strong>{appt.business_name}</strong> para darte seguimiento personal.
                         </p>
+                      )}
+                      {appt.existing_review?.business_reply && (
+                        <div className="mt-2 pt-2 border-t border-black/10 space-y-0.5">
+                          <p className="font-bold text-[11px]">Respuesta de {appt.business_name}:</p>
+                          <p className="text-[11px] opacity-90">{appt.existing_review.business_reply}</p>
+                        </div>
                       )}
                     </div>
                   )

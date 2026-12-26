@@ -100,11 +100,92 @@ export interface ComplianceLog {
 export interface AppointmentReview {
   id: string;
   business_id: string;
-  appointment_id: string;
+  appointment_id?: string | null;
+  author_name?: string | null;
+  author_avatar_url?: string | null;
+  service_id?: string | null;
+  specialist_id?: string | null;
   rating: number;
   comment?: string | null;
+  business_reply?: string | null;
+  business_replied_at?: string | null;
+  is_public?: boolean;
   routed_to_google: boolean;
   created_at: string;
+}
+
+export type ReviewSortOption = 'relevance' | 'recent' | 'highest' | 'lowest';
+
+export interface ReviewFilterState {
+  ratings: number[];
+  specialistIds: string[];
+  onlyWithReply: boolean;
+  search: string;
+  sort: ReviewSortOption;
+}
+
+export interface BusinessReviewItem {
+  id: string;
+  authorName: string;
+  authorAvatarUrl?: string | null;
+  rating: number;
+  comment?: string | null;
+  serviceId?: string | null;
+  serviceName?: string | null;
+  specialistId?: string | null;
+  specialistName?: string | null;
+  specialistAvatarUrl?: string | null;
+  businessReply?: string | null;
+  businessRepliedAt?: string | null;
+  createdAt: string;
+}
+
+export interface StaffReviewRating {
+  specialistId: string;
+  name: string;
+  role: string;
+  avatarUrl?: string | null;
+  avgRating: number;
+  reviewCount: number;
+}
+
+export interface BusinessReviewsSummary {
+  averageRating: number;
+  totalCount: number;
+  distribution: Record<1 | 2 | 3 | 4 | 5, number>;
+  withReplyCount: number;
+}
+
+export interface GroupBookingGuestInput {
+  guestName: string;
+  serviceId: string;
+  specialistId?: string | null;
+}
+
+export interface GroupBookingResultItem {
+  appointmentId: string;
+  manageToken: string;
+  appointmentFolio?: string | null;
+  guestName: string;
+  serviceName: string;
+  specialistId?: string | null;
+  specialistName: string;
+  timeSlot: string;
+  price: number;
+  depositPaidAmount?: number;
+  remainingBalance?: number;
+}
+
+export interface GroupBookingResult {
+  bookingGroupId: string;
+  groupSize: number;
+  schedulingMode: 'simultaneous' | 'consecutive';
+  totalPrice: number;
+  depositPaidAmount: number;
+  remainingBalance: number;
+  paymentStatus: ExtendedPaymentStatus;
+  clientFolio?: string | null;
+  appointments: GroupBookingResultItem[];
 }
 
 export interface BusinessUiLabels {
@@ -535,6 +616,9 @@ export interface Appointment {
   businessNetDeposit?: number;
   remainingBalance?: number;
   manageToken?: string;
+  bookingGroupId?: string | null;
+  groupSize?: number;
+  guestName?: string | null;
   checkedInAt?: string | null;
   completedAt?: string | null;
   date: string;

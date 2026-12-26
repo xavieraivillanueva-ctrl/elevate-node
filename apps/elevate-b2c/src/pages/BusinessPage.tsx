@@ -3,7 +3,8 @@ import {
   ArrowLeft, MapPin, Clock, Star, ChevronLeft, ChevronRight, Check, Calendar,
   Loader2, Crown, BellRing, CreditCard, Store, AlertTriangle, Copy,
   Lock, ShieldCheck, Tag, Landmark, Upload, CheckCircle2, Info,
-  Download, Settings2, LayoutGrid, List, Maximize2, Images, Users
+  Download, Settings2, LayoutGrid, List, Maximize2, Images, Users,
+  SlidersHorizontal
 } from 'lucide-react'
 import { ElevateLogo } from '../components/ElevateLogo'
 import { CategoryIcon } from '../components/CategoryIcon'
@@ -11,12 +12,24 @@ import { DirectionsButton } from '../components/DirectionsButton'
 import { IOSPushGuide } from '../components/IOSPushGuide'
 import { BookingCalendar } from '../components/BookingCalendar'
 import { ServiceExpressModal, getServiceGallery } from '../components/ServiceExpressModal'
+import { BookingModeSelector } from '../components/BookingModeSelector'
+import { GroupBookingBuilder } from '../components/GroupBookingBuilder'
+import { ReviewsModal, PartialStars } from '../components/ReviewsModal'
+import { useBusinessReviews, formatRatingComma, formatRelativeDateEs, getAuthorInitials } from '../hooks/useBusinessReviews'
 import { useIOSInstallState } from '../hooks/useIOSInstallState'
 import { downloadAppointmentICS } from '../lib/calendarIcs'
 import { compressReceiptImageIfNeeded } from '../lib/imageCompress'
 import { subscribeClientWebPush } from '../lib/pushSubscription'
 import { getReadableTextColor, translateUserError } from '../lib/uiUtils'
-import { CATEGORIES, type Business, type PaymentCaptureMode, type Service, type ServiceEligibility, type StaffMember } from '../types'
+import {
+  CATEGORIES,
+  type Business,
+  type GroupBookingGuestInput,
+  type PaymentCaptureMode,
+  type Service,
+  type ServiceEligibility,
+  type StaffMember,
+} from '../types'
 import { useBooking } from '../hooks/useBooking'
 import { useLiveBusiness } from '../hooks/useLiveBusiness'
 import { useAvailability, getDaySchedule, registerWaitlist } from '../hooks/useAvailability'
@@ -40,7 +53,8 @@ function makeBookingToken(): string {
   })
 }
 
-type Step = 'home' | 'step1' | 'step2' | 'step3' | 'step4' | 'step5'
+type Step = 'home' | 'mode' | 'step1' | 'step2' | 'step3' | 'step4' | 'step5'
+type BookingMode = 'individual' | 'group'
 type PayMode = 'venue' | 'stripe' | 'spei_direct' | 'credit'
 
 const statusConfig = {
@@ -188,9 +202,6 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   const accentOnPrimary = pickContrastingColor(primaryCol, accentCol, primaryTextCol)
   const isMultiStaff = biz.modules_enabled?.multi_staff === true
   const hasSingleStaff = biz.staff.length === 1 && !isMultiStaff
-  const activeSteps: readonly Step[] = hasSingleStaff
-    ? ['step1', 'step3', 'step4', 'step5']
-    : ['step1', 'step2', 'step3', 'step4', 'step5']
   const staffTerm = (biz.ui_labels?.staff_singular || '').trim() || getStaffTerm(biz.category, biz.verticalKey)
   const staffPluralLabel = (biz.ui_labels?.staff_plural || '').trim() || (
     staffTerm.toLowerCase() === 'barbero' ? 'Barberos' : `${staffTerm}s`
@@ -202,6 +213,17 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
     [biz.workingHours, biz.maxAdvanceBookingDays]
   )
   const [step, setStep] = useState<Step>('home')
+  const [bookingMode, setBookingMode] = useState<BookingMode>('individual')
+  const [groupGuests, setGroupGuests] = useState<GroupBookingGuestInput[]>([])
+  const [reviewsOpen, setReviewsOpen] = useState(false)
+  const reviewsHook = useBusinessReviews(biz.id || undefined)
+  const activeSteps: readonly Step[] = bookingMode === 'group'
+    ? (isMultiStaff && biz.staff.length > 0
+        ? ['mode', 'step1', 'step2', 'step3', 'step4', 'step5']
+        : ['mode', 'step1', 'step3', 'step4', 'step5'])
+    : (hasSingleStaff
+        ? ['mode', 'step1', 'step3', 'step4', 'step5']
+        : ['mode', 'step1', 'step2', 'step3', 'step4', 'step5'])
   const [selectedService, setSelectedService] = useState<Service | null>(null)
   const [expandedBaseService, setExpandedBaseService] = useState<Service | null>(null)
   const [selectedStaff, setSelectedStaff] = useState<StaffMember | null>(null)
@@ -406,7 +428,23 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
     if (!biz.isOpen) return
     setExpressService(null)
     setExpressZoomIndex(null)
+    setBookingMode('individual')
     advanceFromService(svc)
+  }
+
+  const startGroupBooking = (preselectedService?: Service) => {
+    if (!biz.isOpen) return
+    const firstSvcId = preselectedService?.id || baseServices[0]?.id || biz.services[0]?.id || ''
+    setExpressService(null)
+    setExpressZoomIndex(null)
+    setBookingMode('group')
+    setSelectedTime(null)
+    setSlotConflictMsg(null)
+    setGroupGuests([
+      { guestName: clientName.trim() || 'Tú', serviceId: firstSvcId, specialistId: null },
+      { guestName: 'Invitado 2', serviceId: firstSvcId, specialistId: null },
+    ])
+    setStep('step1')
   }
 
   const serviceCategories = useMemo(() => {
@@ -487,7 +525,24 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
     return () => { cancelled = true }
   }, [hasAnyRetouches, clientPhone, expandedBaseService?.id, biz.id])
 
-  const fullPrice = selectedService?.price || 0
+  const groupTotalPrice = useMemo(
+    () => groupGuests.reduce((acc, g) => {
+      const svc = biz.services.find(s => s.id === g.serviceId)
+      return acc + (svc?.price || 0)
+    }, 0),
+    [groupGuests, biz.services]
+  )
+  const groupTotalDuration = useMemo(() => {
+    if (groupGuests.length === 0) return 0
+    if (isMultiStaff) {
+      return Math.max(0, ...groupGuests.map(g => biz.services.find(s => s.id === g.serviceId)?.durationMinutes || 0))
+    }
+    return groupGuests.reduce((acc, g) => {
+      const svc = biz.services.find(s => s.id === g.serviceId)
+      return acc + (svc ? svc.durationMinutes + (svc.bufferMinutes ?? 10) : 0)
+    }, 0)
+  }, [groupGuests, biz.services, isMultiStaff])
+  const fullPrice = bookingMode === 'group' ? groupTotalPrice : (selectedService?.price || 0)
   const depositAmount = useMemo(() => {
     if (!hasRequiredDeposit || fullPrice <= 0) return fullPrice
     const val = Number(biz.depositValue || 0)
@@ -545,18 +600,32 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   } = useAvailability({
     businessId: biz.id,
     dateStr: selectedSlot?.fullDateStr,
-    specialistId: anyStaffSelected ? undefined : selectedStaff?.id,
+    specialistId: (bookingMode === 'group' || anyStaffSelected) ? undefined : selectedStaff?.id,
     isMultiStaff: biz.modules_enabled?.multi_staff === true,
     workingHours: biz.workingHours,
     durationMinutes: selectedService?.durationMinutes || 45,
     bufferMinutes: selectedService?.bufferMinutes ?? 15,
     minAdvanceHours: biz.minAdvanceBookingHours ?? 2,
+    groupSize: bookingMode === 'group' ? Math.max(2, groupGuests.length) : 1,
+    groupTotalDurationMinutes: bookingMode === 'group' ? Math.max(30, groupTotalDuration) : undefined,
   })
 
-  const { state: bookingState, error: bookingError, manageToken, appointmentFolio, clientFolio, insertAppointment, reset: resetBooking2 } = useBooking()
+  const {
+    state: bookingState,
+    error: bookingError,
+    manageToken,
+    appointmentFolio,
+    clientFolio,
+    groupResult,
+    insertAppointment,
+    insertGroupAppointment,
+    reset: resetBooking2,
+  } = useBooking()
 
   const resetBooking = () => {
     setStep('home')
+    setBookingMode('individual')
+    setGroupGuests([])
     setSelectedService(null)
     setExpandedBaseService(null)
     setSelectedStaff(null)
@@ -576,7 +645,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
 
   const prevStepRef = useRef<Step>('home')
   useEffect(() => {
-    const order: Record<Step, number> = { home: 0, step1: 1, step2: 2, step3: 3, step4: 4, step5: 5 }
+    const order: Record<Step, number> = { home: 0, mode: 1, step1: 2, step2: 3, step3: 4, step4: 5, step5: 6 }
     if (order[step] > order[prevStepRef.current]) {
       try {
         window.history.pushState({ elevateStep: step }, '', window.location.href)
@@ -591,7 +660,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
     if (!onBackRef) return
     onBackRef.current = () => {
       if (step === 'home') return false
-      if (step === 'step1' || step === 'step5') {
+      if (step === 'mode' || step === 'step5') {
         resetBooking()
         return true
       }
@@ -636,7 +705,9 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   }
 
   const handleConfirmPayAtVenue = async () => {
-    if (!selectedService || (!selectedStaff && !anyStaffSelected) || !selectedTime) return
+    if (!selectedTime) return
+    if (bookingMode === 'individual' && (!selectedService || (!selectedStaff && !anyStaffSelected))) return
+    if (bookingMode === 'group' && groupGuests.length < 2) return
     if (clientName.trim().length < 2 || clientPhone.replace(/\D/g, '').length < 10) {
       setSlotConflictMsg('Por favor ingresa tu nombre completo y teléfono válido (10 dígitos).')
       return
@@ -651,10 +722,28 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
       return
     }
 
+    if (bookingMode === 'group') {
+      const res = await insertGroupAppointment({
+        businessId: biz.id,
+        organizerName: clientName,
+        organizerPhone: clientPhone,
+        organizerEmail: clientEmail,
+        appointmentDate: selectedSlot.fullDateStr,
+        timeSlot: selectedTime,
+        paymentMode: 'venue',
+        guests: groupGuests,
+      })
+      if (res) {
+        setConfirmedMethodLabel(`Cita de grupo (${res.groupSize}) · Pago al asistir`)
+        setStep('step5')
+      }
+      return
+    }
+
     const token = await insertAppointment({
       businessId: biz.id,
       businessSlug: biz.slug,
-      serviceId: selectedService.id,
+      serviceId: selectedService!.id,
       specialistId: anyStaffSelected ? null : (selectedStaff?.id || null),
       clientId: userId,
       clientName,
@@ -662,10 +751,10 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
       clientEmail,
       appointmentDate: selectedSlot.fullDateStr,
       timeSlot: selectedTime,
-      totalPrice: selectedService.price,
+      totalPrice: selectedService!.price,
       depositPaidAmount: 0,
       serviceFeeAmount: 0,
-      remainingBalance: selectedService.price,
+      remainingBalance: selectedService!.price,
       paymentStatus: 'en_local',
     })
     if (token) {
@@ -675,7 +764,9 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   }
 
   const handleConfirmSpeiDirect = async () => {
-    if (!selectedService || (!selectedStaff && !anyStaffSelected) || !selectedTime) return
+    if (!selectedTime) return
+    if (bookingMode === 'individual' && (!selectedService || (!selectedStaff && !anyStaffSelected))) return
+    if (bookingMode === 'group' && groupGuests.length < 2) return
     if (clientName.trim().length < 2 || clientPhone.replace(/\D/g, '').length < 10) {
       setSlotConflictMsg('Por favor ingresa tu nombre completo y teléfono válido (10 dígitos).')
       return
@@ -711,13 +802,37 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
         // ignore storage errors
       }
 
+      if (bookingMode === 'group') {
+        const res = await insertGroupAppointment({
+          businessId: biz.id,
+          organizerName: clientName,
+          organizerPhone: clientPhone,
+          organizerEmail: clientEmail,
+          appointmentDate: selectedSlot.fullDateStr,
+          timeSlot: selectedTime,
+          paymentMode: 'spei_direct',
+          guests: groupGuests,
+          speiOption: effectiveSpeiPlan,
+          speiReceiptUrl: uploadedReceiptUrl,
+        })
+        if (res) {
+          setConfirmedMethodLabel(
+            uploadedReceiptUrl
+              ? `Grupo (${res.groupSize}) · SPEI enviado · En validación`
+              : `Grupo (${res.groupSize}) · Apartado SPEI (${speiHoldMinutes} min)`
+          )
+          setStep('step5')
+        }
+        return
+      }
+
       const holdExpires = new Date(
         Date.now() + (uploadedReceiptUrl ? 24 * 60 : speiHoldMinutes) * 60 * 1000
       ).toISOString()
       const token = await insertAppointment({
         businessId: biz.id,
         businessSlug: biz.slug,
-        serviceId: selectedService.id,
+        serviceId: selectedService!.id,
         specialistId: anyStaffSelected ? null : (selectedStaff?.id || null),
         clientId: userId,
         clientName,
@@ -725,7 +840,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
         clientEmail,
         appointmentDate: selectedSlot.fullDateStr,
         timeSlot: selectedTime,
-        totalPrice: selectedService.price,
+        totalPrice: selectedService!.price,
         depositPaidAmount: speiAmountToPay,
         serviceFeeAmount: 0,
         remainingBalance: speiRemainingAmount,
@@ -969,6 +1084,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
         setExpressZoomIndex(null)
       }}
       onBookService={handleBookFromExpress}
+      onBookGroup={biz.isOpen ? startGroupBooking : undefined}
       businessName={biz.name}
       primaryCol={primaryCol}
       primaryTextCol={primaryTextCol}
@@ -985,6 +1101,28 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
     />
   )
 
+  const reviewsModalEl = (
+    <ReviewsModal
+      open={reviewsOpen}
+      onClose={() => setReviewsOpen(false)}
+      businessName={biz.name}
+      summary={reviewsHook.summary}
+      staffRatings={reviewsHook.staffRatings}
+      allReviews={reviewsHook.allReviews}
+      reviews={reviewsHook.reviews}
+      filteredCount={reviewsHook.filteredCount}
+      filters={reviewsHook.filters}
+      activeFilterCount={reviewsHook.activeFilterCount}
+      loading={reviewsHook.loading}
+      onUpdateFilters={reviewsHook.updateFilters}
+      onSetSort={reviewsHook.setSort}
+      onResetFilters={reviewsHook.resetFilters}
+    />
+  )
+
+  const effectiveDisplayRating = reviewsHook.summary.totalCount > 0 ? reviewsHook.summary.averageRating : biz.rating
+  const effectiveDisplayReviewCount = reviewsHook.summary.totalCount > 0 ? reviewsHook.summary.totalCount : biz.reviewCount
+
   if (step !== 'home') {
     const eligStatus = eligibility?.status || 'new_client'
     const isRenewalRequired = eligStatus === 'renewal_required'
@@ -996,9 +1134,9 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
           <div className="flex items-center gap-3 max-w-3xl mx-auto">
             <button
               type="button"
-              onClick={() => step === 'step1' || step === 'step5' ? resetBooking() : setStep(s => {
+              onClick={() => step === 'mode' || step === 'step5' ? resetBooking() : setStep(s => {
                 const idx = activeSteps.indexOf(s)
-                return idx > 0 ? activeSteps[idx - 1] : 'step1'
+                return idx > 0 ? activeSteps[idx - 1] : 'mode'
               })}
               aria-label="Volver"
               className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-[#0A1628]/[0.06] active:scale-95 transition shrink-0 cursor-pointer touch-manipulation"
@@ -1016,35 +1154,77 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                 )}
                 <p className="text-xs font-bold text-[#5C6D85] uppercase tracking-wider truncate">
                   {(() => {
-                    const num = Math.max(1, activeSteps.indexOf(step) + 1)
-                    if (step === 'step1') return `${num}. Elige tu servicio`
-                    if (step === 'step2') return `${num}. Elige a tu ${staffTerm.toLowerCase()}`
+                    if (step === 'mode') return biz.name
+                    const visualSteps = activeSteps.filter(s => s !== 'mode')
+                    const num = Math.max(1, visualSteps.indexOf(step) + 1)
+                    if (step === 'step1') return bookingMode === 'group' ? `${num}. Grupo y servicios` : `${num}. Elige tu servicio`
+                    if (step === 'step2') return bookingMode === 'group' ? `${num}. ${staffPluralLabel} del grupo` : `${num}. Elige a tu ${staffTerm.toLowerCase()}`
                     if (step === 'step3') return `${num}. Fecha y hora`
                     if (step === 'step4') return `${num}. Resumen y pago`
                     return `${num}. Cita confirmada`
                   })()}
                 </p>
               </div>
-              <div className="flex gap-1.5 mt-2">
-                {activeSteps.map((s, i) => (
-                  <div
-                    key={s}
-                    className="h-1 flex-1 rounded-full transition-colors"
-                    style={{
-                      backgroundColor: activeSteps.indexOf(step) >= i
-                        ? primaryCol
-                        : '#DCE2EC',
-                    }}
-                  />
-                ))}
-              </div>
+              {step !== 'mode' && (
+                <div className="flex gap-1.5 mt-2">
+                  {activeSteps.filter(s => s !== 'mode').map((s, i) => (
+                    <div
+                      key={s}
+                      className="h-1 flex-1 rounded-full transition-colors"
+                      style={{
+                        backgroundColor: activeSteps.filter(st => st !== 'mode').indexOf(step) >= i
+                          ? primaryCol
+                          : '#DCE2EC',
+                      }}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </header>
 
         <main className="flex-1 max-w-3xl mx-auto w-full px-5 py-6">
-          {/* STEP 1 */}
-          {step === 'step1' && (
+          {/* SELECTOR DE MODO: Individual vs Grupo */}
+          {step === 'mode' && (
+            <BookingModeSelector
+              business={biz}
+              locationText={formatLocation(biz.address, biz.city)}
+              categoryIconKey={catInfo?.iconKey || 'store'}
+              primaryCol={primaryCol}
+              accentCol={accentCol}
+              accentTextCol={accentTextCol}
+              onSelectIndividual={() => {
+                setBookingMode('individual')
+                setStep('step1')
+              }}
+              onSelectGroup={() => startGroupBooking()}
+            />
+          )}
+
+          {/* STEP 1 (GRUPO) */}
+          {step === 'step1' && bookingMode === 'group' && (
+            <GroupBookingBuilder
+              guests={groupGuests}
+              services={baseServices.length > 0 ? baseServices : biz.services}
+              isMultiStaff={isMultiStaff}
+              primaryCol={primaryCol}
+              primaryTextCol={primaryTextCol}
+              maxGuests={6}
+              onChangeGuests={setGroupGuests}
+              onContinue={() => {
+                setSelectedTime(null)
+                if (isMultiStaff && biz.staff.length > 0) {
+                  setStep('step2')
+                } else {
+                  setStep('step3')
+                }
+              }}
+            />
+          )}
+
+          {/* STEP 1 (INDIVIDUAL) */}
+          {step === 'step1' && bookingMode === 'individual' && (
             <div className="space-y-4">
               <div className="flex items-start justify-between gap-3">
                 <div>
@@ -1242,8 +1422,91 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
             </div>
           )}
 
-          {/* STEP 2 */}
-          {step === 'step2' && (
+          {/* STEP 2 (GRUPO) */}
+          {step === 'step2' && bookingMode === 'group' && (
+            <div className="space-y-4">
+              <div>
+                <h2 className="text-lg font-bold text-[#0A1628]">
+                  Elige {staffPluralLabel.toLowerCase()} para tu grupo
+                </h2>
+                <p className="text-xs text-[#5C6D85] mt-0.5">
+                  Puedes dejar &ldquo;Cualquier disponible&rdquo; para que asignemos automáticamente sillas libres simultáneas.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setGroupGuests(prev => prev.map(g => ({ ...g, specialistId: null })))
+                  setSelectedTime(null)
+                  setStep('step3')
+                }}
+                className="card-hover glass-card-light rounded-2xl p-4 w-full flex items-center justify-center gap-3 text-left transition cursor-pointer"
+              >
+                <div
+                  className="w-11 h-11 rounded-full flex items-center justify-center shrink-0"
+                  style={{ backgroundColor: primaryCol, color: accentCol }}
+                >
+                  <Users className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-[#0A1628]">
+                    Cualquier {staffTerm.toLowerCase()} disponible para todos
+                  </p>
+                  <p className="text-[11px] text-[#5C6D85]">
+                    La opción más rápida para encontrar horario simultáneo
+                  </p>
+                </div>
+              </button>
+
+              <div className="space-y-3">
+                {groupGuests.map((guest, idx) => {
+                  const svc = biz.services.find(s => s.id === guest.serviceId)
+                  return (
+                    <div key={idx} className="glass-card-light rounded-2xl p-4 space-y-2.5 border border-[#0A1628]/10">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-sm font-bold text-[#0A1628]">
+                          {idx + 1}. {guest.guestName.trim() || `Invitado ${idx + 1}`}
+                        </p>
+                        {svc && (
+                          <span className="text-[11px] font-semibold text-[#5C6D85] truncate">
+                            {svc.name}
+                          </span>
+                        )}
+                      </div>
+                      <select
+                        value={guest.specialistId || ''}
+                        onChange={e => {
+                          const val = e.target.value || null
+                          setGroupGuests(prev => prev.map((g, i) => (i === idx ? { ...g, specialistId: val } : g)))
+                        }}
+                        className="w-full glass-input-light rounded-xl px-3.5 py-2.5 text-sm font-medium text-[#0A1628] outline-none cursor-pointer"
+                      >
+                        <option value="">Cualquier {staffTerm.toLowerCase()} disponible</option>
+                        {biz.staff.map(sp => (
+                          <option key={sp.id} value={sp.id}>
+                            {sp.name} · {sp.role}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => { setSelectedTime(null); setStep('step3') }}
+                style={{ backgroundColor: primaryCol, color: primaryTextCol }}
+                className="btn-cta w-full py-3.5 rounded-xl text-sm flex items-center justify-center gap-2 cursor-pointer"
+              >
+                Continuar a fecha y hora →
+              </button>
+            </div>
+          )}
+
+          {/* STEP 2 (INDIVIDUAL) */}
+          {step === 'step2' && bookingMode === 'individual' && (
             <div className="space-y-4">
               <h2 className="text-lg font-bold text-[#0A1628]">Elige a tu {staffTerm.toLowerCase()}</h2>
               {biz.staff.length === 0 ? (
@@ -1330,7 +1593,20 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
           {/* STEP 3 */}
           {step === 'step3' && (
             <div className="space-y-5">
-              <h2 className="text-lg font-bold text-[#0A1628]">Selecciona fecha y hora</h2>
+              <div>
+                <h2 className="text-lg font-bold text-[#0A1628]">Selecciona fecha y hora</h2>
+                {bookingMode === 'group' && (
+                  <p className="text-xs text-[#5C6D85] mt-0.5 flex items-center gap-1.5">
+                    <Users className="w-3.5 h-3.5 text-[#C89624]" />
+                    <span>
+                      Grupo de <strong>{groupGuests.length} personas</strong> ·{' '}
+                      {isMultiStaff
+                        ? 'Mostrando horarios con sillas simultáneas libres'
+                        : `Bloque consecutivo estimado de ~${groupTotalDuration} min`}
+                    </span>
+                  </p>
+                )}
+              </div>
 
               {slotConflictMsg && (
                 <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-800 font-semibold flex items-center gap-2">
@@ -1492,13 +1768,46 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
               <h2 className="text-lg font-bold text-[#0A1628]">Confirma tu reserva</h2>
 
               <div className="glass-card-light rounded-2xl p-4 space-y-2">
-                <p className="text-xs font-bold text-[#5C6D85] uppercase tracking-wider">Resumen de tu cita</p>
-                <div className="flex justify-between text-sm"><span className="text-[#5C6D85]">{staffTerm}</span><span className="font-bold text-[#0A1628]">{selectedStaffDisplay}</span></div>
-                <div className="flex justify-between text-sm"><span className="text-[#5C6D85]">Servicio</span><span className="font-bold text-[#0A1628]">{selectedService?.name}</span></div>
+                <p className="text-xs font-bold text-[#5C6D85] uppercase tracking-wider">
+                  {bookingMode === 'group' ? `Resumen de grupo (${groupGuests.length} personas)` : 'Resumen de tu cita'}
+                </p>
+                {bookingMode === 'group' ? (
+                  <div className="space-y-2 py-1">
+                    {groupGuests.map((guest, idx) => {
+                      const svc = biz.services.find(s => s.id === guest.serviceId)
+                      const sp = guest.specialistId ? biz.staff.find(st => st.id === guest.specialistId) : null
+                      return (
+                        <div key={idx} className="flex items-start justify-between gap-2 text-xs bg-[#0A1628]/[0.03] rounded-xl px-3 py-2">
+                          <div className="min-w-0">
+                            <p className="font-bold text-[#0A1628] truncate">
+                              {idx + 1}. {guest.guestName.trim() || `Invitado ${idx + 1}`}
+                            </p>
+                            <p className="text-[#5C6D85] truncate">
+                              {svc?.name || 'Servicio'} · {sp ? sp.name : `Cualquier ${staffTerm.toLowerCase()} disponible`}
+                            </p>
+                          </div>
+                          <span className="font-bold text-[#0A1628] tabular-nums shrink-0">
+                            ${(svc?.price || 0).toLocaleString()}
+                          </span>
+                        </div>
+                      )
+                    })}
+                    <p className="text-[11px] text-[#5C6D85] pt-0.5">
+                      {isMultiStaff
+                        ? 'Atención simultánea al llegar (según disponibilidad de sillas).'
+                        : 'Turnos consecutivos uno tras otro comenzando en tu horario elegido.'}
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex justify-between text-sm"><span className="text-[#5C6D85]">{staffTerm}</span><span className="font-bold text-[#0A1628]">{selectedStaffDisplay}</span></div>
+                    <div className="flex justify-between text-sm"><span className="text-[#5C6D85]">Servicio</span><span className="font-bold text-[#0A1628]">{selectedService?.name}</span></div>
+                  </>
+                )}
                 <div className="flex justify-between text-sm"><span className="text-[#5C6D85]">Fecha</span><span className="font-bold text-[#0A1628]">{selectedSlot.dayName} {selectedSlot.dayNumber} {selectedSlot.monthName} · {selectedTime} hrs</span></div>
                 <div className="h-px bg-[#0A1628]/8 my-1" />
                 <div className="flex justify-between text-sm tabular-nums">
-                  <span className="text-[#5C6D85]">Precio del servicio</span>
+                  <span className="text-[#5C6D85]">{bookingMode === 'group' ? 'Total del grupo' : 'Precio del servicio'}</span>
                   <span className="font-bold text-[#0A1628]">${fullPrice.toLocaleString()} MXN</span>
                 </div>
 
@@ -1601,13 +1910,13 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                 </div>
               ) : (
                 <div className={`grid gap-2.5 ${
-                  [cardEnabled, speiEnabled, allowVenue && !hasRequiredDeposit].filter(Boolean).length === 3
+                  [cardEnabled && bookingMode === 'individual', speiEnabled, allowVenue && !hasRequiredDeposit].filter(Boolean).length === 3
                     ? 'grid-cols-3'
-                    : [cardEnabled, speiEnabled, allowVenue && !hasRequiredDeposit].filter(Boolean).length === 2
+                    : [cardEnabled && bookingMode === 'individual', speiEnabled, allowVenue && !hasRequiredDeposit].filter(Boolean).length === 2
                       ? 'grid-cols-2'
                       : 'grid-cols-1'
                 }`}>
-                  {cardEnabled && (
+                  {cardEnabled && bookingMode === 'individual' && (
                     <button
                       type="button"
                       onClick={() => setPayMode('stripe')}
@@ -1866,10 +2175,10 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                 >
                   {bookingState === 'loading' ? (
                     <>
-                      <Loader2 className="w-4 h-4 animate-spin" /> Confirmando cita...
+                      <Loader2 className="w-4 h-4 animate-spin" /> Confirmando {bookingMode === 'group' ? 'grupo' : 'cita'}...
                     </>
                   ) : (
-                    <span>Apartar y pagar al asistir (${selectedService?.price.toLocaleString()} MXN) →</span>
+                    <span>Apartar y pagar al asistir (${fullPrice.toLocaleString()} MXN) →</span>
                   )}
                 </button>
               ) : stripePromise && selectedService ? (
@@ -1994,42 +2303,84 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
               </div>
               <div>
                 <h2 className="text-2xl font-bold text-[#0A1628]">
-                  {payMode === 'spei_direct' ? 'Lugar apartado · Validando depósito' : 'Cita confirmada'}
+                  {payMode === 'spei_direct'
+                    ? (bookingMode === 'group' ? 'Grupo apartado · Validando depósito' : 'Lugar apartado · Validando depósito')
+                    : (bookingMode === 'group' ? 'Cita de grupo confirmada' : 'Cita confirmada')}
                 </h2>
                 <p className="text-[#5C6D85] text-sm mt-1">
                   {payMode === 'spei_direct'
                     ? `${biz.name} recibió tu aviso. En cuanto confirme tu transferencia recibirás una notificación de confirmación.`
-                    : 'Tu horario ya quedó reservado en la agenda'}
+                    : (bookingMode === 'group' && groupResult
+                        ? `Se reservaron ${groupResult.groupSize} lugares (${groupResult.schedulingMode === 'simultaneous' ? 'atención simultánea' : 'turnos consecutivos'})`
+                        : 'Tu horario ya quedó reservado en la agenda')}
                 </p>
               </div>
 
               <div className="w-full glass-card-light rounded-2xl p-5 text-left space-y-3">
-                {(appointmentFolio || clientFolio) && (
-                  <div className="flex items-center gap-2 flex-wrap pb-2 border-b border-[#0A1628]/8">
-                    {appointmentFolio && (
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-[#0A1628] text-[#F4D584]">
-                        Folio cita {appointmentFolio}
+                {bookingMode === 'group' && groupResult ? (
+                  <>
+                    <div className="flex items-center gap-2 flex-wrap pb-2 border-b border-[#0A1628]/8">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#0A1628] text-[#F4D584]">
+                        <Users className="w-3 h-3" />
+                        Grupo · {groupResult.groupSize} personas
                       </span>
+                      {groupResult.clientFolio && (
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-[#D8B25A]/15 text-[#9E7312] border border-[#D8B25A]/35">
+                          Tu # cliente {groupResult.clientFolio}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex justify-between text-sm"><span className="text-[#5C6D85]">Negocio</span><span className="font-bold text-[#0A1628]">{biz.name}</span></div>
+                    <div className="flex justify-between text-sm"><span className="text-[#5C6D85]">Fecha</span><span className="font-bold text-[#0A1628]">{selectedSlot.dayName} {selectedSlot.dayNumber} {selectedSlot.monthName}</span></div>
+                    <div className="space-y-2 pt-1">
+                      {groupResult.appointments.map((item, idx) => (
+                        <div key={item.appointmentId || idx} className="rounded-xl bg-[#0A1628]/[0.03] border border-[#0A1628]/8 px-3 py-2 text-xs flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-bold text-[#0A1628] truncate">
+                              {item.guestName} {item.appointmentFolio ? <span className="font-mono text-[10px] text-[#9E7312]">· {item.appointmentFolio}</span> : null}
+                            </p>
+                            <p className="text-[#5C6D85] truncate">
+                              {item.serviceName} · {item.specialistName}
+                            </p>
+                          </div>
+                          <div className="text-right shrink-0 tabular-nums">
+                            <p className="font-bold text-[#0A1628]">{item.timeSlot} hrs</p>
+                            <p className="text-[#5C6D85]">${item.price.toLocaleString()}</p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    {(appointmentFolio || clientFolio) && (
+                      <div className="flex items-center gap-2 flex-wrap pb-2 border-b border-[#0A1628]/8">
+                        {appointmentFolio && (
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-[#0A1628] text-[#F4D584]">
+                            Folio cita {appointmentFolio}
+                          </span>
+                        )}
+                        {clientFolio && (
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-[#D8B25A]/15 text-[#9E7312] border border-[#D8B25A]/35">
+                            Tu # cliente {clientFolio}
+                          </span>
+                        )}
+                      </div>
                     )}
-                    {clientFolio && (
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-[#D8B25A]/15 text-[#9E7312] border border-[#D8B25A]/35">
-                        Tu # cliente {clientFolio}
-                      </span>
-                    )}
-                  </div>
+                    <div className="flex justify-between text-sm"><span className="text-[#5C6D85]">Negocio</span><span className="font-bold text-[#0A1628]">{biz.name}</span></div>
+                    <div className="flex justify-between text-sm"><span className="text-[#5C6D85]">{staffTerm}</span><span className="font-bold text-[#0A1628]">{selectedStaffDisplay}</span></div>
+                    <div className="flex justify-between text-sm"><span className="text-[#5C6D85]">Servicio</span><span className="font-bold text-[#0A1628]">{selectedService?.name}</span></div>
+                    <div className="flex justify-between text-sm"><span className="text-[#5C6D85]">Fecha</span><span className="font-bold text-[#0A1628]">{selectedSlot.dayName} {selectedSlot.dayNumber} {selectedSlot.monthName} · {selectedTime} hrs</span></div>
+                  </>
                 )}
-                <div className="flex justify-between text-sm"><span className="text-[#5C6D85]">Negocio</span><span className="font-bold text-[#0A1628]">{biz.name}</span></div>
-                <div className="flex justify-between text-sm"><span className="text-[#5C6D85]">{staffTerm}</span><span className="font-bold text-[#0A1628]">{selectedStaffDisplay}</span></div>
-                <div className="flex justify-between text-sm"><span className="text-[#5C6D85]">Servicio</span><span className="font-bold text-[#0A1628]">{selectedService?.name}</span></div>
-                <div className="flex justify-between text-sm"><span className="text-[#5C6D85]">Fecha</span><span className="font-bold text-[#0A1628]">{selectedSlot.dayName} {selectedSlot.dayNumber} {selectedSlot.monthName} · {selectedTime} hrs</span></div>
                 <div className="flex justify-between items-start gap-4 text-sm">
                   <span className="text-[#5C6D85] shrink-0">Modalidad</span>
                   <span className="font-semibold text-emerald-700 text-right">{confirmedMethodLabel}</span>
                 </div>
                 <div className="h-px bg-[#0A1628]/8" />
                 <div className="flex justify-between text-base tabular-nums">
-                  <span className="font-bold text-[#0A1628]">Precio del servicio</span>
-                  <span className="font-bold text-[#9E7312]">${selectedService?.price.toLocaleString()} MXN</span>
+                  <span className="font-bold text-[#0A1628]">{bookingMode === 'group' ? 'Total del grupo' : 'Precio del servicio'}</span>
+                  <span className="font-bold text-[#9E7312]">${(bookingMode === 'group' && groupResult ? groupResult.totalPrice : (selectedService?.price || 0)).toLocaleString()} MXN</span>
                 </div>
                 {(payMode === 'stripe' || payMode === 'spei_direct') && (hasRequiredDeposit || serviceFeeAmount > 0 || payMode === 'spei_direct') && (
                   <div className="space-y-1 text-xs text-[#5C6D85] tabular-nums">
@@ -2162,6 +2513,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
           )}
         </main>
         {expressModalEl}
+        {reviewsModalEl}
       </div>
     )
   }
@@ -2205,11 +2557,16 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
               </span>
             )}
           </div>
-          {biz.reviewCount > 0 && (
-            <div className="flex items-center gap-1 text-xs font-bold text-[#9E7312] shrink-0 tabular-nums">
+          {effectiveDisplayReviewCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setReviewsOpen(true)}
+              aria-label="Ver reseñas"
+              className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 hover:bg-amber-100 border border-amber-200/80 text-xs font-bold text-[#9E7312] shrink-0 tabular-nums transition cursor-pointer"
+            >
               <Star className="w-3.5 h-3.5 fill-[#D8B25A] text-[#D8B25A]" />
-              <span>{biz.rating}</span>
-            </div>
+              <span>{formatRatingComma(effectiveDisplayRating)}</span>
+            </button>
           )}
         </div>
       </header>
@@ -2431,7 +2788,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
               {activePromotions.map(promo => (
                 <div
                   key={promo.id}
-                  onClick={() => { if (biz.isOpen) setStep('step1') }}
+                  onClick={() => { if (biz.isOpen) setStep('mode') }}
                   className={`rounded-2xl border border-[#0A1628]/10 bg-white/85 overflow-hidden transition shadow-sm ${biz.isOpen ? 'cursor-pointer hover:border-[#0A1628]/30' : 'opacity-70 cursor-not-allowed'}`}
                 >
                   {promo.mediaUrl && (
@@ -2654,12 +3011,102 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
           </section>
         )}
 
+        {/* Reseñas preview */}
+        <section className="glass-card-light rounded-3xl p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-xs font-bold text-[#0A1628] uppercase tracking-wider">Reseñas</h3>
+              <p className="text-[11px] text-[#5C6D85]">
+                {reviewsHook.summary.totalCount > 0
+                  ? `${reviewsHook.summary.totalCount} ${reviewsHook.summary.totalCount === 1 ? 'opinión verificada' : 'opiniones verificadas'}`
+                  : 'Conoce la experiencia de nuestros clientes'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setReviewsOpen(true)}
+              className="px-3 py-1.5 rounded-full bg-[#0A1628]/[0.06] hover:bg-[#0A1628]/[0.11] text-[#0A1628] text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>Ver y filtrar</span>
+            </button>
+          </div>
+
+          {reviewsHook.summary.totalCount > 0 ? (
+            <>
+              <div className="flex items-center gap-5">
+                <div className="shrink-0">
+                  <p className="text-4xl font-bold text-[#0A1628] leading-none tabular-nums">
+                    {formatRatingComma(reviewsHook.summary.averageRating)}
+                  </p>
+                  <div className="mt-1.5">
+                    <PartialStars rating={reviewsHook.summary.averageRating} size="sm" />
+                  </div>
+                </div>
+                <div className="flex-1 space-y-1">
+                  {([5, 4, 3, 2, 1] as const).map(star => {
+                    const count = reviewsHook.summary.distribution[star] || 0
+                    const pct = (count / Math.max(1, reviewsHook.summary.totalCount)) * 100
+                    return (
+                      <div key={star} className="flex items-center gap-2">
+                        <span className="w-3 text-[11px] font-semibold text-[#5C6D85] tabular-nums">{star}</span>
+                        <div className="flex-1 h-1.5 rounded-full bg-[#ECEFF4] overflow-hidden">
+                          <div className="h-full rounded-full bg-[#FBBF24]" style={{ width: `${pct}%` }} />
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-3 pt-1">
+                {reviewsHook.allReviews.slice(0, 2).map(rv => (
+                  <div key={rv.id} className="bg-white/80 border border-[#0A1628]/8 rounded-2xl p-3.5 space-y-1.5">
+                    <div className="flex items-center gap-2.5">
+                      {rv.authorAvatarUrl ? (
+                        <img src={rv.authorAvatarUrl} alt={rv.authorName} className="w-8 h-8 rounded-full object-cover shrink-0" />
+                      ) : (
+                        <div className="w-8 h-8 rounded-full bg-indigo-50 text-indigo-700 flex items-center justify-center text-[11px] font-bold shrink-0">
+                          {getAuthorInitials(rv.authorName)}
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-bold text-[#0A1628] truncate">{rv.authorName}</p>
+                        <PartialStars rating={rv.rating} size="sm" />
+                      </div>
+                      <span className="text-[10px] text-[#7D8DA3] shrink-0">{formatRelativeDateEs(rv.createdAt)}</span>
+                    </div>
+                    {rv.comment && <p className="text-xs text-[#334155] line-clamp-2 leading-relaxed">{rv.comment}</p>}
+                  </div>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setReviewsOpen(true)}
+                className="w-full py-2.5 rounded-xl border border-[#0A1628]/14 bg-white hover:bg-[#0A1628]/[0.03] text-[#0A1628] text-xs font-bold transition cursor-pointer"
+              >
+                Ver todas las reseñas ({reviewsHook.summary.totalCount})
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setReviewsOpen(true)}
+              className="w-full py-3 rounded-2xl bg-white/75 hover:bg-white border border-[#0A1628]/10 text-xs font-semibold text-[#5C6D85] flex items-center justify-center gap-2 transition cursor-pointer"
+            >
+              <Star className="w-4 h-4 text-[#D8B25A]" />
+              <span>Aún sin reseñas públicas · Abrir sección</span>
+            </button>
+          )}
+        </section>
+
         {/* CTA Principal */}
         <div>
           <button
             type="button"
             disabled={!biz.isOpen}
-            onClick={() => { if (biz.isOpen) setStep('step1') }}
+            onClick={() => { if (biz.isOpen) setStep('mode') }}
             style={biz.isOpen ? { backgroundColor: primaryCol, color: primaryTextCol } : undefined}
             className={`w-full py-4 rounded-2xl text-sm font-bold flex items-center justify-center gap-2.5 shadow-lg transition ${
               biz.isOpen
@@ -2688,6 +3135,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
         </div>
       </main>
       {expressModalEl}
+      {reviewsModalEl}
     </div>
   )
 }

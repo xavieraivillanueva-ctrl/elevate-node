@@ -43,6 +43,8 @@ interface UseAvailabilityParams {
   durationMinutes?: number
   bufferMinutes?: number
   minAdvanceHours?: number
+  groupSize?: number
+  groupTotalDurationMinutes?: number
 }
 
 export function useAvailability({
@@ -54,6 +56,8 @@ export function useAvailability({
   durationMinutes = 45,
   bufferMinutes = 15,
   minAdvanceHours = 2,
+  groupSize = 1,
+  groupTotalDurationMinutes,
 }: UseAvailabilityParams) {
   const [slots, setSlots] = useState<TimeSlotOption[]>([])
   const [loading, setLoading] = useState(false)
@@ -77,25 +81,38 @@ export function useAvailability({
 
     const startMin = parseTimeToMinutes(daySchedule.start)
     const endMin = parseTimeToMinutes(daySchedule.end)
-    const totalBlock = Math.max(15, durationMinutes) + Math.max(0, bufferMinutes)
+    const isGroup = groupSize > 1
+    const effectiveConsecutiveBlock = isGroup && !isMultiStaff && groupTotalDurationMinutes
+      ? Math.max(15, groupTotalDurationMinutes)
+      : (Math.max(15, durationMinutes) + Math.max(0, bufferMinutes))
+    const totalBlock = effectiveConsecutiveBlock
 
     // 1. Obtener citas ocupadas (RPC segura sin PII) y bloqueos en Supabase si businessId es UUID
     const busyIntervals: Array<{ start: number; end: number }> = []
     const blockedIntervals: Array<{ start: number; end: number }> = []
 
     if (businessId && UUID_REGEX.test(businessId)) {
-      const validSpec = specialistId && UUID_REGEX.test(specialistId) ? specialistId : null
+      const validSpec = !isGroup && specialistId && UUID_REGEX.test(specialistId) ? specialistId : null
 
       const [y, m, d] = activeDate.split('-').map(Number)
       const prevDayIso = new Date(Date.UTC(y, (m || 1) - 1, (d || 1) - 1, 0, 0, 0, 0)).toISOString()
       const nextDayIso = new Date(Date.UTC(y, (m || 1) - 1, (d || 1) + 1, 23, 59, 59, 999)).toISOString()
 
+      const busyPromise = isGroup && isMultiStaff
+        ? supabase.rpc('get_group_busy_slots', {
+            p_business_id: businessId,
+            p_date: activeDate,
+            p_group_size: groupSize,
+            p_total_duration_minutes: Math.max(15, groupTotalDurationMinutes || durationMinutes),
+          })
+        : supabase.rpc('get_busy_slots', {
+            p_business_id: businessId,
+            p_date: activeDate,
+            p_specialist_id: validSpec,
+          })
+
       const [busyRes, blockRes] = await Promise.all([
-        supabase.rpc('get_busy_slots', {
-          p_business_id: businessId,
-          p_date: activeDate,
-          p_specialist_id: validSpec,
-        }),
+        busyPromise,
         supabase
           .from('blocked_slots')
           .select('start_at, end_at, specialist_id')
@@ -108,9 +125,13 @@ export function useAvailability({
         for (const row of busyRes.data) {
           if (!row.time_slot) continue
           const sMin = parseTimeToMinutes(String(row.time_slot))
-          const dur = Number(row.duration_minutes ?? 45)
-          const buf = Number(row.buffer_minutes ?? 15)
-          busyIntervals.push({ start: sMin, end: sMin + dur + buf })
+          if (isGroup && isMultiStaff) {
+            busyIntervals.push({ start: sMin, end: sMin + 30 })
+          } else {
+            const dur = Number(row.duration_minutes ?? 45)
+            const buf = Number(row.buffer_minutes ?? 15)
+            busyIntervals.push({ start: sMin, end: sMin + dur + buf })
+          }
         }
       }
 
@@ -138,7 +159,10 @@ export function useAvailability({
 
     // 3. Generar slots cada 30 minutos dentro del horario laboral
     const generated: TimeSlotOption[] = []
-    for (let t = startMin; t + durationMinutes <= endMin; t += 30) {
+    const minWindowForEndCheck = isGroup && !isMultiStaff && groupTotalDurationMinutes
+      ? Math.max(durationMinutes, groupTotalDurationMinutes)
+      : durationMinutes
+    for (let t = startMin; t + minWindowForEndCheck <= endMin; t += 30) {
       const slotEnd = t + totalBlock
       const timeLabel = formatMinutesToTime(t)
       const slotTimestamp = new Date(`${activeDate}T${timeLabel}:00-06:00`).getTime()
@@ -167,7 +191,7 @@ export function useAvailability({
       setSlots(generated)
     }
     return generated
-  }, [businessId, dateStr, specialistId, isMultiStaff, workingHours, durationMinutes, bufferMinutes, minAdvanceHours])
+  }, [businessId, dateStr, specialistId, isMultiStaff, workingHours, durationMinutes, bufferMinutes, minAdvanceHours, groupSize, groupTotalDurationMinutes])
 
   useEffect(() => {
     let active = true

@@ -39,6 +39,9 @@ export interface B2BAppointment {
   businessNetDeposit: number
   remainingBalance: number
   manageToken?: string | null
+  bookingGroupId?: string | null
+  groupSize?: number
+  guestName?: string | null
   reminder24hSent: boolean
   reminder2hSent: boolean
   checkedInAt?: string | null
@@ -93,6 +96,7 @@ export function useManageAgenda(businessId?: string) {
             appointment_date, time_slot, total_price,
             deposit_paid_amount, service_fee_amount, business_net_deposit,
             remaining_balance, manage_token,
+            booking_group_id, group_size, guest_name,
             reminder_24h_sent, reminder_2h_sent,
             checked_in_at, completed_at,
             payment_method, payment_capture_mode, spei_payment_option, stripe_payment_intent_id,
@@ -150,6 +154,9 @@ export function useManageAgenda(businessId?: string) {
           businessNetDeposit: Number(a.business_net_deposit || 0),
           remainingBalance: Number(a.remaining_balance || 0),
           manageToken: a.manage_token || null,
+          bookingGroupId: a.booking_group_id || null,
+          groupSize: Number(a.group_size || 1),
+          guestName: a.guest_name || null,
           reminder24hSent: Boolean(a.reminder_24h_sent),
           reminder2hSent: Boolean(a.reminder_2h_sent),
           checkedInAt: a.checked_in_at || null,

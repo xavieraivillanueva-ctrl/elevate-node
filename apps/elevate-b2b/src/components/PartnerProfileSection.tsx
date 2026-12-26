@@ -78,30 +78,70 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
 
   const [reviewsUrl, setReviewsUrl] = useState(business?.googleReviewsUrl || '')
   const [reviewsUrlSaved, setReviewsUrlSaved] = useState(false)
-  const [reviews, setReviews] = useState<Array<{ id: string; rating: number; comment?: string | null; routed_to_google: boolean; created_at: string }>>([])
+  const [reviews, setReviews] = useState<Array<{
+    id: string
+    author_name?: string | null
+    rating: number
+    comment?: string | null
+    business_reply?: string | null
+    business_replied_at?: string | null
+    routed_to_google: boolean
+    created_at: string
+  }>>([])
   const [loadingReviews, setLoadingReviews] = useState(false)
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({})
+  const [replyingId, setReplyingId] = useState<string | null>(null)
+  const [replyFeedback, setReplyFeedback] = useState<string | null>(null)
 
   useEffect(() => {
     setReviewsUrl(business?.googleReviewsUrl || '')
   }, [business?.googleReviewsUrl])
 
   useEffect(() => {
-    if (!business?.id || isDemoMode || business.modulesEnabled?.reputation_shield !== true) {
+    if (!business?.id || isDemoMode) {
       setReviews([])
       return
     }
     setLoadingReviews(true)
     supabase
       .from('appointment_reviews')
-      .select('id, rating, comment, routed_to_google, created_at')
+      .select('id, author_name, rating, comment, business_reply, business_replied_at, routed_to_google, created_at')
       .eq('business_id', business.id)
       .order('created_at', { ascending: false })
-      .limit(20)
+      .limit(30)
       .then(({ data }) => {
-        setReviews(Array.isArray(data) ? data : [])
+        const list = Array.isArray(data) ? data : []
+        setReviews(list)
+        const drafts: Record<string, string> = {}
+        list.forEach(item => { drafts[item.id] = item.business_reply || '' })
+        setReplyDrafts(drafts)
         setLoadingReviews(false)
       })
-  }, [business?.id, business?.modulesEnabled?.reputation_shield, isDemoMode])
+  }, [business?.id, isDemoMode])
+
+  const handleSaveReply = async (reviewId: string) => {
+    const text = (replyDrafts[reviewId] || '').trim()
+    setReplyingId(reviewId)
+    setReplyFeedback(null)
+    const { data, error } = await supabase.rpc('reply_to_business_review', {
+      p_review_id: reviewId,
+      p_reply: text || null,
+    })
+    setReplyingId(null)
+    if (error || !data?.ok) {
+      setReplyFeedback(data?.error || error?.message || 'No se pudo guardar la respuesta.')
+      return
+    }
+    setReviews(prev =>
+      prev.map(r =>
+        r.id === reviewId
+          ? { ...r, business_reply: data.business_reply, business_replied_at: data.business_replied_at }
+          : r
+      )
+    )
+    setReplyFeedback('Respuesta guardada y publicada en tu perfil.')
+    setTimeout(() => setReplyFeedback(null), 2500)
+  }
 
   const [installPrompt, setInstallPrompt] = useState<any>(() =>
     typeof window !== 'undefined' ? (window as any).__elevateInstallPrompt || null : null
@@ -970,32 +1010,38 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
         )}
       </div>
 
-      {/* Escudo de Reputación (solo Plan Pro: reputation_shield === true) */}
-      {business?.modulesEnabled?.reputation_shield === true && (
-        <div className="glass-card-gold rounded-2xl p-5 space-y-4">
-          <div className="flex items-start justify-between gap-3 flex-wrap">
-            <div>
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <Star className="w-4 h-4 text-[#D8B25A]" />
-                <span>Escudo de Reputación · Google Reviews</span>
-              </h3>
-              <p className="text-xs text-[#9AA3B8] mt-0.5">
-                Las calificaciones de 1 a 3★ llegan aquí en privado; las de 4 y 5★ se invitan a publicar en tu perfil de Google.
-              </p>
-            </div>
-            {reviewsUrl.trim() && (
-              <a
-                href={reviewsUrl.trim()}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-[11px] font-semibold text-[#E8C875] flex items-center gap-1 hover:underline"
-              >
-                <span>Abrir enlace</span>
-                <ExternalLink className="w-3 h-3" />
-              </a>
-            )}
+      {/* Reseñas del negocio (respuestas públicas para todos; Google Reviews en Plan Pro) */}
+      <div className="glass-card-gold rounded-2xl p-5 space-y-4">
+        <div className="flex items-start justify-between gap-3 flex-wrap">
+          <div>
+            <h3 className="text-sm font-bold text-white flex items-center gap-2">
+              <Star className="w-4 h-4 text-[#D8B25A]" />
+              <span>
+                {business?.modulesEnabled?.reputation_shield === true
+                  ? 'Reseñas y Escudo de Reputación · Google Reviews'
+                  : 'Reseñas de clientes'}
+              </span>
+            </h3>
+            <p className="text-xs text-[#9AA3B8] mt-0.5">
+              {business?.modulesEnabled?.reputation_shield === true
+                ? 'Responde públicamente a tus clientes. Las calificaciones de 1 a 3★ llegan en alerta privada; 4 y 5★ invitan a Google Reviews.'
+                : 'Lee las reseñas de tus clientes y publica respuestas oficiales que se muestran en tu perfil.'}
+            </p>
           </div>
+          {business?.modulesEnabled?.reputation_shield === true && reviewsUrl.trim() && (
+            <a
+              href={reviewsUrl.trim()}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[11px] font-semibold text-[#E8C875] flex items-center gap-1 hover:underline"
+            >
+              <span>Abrir enlace</span>
+              <ExternalLink className="w-3 h-3" />
+            </a>
+          )}
+        </div>
 
+        {business?.modulesEnabled?.reputation_shield === true && (
           <div className="flex flex-col sm:flex-row gap-2">
             <input
               type="url"
@@ -1021,43 +1067,69 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
               <span>{reviewsUrlSaved ? 'Guardado' : 'Guardar URL'}</span>
             </button>
           </div>
+        )}
 
-          <div className="space-y-2 pt-2 border-t border-white/[0.08]">
-            <p className="text-[11px] font-semibold text-[#9AA3B8] uppercase tracking-wider">
-              Monitor reciente ({reviews.length})
-            </p>
-            {loadingReviews ? (
-              <div className="py-4 flex justify-center"><Loader2 className="w-4 h-4 animate-spin text-[#D8B25A]" /></div>
-            ) : reviews.length === 0 ? (
-              <p className="text-xs text-[#8B93A7]">Aún no se han recibido encuestas post-servicio.</p>
-            ) : (
-              <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-                {reviews.map(rv => (
-                  <div
-                    key={rv.id}
-                    className={`rounded-xl p-3 border text-xs ${
-                      rv.rating <= 3
-                        ? 'bg-rose-500/10 border-rose-400/35 text-rose-100'
-                        : 'bg-emerald-500/10 border-emerald-400/30 text-emerald-100'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold">{'★'.repeat(rv.rating)}{'☆'.repeat(5 - rv.rating)} ({rv.rating}/5)</span>
-                      <span className="text-[10px] font-semibold opacity-80">
-                        {rv.rating <= 3 ? 'Alerta interna privada' : rv.routed_to_google ? 'Invitado a Google' : 'Calificación positiva'}
-                      </span>
-                    </div>
-                    {rv.comment && <p className="mt-1 opacity-90">{rv.comment}</p>}
-                    <p className="text-[10px] opacity-65 mt-1">
-                      {new Date(rv.created_at).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' })}
-                    </p>
+        {replyFeedback && (
+          <p className="text-[11px] font-semibold text-emerald-300">{replyFeedback}</p>
+        )}
+
+        <div className="space-y-2 pt-2 border-t border-white/[0.08]">
+          <p className="text-[11px] font-semibold text-[#9AA3B8] uppercase tracking-wider">
+            Monitor reciente ({reviews.length})
+          </p>
+          {loadingReviews ? (
+            <div className="py-4 flex justify-center"><Loader2 className="w-4 h-4 animate-spin text-[#D8B25A]" /></div>
+          ) : reviews.length === 0 ? (
+            <p className="text-xs text-[#8B93A7]">Aún no se han recibido reseñas de clientes.</p>
+          ) : (
+            <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
+              {reviews.map(rv => (
+                <div
+                  key={rv.id}
+                  className={`rounded-xl p-3 border text-xs space-y-2 ${
+                    rv.rating <= 3
+                      ? 'bg-rose-500/10 border-rose-400/35 text-rose-100'
+                      : 'bg-emerald-500/10 border-emerald-400/30 text-emerald-100'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="font-bold">
+                      {'★'.repeat(rv.rating)}{'☆'.repeat(5 - rv.rating)} ({rv.rating}/5)
+                      {rv.author_name ? ` · ${rv.author_name}` : ''}
+                    </span>
+                    <span className="text-[10px] font-semibold opacity-80">
+                      {rv.rating <= 3 ? 'Alerta interna' : rv.routed_to_google ? 'Invitado a Google' : 'Calificación positiva'}
+                    </span>
                   </div>
-                ))}
-              </div>
-            )}
-          </div>
+                  {rv.comment && <p className="opacity-90">{rv.comment}</p>}
+                  <p className="text-[10px] opacity-65">
+                    {new Date(rv.created_at).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' })}
+                  </p>
+                  {!isDemoMode && (
+                    <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                      <input
+                        type="text"
+                        value={replyDrafts[rv.id] ?? ''}
+                        onChange={e => setReplyDrafts(prev => ({ ...prev, [rv.id]: e.target.value }))}
+                        placeholder="Escribe una respuesta oficial..."
+                        className="flex-1 glass-input rounded-lg px-3 py-1.5 text-xs"
+                      />
+                      <button
+                        type="button"
+                        disabled={replyingId === rv.id}
+                        onClick={() => handleSaveReply(rv.id)}
+                        className="px-3 py-1.5 rounded-lg bg-[#D8B25A] text-[#0A1628] text-[11px] font-bold hover:opacity-90 transition cursor-pointer disabled:opacity-50 shrink-0"
+                      >
+                        {replyingId === rv.id ? 'Guardando...' : rv.business_reply ? 'Actualizar' : 'Responder'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
-      )}
+      </div>
     </div>
   )
 }

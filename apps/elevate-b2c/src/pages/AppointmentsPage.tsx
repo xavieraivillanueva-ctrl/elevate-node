@@ -1,5 +1,5 @@
 ﻿import React, { useState, useEffect } from 'react'
-import { Calendar, Clock, User, CheckCircle2, AlertCircle, ArrowRight, Loader2, Settings2, RefreshCw } from 'lucide-react'
+import { Calendar, Clock, User, Users, CheckCircle2, AlertCircle, ArrowRight, Loader2, Settings2, RefreshCw } from 'lucide-react'
 import { useClientAppointments } from '../hooks/useClientAppointments'
 import { ElevateLogo } from '../components/ElevateLogo'
 import { DirectionsButton } from '../components/DirectionsButton'
@@ -203,8 +203,17 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({ onExplore, o
                               {appt.appointmentFolio}
                             </span>
                           )}
+                          {(appt.groupSize ?? 1) > 1 && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#D8B25A]/18 text-[#9E7312] border border-[#D8B25A]/35 shrink-0">
+                              <Users className="w-3 h-3" />
+                              Grupo · {appt.groupSize}
+                            </span>
+                          )}
                         </div>
-                        <p className="text-xs font-semibold text-[#9E7312] truncate">{appt.serviceName}</p>
+                        <p className="text-xs font-semibold text-[#9E7312] truncate">
+                          {appt.serviceName}
+                          {appt.guestName && (appt.groupSize ?? 1) > 1 ? ` · ${appt.guestName}` : ''}
+                        </p>
                       </div>
                     </div>
                     <span
