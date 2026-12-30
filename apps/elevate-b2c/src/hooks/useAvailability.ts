@@ -8,7 +8,7 @@ const DAY_INDEX_TO_KEY: DayKey[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 's
 export interface TimeSlotOption {
   time: string // 'HH:mm'
   available: boolean
-  reason?: 'ocupado' | 'bloqueado' | 'pasado'
+  reason?: 'ocupado' | 'bloqueado' | 'sin_tiempo' | 'pasado'
 }
 
 function parseTimeToMinutes(hhmm: string): number {
@@ -82,6 +82,9 @@ export function useAvailability({
     const startMin = parseTimeToMinutes(daySchedule.start)
     const endMin = parseTimeToMinutes(daySchedule.end)
     const isGroup = groupSize > 1
+    const serviceDurationOnly = isGroup && !isMultiStaff && groupTotalDurationMinutes
+      ? Math.max(15, groupTotalDurationMinutes)
+      : Math.max(15, durationMinutes)
     const effectiveConsecutiveBlock = isGroup && !isMultiStaff && groupTotalDurationMinutes
       ? Math.max(15, groupTotalDurationMinutes)
       : (Math.max(15, durationMinutes) + Math.max(0, bufferMinutes))
@@ -172,15 +175,27 @@ export function useAvailability({
         continue
       }
 
-      const isBlocked = blockedIntervals.some(iv => intervalsOverlap(t, slotEnd, iv.start, iv.end))
-      if (isBlocked) {
+      const startsInsideBlock = blockedIntervals.some(iv => t >= iv.start && t < iv.end)
+      if (startsInsideBlock) {
         generated.push({ time: timeLabel, available: false, reason: 'bloqueado' })
         continue
       }
 
-      const isBusy = busyIntervals.some(iv => intervalsOverlap(t, slotEnd, iv.start, iv.end))
-      if (isBusy) {
+      const overlapsBlock = blockedIntervals.some(iv => intervalsOverlap(t, t + serviceDurationOnly, iv.start, iv.end))
+      if (overlapsBlock) {
+        generated.push({ time: timeLabel, available: false, reason: 'sin_tiempo' })
+        continue
+      }
+
+      const startsInsideBusy = busyIntervals.some(iv => t >= iv.start && t < iv.end)
+      if (startsInsideBusy) {
         generated.push({ time: timeLabel, available: false, reason: 'ocupado' })
+        continue
+      }
+
+      const overlapsBusy = busyIntervals.some(iv => intervalsOverlap(t, slotEnd, iv.start, iv.end))
+      if (overlapsBusy) {
+        generated.push({ time: timeLabel, available: false, reason: 'sin_tiempo' })
         continue
       }
 

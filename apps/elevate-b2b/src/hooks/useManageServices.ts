@@ -20,6 +20,7 @@ export interface ServiceItem {
   serviceKind: ServiceKind
   parentServiceId?: string | null
   renewalCycleDays: number
+  returnReminderDays?: number | null
   mediaUrl?: string
   mediaType: MediaType
   galleryUrls?: ServiceMediaItem[]
@@ -89,6 +90,7 @@ export function useManageServices(businessId?: string) {
               serviceKind: (s.service_kind || 'base') as ServiceKind,
               parentServiceId: s.parent_service_id || null,
               renewalCycleDays: Number(s.renewal_cycle_days ?? 90),
+              returnReminderDays: s.return_reminder_days !== null && s.return_reminder_days !== undefined ? Number(s.return_reminder_days) : null,
               mediaUrl: galleryUrls[0]?.url || s.media_url || undefined,
               mediaType: galleryUrls[0]?.mediaType || ((s.media_type || 'image') as MediaType),
               galleryUrls,
@@ -138,6 +140,7 @@ export function useManageServices(businessId?: string) {
       serviceKind?: ServiceKind
       parentServiceId?: string | null
       renewalCycleDays?: number
+      returnReminderDays?: number | null
       mediaUrl?: string
       mediaType?: MediaType
       galleryUrls?: ServiceMediaItem[]
@@ -166,6 +169,11 @@ export function useManageServices(businessId?: string) {
       if (opts.serviceKind !== undefined) payload.service_kind = opts.serviceKind
       if (opts.parentServiceId !== undefined) payload.parent_service_id = opts.parentServiceId || null
       if (opts.renewalCycleDays !== undefined) payload.renewal_cycle_days = opts.renewalCycleDays
+      if (opts.returnReminderDays !== undefined) {
+        payload.return_reminder_days = opts.returnReminderDays === null
+          ? null
+          : Math.max(0, Math.round(Number(opts.returnReminderDays) || 0))
+      }
       if (normalizedGallery !== undefined) {
         payload.gallery_urls = normalizedGallery
         payload.media_url = normalizedGallery[0]?.url || null
@@ -191,6 +199,7 @@ export function useManageServices(businessId?: string) {
                 ...(opts.price !== undefined ? { price: payload.price } : {}),
                 ...(opts.durationMinutes !== undefined ? { durationMinutes: payload.duration_minutes } : {}),
                 ...(opts.bufferMinutes !== undefined ? { bufferMinutes: payload.buffer_minutes } : {}),
+                ...(opts.returnReminderDays !== undefined ? { returnReminderDays: payload.return_reminder_days } : {}),
                 ...(normalizedCat !== undefined ? { category: normalizedCat } : {}),
                 ...(normalizedGallery !== undefined
                   ? {
@@ -281,6 +290,7 @@ export function useManageServices(businessId?: string) {
     serviceKind?: ServiceKind
     parentServiceId?: string | null
     renewalCycleDays?: number
+    returnReminderDays?: number | null
     mediaUrl?: string
     mediaType?: MediaType
     galleryUrls?: ServiceMediaItem[]
@@ -310,6 +320,9 @@ export function useManageServices(businessId?: string) {
           service_kind: service.serviceKind || 'base',
           parent_service_id: service.parentServiceId || null,
           renewal_cycle_days: service.renewalCycleDays ?? 90,
+          return_reminder_days: service.returnReminderDays !== undefined && service.returnReminderDays !== null
+            ? Math.max(0, Math.round(Number(service.returnReminderDays) || 0))
+            : null,
           media_url: coverUrl,
           media_type: coverType,
           gallery_urls: normalizedGallery,
@@ -337,6 +350,7 @@ export function useManageServices(businessId?: string) {
             serviceKind: (data.service_kind || 'base') as ServiceKind,
             parentServiceId: data.parent_service_id || null,
             renewalCycleDays: Number(data.renewal_cycle_days ?? 90),
+            returnReminderDays: data.return_reminder_days !== null && data.return_reminder_days !== undefined ? Number(data.return_reminder_days) : null,
             mediaUrl: savedGallery[0]?.url || undefined,
             mediaType: savedGallery[0]?.mediaType || 'image',
             galleryUrls: savedGallery,

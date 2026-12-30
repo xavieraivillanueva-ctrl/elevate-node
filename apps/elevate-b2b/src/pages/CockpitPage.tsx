@@ -8,9 +8,11 @@ import {
   Smartphone, Pencil, Upload, Plus, Globe, PauseCircle, Rocket, Camera, X,
   Palette, Image as ImageIcon, MousePointerClick, Copy, Crown, Menu, Landmark,
   TrendingUp, Activity, Building2, ArrowRight, Lock, Unlock, QrCode, Navigation,
-  Trash2, ShieldCheck, Sparkles, Tag, CalendarClock, CalendarSync, LifeBuoy, CheckCircle2
+  Trash2, ShieldCheck, Sparkles, Tag, CalendarClock, CalendarSync, LifeBuoy, CheckCircle2, Crop, MapPin
 } from 'lucide-react'
 import { extractPaletteFromFile, extractPaletteFromUrl, type ExtractedPalette } from '../lib/colorExtractor'
+import { isVideoFile } from '../lib/mediaUtils'
+import { isValidCoords } from '../lib/locationParser'
 import { QRCodeCanvas } from 'qrcode.react'
 import {
   B2B_THEMES,
@@ -25,6 +27,9 @@ import { useBusinessConfig, PromoBanner } from '../hooks/useBusinessConfig'
 import { LEGAL_VERSION_B2B } from '../lib/legalConstants'
 import { reportElevateEvent } from '../lib/elevateTelemetry'
 import { SupportModal } from '../components/SupportModal'
+import { LivePhonePreview } from '../components/LivePhonePreview'
+import { VerifiedLocationPicker } from '../components/VerifiedLocationPicker'
+import { ImageCropEditorModal, type CropBackgroundMode } from '../components/ImageCropEditorModal'
 import { useManageStaff, type StaffSpecialist } from '../hooks/useManageStaff'
 import { useManageServices } from '../hooks/useManageServices'
 import { useStorageUpload } from '../hooks/useStorageUpload'
@@ -34,20 +39,22 @@ import { useManageClients, isClientDueForRetouch } from '../hooks/useManageClien
 import { useManagePromotions } from '../hooks/useManagePromotions'
 import { DEFAULT_WORKING_HOURS, getDefaultVerticalModules, type DayKey, type DepositType, type MediaType, type ServiceKind, type ServiceMediaItem, type VerticalKey, type VerticalModulesConfig, type WorkingHours } from '../types'
 
-const AppPreviewModal = lazy(() => import('../components/AppPreviewModal').then(m => ({ default: m.AppPreviewModal })))
-const AgendaSection = lazy(() => import('../components/AgendaSection').then(m => ({ default: m.AgendaSection })))
-const InventorySection = lazy(() => import('../components/InventorySection').then(m => ({ default: m.InventorySection })))
-const ClientsSection = lazy(() => import('../components/ClientsSection').then(m => ({ default: m.ClientsSection })))
-const PromotionsSection = lazy(() => import('../components/PromotionsSection').then(m => ({ default: m.PromotionsSection })))
-const PartnerProfileSection = lazy(() => import('../components/PartnerProfileSection').then(m => ({ default: m.PartnerProfileSection })))
-const B2BNotificationCenter = lazy(() => import('../components/B2BNotificationCenter').then(m => ({ default: m.B2BNotificationCenter })))
-const BranchesSection = lazy(() => import('../components/BranchesSection').then(m => ({ default: m.BranchesSection })))
-const OwnerPinModal = lazy(() => import('../components/OwnerPinModal').then(m => ({ default: m.OwnerPinModal })))
-const FinanceAccountingSection = lazy(() => import('../components/FinanceAccountingSection').then(m => ({ default: m.FinanceAccountingSection })))
-const StaffScheduleModal = lazy(() => import('../components/StaffScheduleModal').then(m => ({ default: m.StaffScheduleModal })))
-const StaffCalendarSyncModal = lazy(() => import('../components/StaffCalendarSyncModal').then(m => ({ default: m.StaffCalendarSyncModal })))
-const UpgradeProModal = lazy(() => import('../components/UpgradeProModal').then(m => ({ default: m.UpgradeProModal })))
-const ComplianceSection = lazy(() => import('../components/ComplianceSection').then(m => ({ default: m.ComplianceSection })))
+import { lazyWithRetry } from '../lib/chunkRecovery'
+
+const AppPreviewModal = lazyWithRetry(() => import('../components/AppPreviewModal').then(m => ({ default: m.AppPreviewModal })))
+const AgendaSection = lazyWithRetry(() => import('../components/AgendaSection').then(m => ({ default: m.AgendaSection })))
+const InventorySection = lazyWithRetry(() => import('../components/InventorySection').then(m => ({ default: m.InventorySection })))
+const ClientsSection = lazyWithRetry(() => import('../components/ClientsSection').then(m => ({ default: m.ClientsSection })))
+const PromotionsSection = lazyWithRetry(() => import('../components/PromotionsSection').then(m => ({ default: m.PromotionsSection })))
+const PartnerProfileSection = lazyWithRetry(() => import('../components/PartnerProfileSection').then(m => ({ default: m.PartnerProfileSection })))
+const B2BNotificationCenter = lazyWithRetry(() => import('../components/B2BNotificationCenter').then(m => ({ default: m.B2BNotificationCenter })))
+const BranchesSection = lazyWithRetry(() => import('../components/BranchesSection').then(m => ({ default: m.BranchesSection })))
+const OwnerPinModal = lazyWithRetry(() => import('../components/OwnerPinModal').then(m => ({ default: m.OwnerPinModal })))
+const FinanceAccountingSection = lazyWithRetry(() => import('../components/FinanceAccountingSection').then(m => ({ default: m.FinanceAccountingSection })))
+const StaffScheduleModal = lazyWithRetry(() => import('../components/StaffScheduleModal').then(m => ({ default: m.StaffScheduleModal })))
+const StaffCalendarSyncModal = lazyWithRetry(() => import('../components/StaffCalendarSyncModal').then(m => ({ default: m.StaffCalendarSyncModal })))
+const UpgradeProModal = lazyWithRetry(() => import('../components/UpgradeProModal').then(m => ({ default: m.UpgradeProModal })))
+const ComplianceSection = lazyWithRetry(() => import('../components/ComplianceSection').then(m => ({ default: m.ComplianceSection })))
 
 type Section = 'cockpit' | 'agenda' | 'clientas' | 'escaparate' | 'servicios' | 'staff' | 'contabilidad' | 'inventario' | 'cumplimiento' | 'sucursales' | 'perfil' | 'ajustes'
 
@@ -227,11 +234,29 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     updateBookingRules,
     updateBannerUrl,
     updateStorefrontConfig,
+    updateAutoReturnReminders,
   } = useBusinessConfig(undefined, { isDemoMode })
 
   const isBusinessOpen = business ? business.isOpen : false
   const personality = getVerticalPersonality(business?.type, business?.verticalKey)
   const categoryPreset = CATEGORY_PRESETS[personality.id] || CATEGORY_PRESETS.general
+
+  const isBarberVertical = personality.id === 'barberia'
+  const standardReminderPresets = isBarberVertical
+    ? [10, 15, 21, 30]
+    : (personality.supportsRetouches ? [14, 15, 21, 30] : [15, 21, 30, 45])
+  const defaultStandardReminderDays = isBarberVertical
+    ? 15
+    : (personality.supportsRetouches ? 21 : 30)
+  const effectiveStandardReminderDays = (business?.defaultReturnReminderDays && business.defaultReturnReminderDays > 0)
+    ? business.defaultReturnReminderDays
+    : defaultStandardReminderDays
+  const [autoReminderDaysInput, setAutoReminderDaysInput] = useState<string>(String(defaultStandardReminderDays))
+  const [autoReminderSaved, setAutoReminderSaved] = useState<string | null>(null)
+
+  useEffect(() => {
+    setAutoReminderDaysInput(String(effectiveStandardReminderDays))
+  }, [effectiveStandardReminderDays, business?.id])
 
   const [storefrontPrimaryColor, setStorefrontPrimaryColor] = useState(personality.primaryColor)
   const [storefrontAccentColor, setStorefrontAccentColor] = useState(personality.accentColor)
@@ -289,7 +314,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     saving: savingServices,
   } = useManageServices(business?.id)
 
-  const { promotions } = useManagePromotions(business?.id)
+  const { promotions, refetch: refetchPromotions } = useManagePromotions(business?.id)
   const { uploadMedia, uploadRichMedia, uploading: uploadingMedia, error: uploadError } = useStorageUpload()
   const { analytics, loading: loadingAnalytics } = useBusinessAnalytics(business?.id, periodDays)
 
@@ -326,8 +351,21 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   const [editLat, setEditLat] = useState('')
   const [editLng, setEditLng] = useState('')
   const [editMapsUrl, setEditMapsUrl] = useState('')
+  const [editLocationVerified, setEditLocationVerified] = useState(false)
+  const [locationVerifyError, setLocationVerifyError] = useState<string | null>(null)
   const [locSaved, setLocSaved] = useState(false)
-  const [gpsLoading, setGpsLoading] = useState(false)
+  const [cropSession, setCropSession] = useState<{
+    sources: Array<File | string>
+    index: number
+    title: string
+    defaultAspect: number
+    allowAspectSwitch?: boolean
+    shape?: 'rect' | 'rounded' | 'circle'
+    outputWidth: number
+    defaultBackground?: CropBackgroundMode
+    onEachConfirm: (editedFile: File) => Promise<void>
+    onEachSkip?: (originalFile: File) => Promise<void>
+  } | null>(null)
   const [editSubtitle, setEditSubtitle] = useState('')
   const [editWhatsapp, setEditWhatsapp] = useState('')
   const [editVerticalKey, setEditVerticalKey] = useState<VerticalKey>('general')
@@ -352,6 +390,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   const [editSvcPrice, setEditSvcPrice] = useState('')
   const [editSvcDuration, setEditSvcDuration] = useState('30')
   const [editSvcBuffer, setEditSvcBuffer] = useState('10')
+  const [editSvcReturnReminderDays, setEditSvcReturnReminderDays] = useState('')
   const [editSvcCategory, setEditSvcCategory] = useState('')
   const [serviceFeedback, setServiceFeedback] = useState<{ type: 'ok' | 'warn'; text: string } | null>(null)
   const [editingBannerId, setEditingBannerId] = useState<string | null>(null)
@@ -372,6 +411,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   const [newSvcCategory, setNewSvcCategory] = useState(personality.defaultServiceCategory)
   const [newSvcDuration, setNewSvcDuration] = useState('45')
   const [newSvcBuffer, setNewSvcBuffer] = useState('10')
+  const [newSvcReturnReminderDays, setNewSvcReturnReminderDays] = useState('')
   const [newSvcVip, setNewSvcVip] = useState(false)
   const [newSvcKind, setNewSvcKind] = useState<ServiceKind>('base')
   const [newSvcParentId, setNewSvcParentId] = useState('')
@@ -425,6 +465,8 @@ export const CockpitPage: React.FC<CockpitProps> = ({
       setEditLat(business.latitude !== null && business.latitude !== undefined ? String(business.latitude) : '')
       setEditLng(business.longitude !== null && business.longitude !== undefined ? String(business.longitude) : '')
       setEditMapsUrl(business.mapsUrl || '')
+      setEditLocationVerified(Boolean(business.locationVerified))
+      setLocationVerifyError(null)
       setEditSubtitle(business.subtitle || '')
       setEditWhatsapp(business.whatsappPhone || '')
       setEditVerticalKey(p.id)
@@ -466,10 +508,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     }
   }
 
-  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (guardDemo()) return
-    const file = e.target.files?.[0]
-    if (!file) return
+  const applyLogoFile = async (file: File) => {
     const [extracted, publicUrl] = await Promise.all([
       extractPaletteFromFile(file),
       uploadMedia(file, 'banners'),
@@ -483,6 +522,24 @@ export const CockpitPage: React.FC<CockpitProps> = ({
       setLogoSuccess(true)
       setTimeout(() => setLogoSuccess(false), 3000)
     }
+  }
+
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (guardDemo()) return
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setCropSession({
+      sources: [file],
+      index: 0,
+      title: 'Encuadrar logotipo',
+      defaultAspect: 1,
+      shape: 'rounded',
+      outputWidth: 640,
+      defaultBackground: 'transparent',
+      onEachConfirm: applyLogoFile,
+      onEachSkip: applyLogoFile,
+    })
   }
 
   const handleApplyLogoPalette = async () => {
@@ -552,10 +609,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     await updateStorefrontConfig({ promoBanners: next })
   }
 
-  const handleExistingBannerMediaUpload = async (bannerId: string, e: React.ChangeEvent<HTMLInputElement>) => {
-    if (guardDemo()) return
-    const file = e.target.files?.[0]
-    if (!file) return
+  const applyBannerMediaForItem = async (bannerId: string, file: File) => {
     const res = await uploadRichMedia(file, 'banners')
     if (res) {
       const next = storefrontBanners.map(b =>
@@ -564,18 +618,56 @@ export const CockpitPage: React.FC<CockpitProps> = ({
       setStorefrontBanners(next)
       await updateStorefrontConfig({ promoBanners: next })
     }
-    e.target.value = ''
   }
 
-  const handleNewBannerMediaUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleExistingBannerMediaUpload = async (bannerId: string, e: React.ChangeEvent<HTMLInputElement>) => {
     if (guardDemo()) return
     const file = e.target.files?.[0]
+    e.target.value = ''
     if (!file) return
+    if (isVideoFile(file)) {
+      await applyBannerMediaForItem(bannerId, file)
+      return
+    }
+    setCropSession({
+      sources: [file],
+      index: 0,
+      title: 'Encuadrar imagen del aviso',
+      defaultAspect: 16 / 9,
+      allowAspectSwitch: true,
+      outputWidth: 1440,
+      onEachConfirm: f => applyBannerMediaForItem(bannerId, f),
+      onEachSkip: f => applyBannerMediaForItem(bannerId, f),
+    })
+  }
+
+  const applyNewBannerMedia = async (file: File) => {
     const res = await uploadRichMedia(file, 'banners')
     if (res) {
       setNewBannerMediaUrl(res.url)
       setNewBannerMediaType(res.mediaType)
     }
+  }
+
+  const handleNewBannerMediaUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (guardDemo()) return
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    if (isVideoFile(file)) {
+      await applyNewBannerMedia(file)
+      return
+    }
+    setCropSession({
+      sources: [file],
+      index: 0,
+      title: 'Encuadrar imagen del aviso',
+      defaultAspect: 16 / 9,
+      allowAspectSwitch: true,
+      outputWidth: 1440,
+      onEachConfirm: applyNewBannerMedia,
+      onEachSkip: applyNewBannerMedia,
+    })
   }
 
   const handleRemoveBanner = async (id: string) => {
@@ -586,25 +678,43 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     await updateStorefrontConfig({ promoBanners: next })
   }
 
+  const goToLocationVerification = () => {
+    navigateToSection('ajustes')
+    window.setTimeout(() => {
+      document.getElementById('verified-location-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }, 120)
+  }
+
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault()
     if (guardDemo()) return
+    const trimmedAddress = editAddress.trim()
+    const requiresPin = trimmedAddress.length > 0 && trimmedAddress.toLowerCase() !== 'dirección por configurar'
     const parsedLat = editLat.trim() ? Number(editLat) : null
     const parsedLng = editLng.trim() ? Number(editLng) : null
+    const validPin = isValidCoords(parsedLat, parsedLng)
+
+    if (requiresPin && (!validPin || !editLocationVerified)) {
+      setLocationVerifyError('Para guardar tu dirección debes verificar el pin exacto en el mapa y marcar la casilla de confirmación.')
+      document.getElementById('verified-location-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      return
+    }
+    setLocationVerifyError(null)
+
     const [okProfile, okLoc] = await Promise.all([
       updateBusinessProfile({
         name: editName,
-        address: editAddress,
         subtitle: editSubtitle,
         whatsappPhone: editWhatsapp,
         verticalKey: editVerticalKey,
       }),
       updateLocationDetails({
-        address: editAddress,
+        address: trimmedAddress,
         city: editCity,
-        latitude: parsedLat !== null && Number.isFinite(parsedLat) ? parsedLat : null,
-        longitude: parsedLng !== null && Number.isFinite(parsedLng) ? parsedLng : null,
+        latitude: requiresPin && validPin ? parsedLat : null,
+        longitude: requiresPin && validPin ? parsedLng : null,
         mapsUrl: editMapsUrl,
+        locationVerified: requiresPin && validPin && editLocationVerified,
       }),
     ])
     if (okProfile && okLoc) {
@@ -612,29 +722,6 @@ export const CockpitPage: React.FC<CockpitProps> = ({
       setLocSaved(true)
       setTimeout(() => { setProfileSaved(false); setLocSaved(false) }, 3000)
     }
-  }
-
-  const handleUseCurrentGps = () => {
-    if (!navigator.geolocation) {
-      window.alert('Tu navegador no soporta geolocalización.')
-      return
-    }
-    setGpsLoading(true)
-    navigator.geolocation.getCurrentPosition(
-      pos => {
-        const lat = Number(pos.coords.latitude.toFixed(6))
-        const lng = Number(pos.coords.longitude.toFixed(6))
-        setEditLat(String(lat))
-        setEditLng(String(lng))
-        setEditMapsUrl(`https://www.google.com/maps/search/?api=1&query=${lat},${lng}`)
-        setGpsLoading(false)
-      },
-      () => {
-        setGpsLoading(false)
-        window.alert('No se pudo obtener tu ubicación. Revisa el permiso de GPS en tu navegador.')
-      },
-      { enableHighAccuracy: true, timeout: 10000 }
-    )
   }
 
   const navigateToSection = (target: Section) => {
@@ -715,10 +802,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     }
   }
 
-  const handleBannerUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (guardDemo()) return
-    const file = e.target.files?.[0]
-    if (!file) return
+  const applyHeroBannerFile = async (file: File) => {
     const res = await uploadRichMedia(file, 'banners')
     if (res) {
       const ok = await updateBannerUrl(res.url, res.mediaType)
@@ -729,14 +813,49 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     }
   }
 
-  const handleStaffAvatarUpload = async (staffId: string, e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleBannerUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (guardDemo()) return
     const file = e.target.files?.[0]
+    e.target.value = ''
     if (!file) return
+    if (isVideoFile(file)) {
+      await applyHeroBannerFile(file)
+      return
+    }
+    setCropSession({
+      sources: [file],
+      index: 0,
+      title: 'Encuadrar portada principal',
+      defaultAspect: 16 / 9,
+      shape: 'rect',
+      outputWidth: 1600,
+      onEachConfirm: applyHeroBannerFile,
+      onEachSkip: applyHeroBannerFile,
+    })
+  }
+
+  const applyStaffAvatarFile = async (staffId: string, file: File) => {
     const publicUrl = await uploadMedia(file, 'avatars')
     if (publicUrl) {
       await updateStaffAvatar(staffId, publicUrl)
     }
+  }
+
+  const handleStaffAvatarUpload = async (staffId: string, e: React.ChangeEvent<HTMLInputElement>) => {
+    if (guardDemo()) return
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setCropSession({
+      sources: [file],
+      index: 0,
+      title: 'Encuadrar foto de perfil',
+      defaultAspect: 1,
+      shape: 'circle',
+      outputWidth: 640,
+      onEachConfirm: f => applyStaffAvatarFile(staffId, f),
+      onEachSkip: f => applyStaffAvatarFile(staffId, f),
+    })
   }
 
   const handleNewServiceMediaUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -746,15 +865,37 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     if (files.length === 0) return
     const remaining = Math.max(0, 8 - newSvcGallery.length)
     const slice = files.slice(0, remaining)
-    const uploaded: ServiceMediaItem[] = []
-    for (const file of slice) {
-      const res = await uploadRichMedia(file, 'services')
-      if (res) {
-        uploaded.push({ url: res.url, mediaType: res.mediaType })
+    const videoFiles = slice.filter(isVideoFile)
+    const imageFiles = slice.filter(f => !isVideoFile(f))
+
+    if (videoFiles.length > 0) {
+      const uploaded: ServiceMediaItem[] = []
+      for (const file of videoFiles) {
+        const res = await uploadRichMedia(file, 'services')
+        if (res) uploaded.push({ url: res.url, mediaType: res.mediaType })
+      }
+      if (uploaded.length > 0) {
+        setNewSvcGallery(prev => [...prev, ...uploaded].slice(0, 8))
       }
     }
-    if (uploaded.length > 0) {
-      setNewSvcGallery(prev => [...prev, ...uploaded].slice(0, 8))
+
+    if (imageFiles.length > 0) {
+      const uploadOne = async (file: File) => {
+        const res = await uploadRichMedia(file, 'services')
+        if (res) {
+          setNewSvcGallery(prev => [...prev, { url: res.url, mediaType: res.mediaType }].slice(0, 8))
+        }
+      }
+      setCropSession({
+        sources: imageFiles,
+        index: 0,
+        title: 'Encuadrar foto de servicio',
+        defaultAspect: 4 / 3,
+        allowAspectSwitch: true,
+        outputWidth: 1200,
+        onEachConfirm: uploadOne,
+        onEachSkip: uploadOne,
+      })
     }
   }
 
@@ -769,17 +910,60 @@ export const CockpitPage: React.FC<CockpitProps> = ({
       : (currentSvc?.mediaUrl ? [{ url: currentSvc.mediaUrl, mediaType: currentSvc.mediaType || 'image' }] : [])
     const remaining = Math.max(0, 8 - existingGallery.length)
     if (remaining === 0) return
-    const uploaded: ServiceMediaItem[] = []
-    for (const file of files.slice(0, remaining)) {
-      const res = await uploadRichMedia(file, 'services')
-      if (res) {
-        uploaded.push({ url: res.url, mediaType: res.mediaType })
+    const slice = files.slice(0, remaining)
+    const videoFiles = slice.filter(isVideoFile)
+    const imageFiles = slice.filter(f => !isVideoFile(f))
+
+    let workingGallery = [...existingGallery]
+    if (videoFiles.length > 0) {
+      for (const file of videoFiles) {
+        const res = await uploadRichMedia(file, 'services')
+        if (res) workingGallery = [...workingGallery, { url: res.url, mediaType: res.mediaType }].slice(0, 8)
       }
+      await updateServiceOptions(serviceId, { galleryUrls: workingGallery })
     }
-    if (uploaded.length > 0) {
-      const merged = [...existingGallery, ...uploaded].slice(0, 8)
-      await updateServiceOptions(serviceId, { galleryUrls: merged })
+
+    if (imageFiles.length > 0) {
+      const uploadOne = async (file: File) => {
+        const res = await uploadRichMedia(file, 'services')
+        if (res) {
+          workingGallery = [...workingGallery, { url: res.url, mediaType: res.mediaType }].slice(0, 8)
+          await updateServiceOptions(serviceId, { galleryUrls: workingGallery })
+        }
+      }
+      setCropSession({
+        sources: imageFiles,
+        index: 0,
+        title: 'Encuadrar foto de servicio',
+        defaultAspect: 4 / 3,
+        allowAspectSwitch: true,
+        outputWidth: 1200,
+        onEachConfirm: uploadOne,
+        onEachSkip: uploadOne,
+      })
     }
+  }
+
+  const handleRecropExistingServicePhoto = (serviceId: string, idx: number, url: string) => {
+    if (guardDemo()) return
+    setCropSession({
+      sources: [url],
+      index: 0,
+      title: 'Re-encuadrar foto del servicio',
+      defaultAspect: 4 / 3,
+      allowAspectSwitch: true,
+      outputWidth: 1200,
+      onEachConfirm: async file => {
+        const res = await uploadRichMedia(file, 'services')
+        if (!res) return
+        const currentSvc = dbServices.find(s => s.id === serviceId)
+        const existingGallery: ServiceMediaItem[] = Array.isArray(currentSvc?.galleryUrls) ? [...currentSvc!.galleryUrls!] : []
+        if (existingGallery[idx]) {
+          existingGallery[idx] = { ...existingGallery[idx], url: res.url, mediaType: res.mediaType }
+          await updateServiceOptions(serviceId, { galleryUrls: existingGallery })
+        }
+      },
+    })
   }
 
   const handleRemoveServicePhoto = async (serviceId: string, idx: number) => {
@@ -848,9 +1032,17 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     }, 60)
   }
 
+  const parseReturnReminderDays = (raw: string): number | null => {
+    const trimmed = raw.trim()
+    if (!trimmed) return null
+    const parsed = Number(trimmed)
+    return Number.isFinite(parsed) ? Math.max(0, Math.round(parsed)) : null
+  }
+
   const handleCreateNewService = async (e: React.FormEvent) => {
     e.preventDefault()
     if (guardDemo() || !business?.id || !newSvcName.trim() || !newSvcPrice) return
+    const parsedReminderDays = parseReturnReminderDays(newSvcReturnReminderDays)
     const ok = await createService({
       businessId: business.id,
       name: newSvcName.trim(),
@@ -863,14 +1055,19 @@ export const CockpitPage: React.FC<CockpitProps> = ({
       serviceKind: personality.supportsRetouches ? newSvcKind : 'base',
       parentServiceId: (newSvcKind === 'retouch_2w' || newSvcKind === 'retouch_3w') ? (newSvcParentId || null) : null,
       renewalCycleDays: Math.max(1, Number(newSvcRenewalDays) || 90),
+      returnReminderDays: parsedReminderDays,
       mediaUrl: newSvcGallery[0]?.url || undefined,
       mediaType: newSvcGallery[0]?.mediaType || 'image',
       galleryUrls: newSvcGallery,
     })
     if (ok) {
+      if (parsedReminderDays !== null && parsedReminderDays > 0 && !business?.autoReturnRemindersEnabled) {
+        await updateAutoReturnReminders(true, effectiveStandardReminderDays)
+      }
       setNewSvcName('')
       setNewSvcDescription('')
       setNewSvcPrice('')
+      setNewSvcReturnReminderDays('')
       setNewSvcVip(false)
       setNewSvcKind('base')
       setNewSvcParentId('')
@@ -899,13 +1096,26 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     }
   }
 
+  const applyNewStaffAvatarFile = async (file: File) => {
+    const url = await uploadMedia(file, 'avatars')
+    if (url) setNewStaffAvatar(url)
+  }
+
   const handleNewStaffPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (guardDemo()) return
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file) return
-    const url = await uploadMedia(file, 'avatars')
-    if (url) setNewStaffAvatar(url)
+    setCropSession({
+      sources: [file],
+      index: 0,
+      title: 'Encuadrar foto de perfil',
+      defaultAspect: 1,
+      shape: 'circle',
+      outputWidth: 640,
+      onEachConfirm: applyNewStaffAvatarFile,
+      onEachSkip: applyNewStaffAvatarFile,
+    })
   }
 
   const buildStaffQrUrl = (sp: StaffSpecialist) => {
@@ -1224,6 +1434,82 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     avatarUrl: s.avatarUrl,
   }))
 
+  // Live preview objects (reflect unsaved edits instantly in 0ms)
+  const draftBannerId = '__draft_new_banner__'
+  const livePreviewBanners: PromoBanner[] = [
+    ...storefrontBanners.map(b =>
+      editingBannerId === b.id
+        ? {
+            ...b,
+            title: editBannerTitle || b.title,
+            subtitle: editBannerSubtitle,
+            tag: editBannerTag || undefined,
+            price: editBannerPrice || undefined,
+          }
+        : b
+    ),
+    ...(showAddBanner && (newBannerTitle.trim() || newBannerSubtitle.trim() || newBannerMediaUrl)
+      ? [{
+          id: draftBannerId,
+          title: newBannerTitle.trim() || editName || business?.name || 'Nuevo aviso',
+          subtitle: newBannerSubtitle.trim() || 'Promoción especial',
+          tag: newBannerTag.trim() || 'Borrador',
+          price: newBannerPrice.trim() || undefined,
+          imageUrl: newBannerMediaUrl || undefined,
+          mediaType: newBannerMediaType,
+          bgStyle: 'gold' as const,
+        }]
+      : []),
+  ]
+  const activeBannerFocusId = editingBannerId
+    ? editingBannerId
+    : (showAddBanner && (newBannerTitle.trim() || newBannerSubtitle.trim() || newBannerMediaUrl) ? draftBannerId : null)
+
+  const livePreviewServices = dbServices.map(s =>
+    editingServiceId === s.id
+      ? {
+          ...s,
+          name: editSvcName || s.name,
+          description: editSvcDescription,
+          price: editSvcPrice !== '' && Number.isFinite(Number(editSvcPrice)) ? Number(editSvcPrice) : s.price,
+          durationMinutes: editSvcDuration !== '' && Number.isFinite(Number(editSvcDuration)) ? Number(editSvcDuration) : s.durationMinutes,
+          category: editSvcCategory || s.category,
+        }
+      : s
+  )
+
+  const livePreviewStaff = activeStaffList.map(sp =>
+    editingStaffId === sp.id
+      ? {
+          ...sp,
+          name: editStaffName || sp.name,
+          role: editStaffRole || sp.role,
+        }
+      : sp
+  )
+
+  const livePreviewBusiness = {
+    name: editName || business?.name || 'Mi negocio',
+    slug: business?.slug,
+    subtitle: editSubtitle || business?.subtitle,
+    address: editAddress || business?.address || '',
+    city: editCity || business?.city || undefined,
+    schedule: business?.schedule || 'Lun a Sáb: 10:00 – 20:00',
+    isOpen: isBusinessOpen,
+    rating: business?.rating,
+    reviewCount: business?.reviewCount,
+    bannerUrl: business?.bannerUrl,
+    bannerMediaType: business?.bannerMediaType,
+    logoUrl: storefrontLogoUrl,
+    type: personality.label,
+    primaryColor: storefrontPrimaryColor,
+    accentColor: storefrontAccentColor,
+    ctaText: storefrontCtaText,
+    retouchCyclesEnabled: business?.enabledModules?.retouchCycles !== false,
+    locationVerified: business?.locationVerified,
+    promoBanners: livePreviewBanners,
+  }
+
   // Metrics computations
   const totalOutcomeCount = (analytics.completed_count || 0) + (analytics.cancelled_count || 0) + (analytics.no_show_count || 0)
   const attendanceRate = totalOutcomeCount > 0
@@ -1518,10 +1804,31 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               <span className={`px-2 py-0.5 rounded-full border ${(business.speiClabe || business.clabePayout || '').replace(/\D/g, '').length === 18 ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30' : 'bg-amber-500/15 text-amber-200 border-amber-400/30'}`}>
                 {(business.speiClabe || business.clabePayout || '').replace(/\D/g, '').length === 18 ? '✓' : '○'} CLABE 18 dígitos (SPEI)
               </span>
+              <span className={`px-2 py-0.5 rounded-full border ${business.locationVerified ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30' : 'bg-amber-500/15 text-amber-200 border-amber-400/30'}`}>
+                {business.locationVerified ? '✓' : '○'} Ubicación verificada en mapa
+              </span>
               <span className="px-2 py-0.5 rounded-full border bg-white/[0.04] text-[#9AA3B8] border-white/10">
                 ○ Publicar negocio
               </span>
             </div>
+          </div>
+        )}
+
+        {!isDemoMode && business && !business.locationVerified && (
+          <div className="mx-4 md:mx-6 mt-4 p-3.5 rounded-xl bg-amber-500/12 border border-amber-400/35 text-xs text-amber-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+            <span className="flex items-start sm:items-center gap-2">
+              <MapPin className="w-4 h-4 text-amber-300 shrink-0 mt-0.5 sm:mt-0" />
+              <span className="leading-snug">
+                <strong>Tu ubicación en mapas aún no está verificada:</strong> el botón «Cómo llegar» podría llevar a tus clientes al lugar equivocado hasta que confirmes el pin exacto de tu local.
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={goToLocationVerification}
+              className="px-3.5 py-1.5 rounded-lg bg-[#D8B25A] hover:bg-[#E8C875] text-[#0B0C10] text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Verificar ubicación ahora →
+            </button>
           </div>
         )}
 
@@ -1999,24 +2306,14 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                     </button>
                   )}
 
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={handleCopyDirectLink}
-                      className="py-2.5 px-3 rounded-xl btn-glass text-xs font-semibold text-[#C8D6E8] flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>{copiedAgendaLink ? 'Copiado' : 'Copiar enlace'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowPreviewModal(true)}
-                      className="py-2.5 px-3 rounded-xl btn-glass text-xs font-semibold text-[#E8C875] flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <Smartphone className="w-3.5 h-3.5" />
-                      <span>Vista previa</span>
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowPreviewModal(true)}
+                    className="w-full py-2.5 px-3 rounded-xl btn-glass text-xs font-semibold text-[#E8C875] flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Smartphone className="w-3.5 h-3.5" />
+                    <span>Vista previa</span>
+                  </button>
                 </div>
               </div>
             </div>
@@ -2064,28 +2361,30 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               </div>
             )}
 
-            {/* Sub-pestañas de Página Pública */}
-            <div className="grid grid-cols-3 gap-2">
-              {[
-                { id: 'marca' as const, label: 'Marca y logotipo', icon: Palette },
-                { id: 'portada' as const, label: `Avisos en portada (${storefrontBanners.length})`, icon: ImageIcon },
-                { id: 'promociones' as const, label: `Promociones (${promotions.length})`, icon: Crown },
-              ].map(t => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setStorefrontTab(t.id)}
-                  className={`py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border transition cursor-pointer ${
-                    storefrontTab === t.id
-                      ? 'bg-[#D8B25A]/15 text-[#F4D584] border-[#D8B25A]/45'
-                      : 'bg-white/[0.03] text-[#8B93A7] border-white/[0.08] hover:text-white'
-                  }`}
-                >
-                  <t.icon className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{t.label}</span>
-                </button>
-              ))}
-            </div>
+            {/* Sub-pestañas + Vista previa lateral fija en vivo */}
+            <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
+              <div className="space-y-5 min-w-0">
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { id: 'marca' as const, label: 'Marca y logotipo', icon: Palette },
+                    { id: 'portada' as const, label: `Avisos en portada (${storefrontBanners.length})`, icon: ImageIcon },
+                    { id: 'promociones' as const, label: `Promociones (${promotions.length})`, icon: Crown },
+                  ].map(t => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setStorefrontTab(t.id)}
+                      className={`py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border transition cursor-pointer ${
+                        storefrontTab === t.id
+                          ? 'bg-[#D8B25A]/15 text-[#F4D584] border-[#D8B25A]/45'
+                          : 'bg-white/[0.03] text-[#8B93A7] border-white/[0.08] hover:text-white'
+                      }`}
+                    >
+                      <t.icon className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{t.label}</span>
+                    </button>
+                  ))}
+                </div>
 
             {storefrontTab === 'marca' && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -2120,15 +2419,37 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                       onChange={handleLogoUpload}
                       className="hidden"
                     />
-                    <button
-                      type="button"
-                      onClick={() => logoFileRef.current?.click()}
-                      disabled={uploadingMedia}
-                      className="px-4 py-2.5 rounded-xl btn-gold text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                    >
-                      {uploadingMedia ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-                      <span>{storefrontLogoUrl ? 'Cambiar logotipo' : 'Subir logotipo'}</span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => logoFileRef.current?.click()}
+                        disabled={uploadingMedia}
+                        className="px-4 py-2.5 rounded-xl btn-gold text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        {uploadingMedia ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                        <span>{storefrontLogoUrl ? 'Cambiar logotipo' : 'Subir logotipo'}</span>
+                      </button>
+                      {storefrontLogoUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setCropSession({
+                            sources: [storefrontLogoUrl],
+                            index: 0,
+                            title: 'Encuadrar logotipo',
+                            defaultAspect: 1,
+                            shape: 'rounded',
+                            outputWidth: 640,
+                            defaultBackground: 'transparent',
+                            onEachConfirm: applyLogoFile,
+                          })}
+                          disabled={uploadingMedia}
+                          className="px-3 py-2.5 rounded-xl btn-glass text-xs font-semibold text-[#F4D584] flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          <Crop className="w-3.5 h-3.5" />
+                          <span>Encuadrar</span>
+                        </button>
+                      )}
+                    </div>
                     {logoSuccess && <p className="text-xs text-emerald-400 font-semibold">Logotipo actualizado en ambas apps</p>}
                   </div>
                 </div>
@@ -2283,15 +2604,36 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                     onChange={handleBannerUpload}
                     className="hidden"
                   />
-                  <button
-                    type="button"
-                    onClick={() => bannerFileRef.current?.click()}
-                    disabled={uploadingMedia}
-                    className="flex items-center gap-2 px-3.5 py-2 rounded-xl btn-gold text-xs cursor-pointer disabled:opacity-50"
-                  >
-                    {uploadingMedia ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-                    <span>{business?.bannerUrl ? 'Cambiar portada' : 'Subir portada'}</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => bannerFileRef.current?.click()}
+                      disabled={uploadingMedia}
+                      className="flex items-center gap-2 px-3.5 py-2 rounded-xl btn-gold text-xs cursor-pointer disabled:opacity-50"
+                    >
+                      {uploadingMedia ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                      <span>{business?.bannerUrl ? 'Cambiar portada' : 'Subir portada'}</span>
+                    </button>
+                    {business?.bannerUrl && business.bannerMediaType !== 'video' && (
+                      <button
+                        type="button"
+                        onClick={() => setCropSession({
+                          sources: [business.bannerUrl!],
+                          index: 0,
+                          title: 'Encuadrar portada principal',
+                          defaultAspect: 16 / 9,
+                          shape: 'rect',
+                          outputWidth: 1600,
+                          onEachConfirm: applyHeroBannerFile,
+                        })}
+                        disabled={uploadingMedia}
+                        className="flex items-center gap-1.5 px-3 py-2 rounded-xl btn-glass text-xs font-semibold text-[#F4D584] cursor-pointer disabled:opacity-50"
+                      >
+                        <Crop className="w-3.5 h-3.5" />
+                        <span>Encuadrar portada</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {bannerSuccess && (
@@ -2300,21 +2642,33 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   </div>
                 )}
 
-                <div data-preserve-dark className="relative h-40 rounded-2xl overflow-hidden border border-white/10 bg-[#12141A] flex flex-col justify-end p-5">
+                <div
+                  data-preserve-dark
+                  style={{ backgroundColor: storefrontPrimaryColor || '#12141A' }}
+                  className="relative h-44 rounded-2xl overflow-hidden border border-white/10 flex flex-col justify-end p-5"
+                >
                   {business?.bannerUrl && (
                     business.bannerMediaType === 'video' ? (
-                      <video src={business.bannerUrl} autoPlay muted loop playsInline className="absolute inset-0 w-full h-full object-cover opacity-65" />
+                      <video src={business.bannerUrl} autoPlay muted loop playsInline className="absolute inset-0 w-full h-full object-cover opacity-55" />
                     ) : (
-                      <img src={business.bannerUrl} alt="Portada" className="absolute inset-0 w-full h-full object-cover opacity-65" />
+                      <img src={business.bannerUrl} alt="Portada" className="absolute inset-0 w-full h-full object-cover opacity-55" />
                     )
                   )}
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#0B0C10] via-transparent to-transparent opacity-90" />
-                  <div className="relative z-10" data-preserve-dark>
-                    <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#D8B25A] text-[#0B0C10] text-[10px] font-bold mb-1">
-                      Vista previa de portada
-                    </span>
-                    <p className="text-white font-bold text-lg" data-preserve-dark>{editName || 'Tu negocio'}</p>
-                    <p className="text-[#C7CFDF] text-xs" data-preserve-dark>{editSubtitle || personality.description}</p>
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
+                  <div className="relative z-10 flex items-end gap-3" data-preserve-dark>
+                    {storefrontLogoUrl && (
+                      <img src={storefrontLogoUrl} alt="Logo" className="w-11 h-11 rounded-2xl object-cover bg-white/95 p-0.5 shadow-md shrink-0" />
+                    )}
+                    <div className="min-w-0">
+                      <span
+                        className="inline-block px-2.5 py-0.5 rounded-full text-[#0B0C10] text-[10px] font-bold mb-1"
+                        style={{ backgroundColor: storefrontAccentColor || '#D8B25A' }}
+                      >
+                        Vista previa en vivo
+                      </span>
+                      <p className="text-white font-bold text-lg truncate" data-preserve-dark>{editName || 'Tu negocio'}</p>
+                      <p className="text-white/85 text-xs truncate" data-preserve-dark>{editSubtitle || personality.description}</p>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -2535,6 +2889,26 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                               <Upload className="w-3 h-3" />
                               <span>{b.imageUrl ? 'Cambiar foto' : 'Subir foto'}</span>
                             </button>
+                            {b.imageUrl && b.mediaType !== 'video' && (
+                              <button
+                                type="button"
+                                disabled={uploadingMedia}
+                                onClick={() => setCropSession({
+                                  sources: [b.imageUrl!],
+                                  index: 0,
+                                  title: 'Encuadrar imagen del aviso',
+                                  defaultAspect: 16 / 9,
+                                  allowAspectSwitch: true,
+                                  outputWidth: 1440,
+                                  onEachConfirm: f => applyBannerMediaForItem(b.id, f),
+                                })}
+                                className="px-2.5 py-1 rounded-lg btn-glass text-[10px] font-semibold text-[#F4D584] flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                title="Centrar, zoom o girar imagen"
+                              >
+                                <Crop className="w-3 h-3" />
+                                <span>Encuadrar</span>
+                              </button>
+                            )}
                             <div className="flex items-center gap-1">
                               <button
                                 type="button"
@@ -2573,7 +2947,12 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             {storefrontTab === 'promociones' && (
               activeModules.promotions ? (
                 <Suspense fallback={<div className="p-6 text-center text-xs text-[#8B93A7]">Cargando promociones...</div>}>
-                  <PromotionsSection businessId={business?.id} personality={personality} isDemoMode={isDemoMode} />
+                  <PromotionsSection
+                    businessId={business?.id}
+                    personality={personality}
+                    isDemoMode={isDemoMode}
+                    onPromotionsChanged={() => void refetchPromotions()}
+                  />
                 </Suspense>
               ) : (
                 <div className="glass-card rounded-2xl p-8 text-center space-y-2">
@@ -2585,6 +2964,22 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 </div>
               )
             )}
+              </div>
+
+              {/* Vista previa lateral fija en tiempo real (desktop) */}
+              <aside className="hidden xl:block sticky top-20">
+                <LivePhonePreview
+                  compact
+                  personality={personality}
+                  business={livePreviewBusiness}
+                  promotions={promotions}
+                  services={livePreviewServices}
+                  staff={livePreviewStaff}
+                  isDemoMode={isDemoMode}
+                  activeBannerFocusId={activeBannerFocusId}
+                />
+              </aside>
+            </div>
           </main>
         )}
 
@@ -2646,6 +3041,143 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 </button>
               </div>
             )}
+
+            {/* Automatización de recordatorios de regreso / retoque / corte */}
+            <div className="glass-card rounded-2xl p-4 sm:p-5 border border-[#D8B25A]/25 space-y-3.5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex items-start gap-3 min-w-0 flex-1">
+                  <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
+                    business?.autoReturnRemindersEnabled
+                      ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300'
+                      : 'bg-[#D8B25A]/12 border-[#D8B25A]/30 text-[#E8C875]'
+                  }`}>
+                    <Bell className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-bold text-white leading-snug">
+                      {isBarberVertical
+                        ? 'Recordatorios automáticos de corte'
+                        : personality.supportsRetouches
+                          ? 'Recordatorios automáticos de retoque'
+                          : 'Recordatorios automáticos de regreso'}
+                    </h3>
+                    <p className="text-xs text-[#9AA3B8] mt-0.5 leading-snug">
+                      {isBarberVertical
+                        ? 'Avisa automáticamente al cliente cuando pasen los días de su última visita (estándar barbería: 15 días).'
+                        : personality.supportsRetouches
+                          ? 'Avisa automáticamente a tus clientas cuando ya toque su retoque (14–21 días).'
+                          : 'Invita automáticamente a tus clientes a volver a agendar en 1 toque.'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={savingConfig}
+                  onClick={async () => {
+                    if (guardDemo()) return
+                    const nextEnabled = !business?.autoReturnRemindersEnabled
+                    const nextDays = Math.max(1, Math.round(Number(autoReminderDaysInput) || effectiveStandardReminderDays))
+                    const ok = await updateAutoReturnReminders(nextEnabled, nextDays)
+                    if (ok) {
+                      setAutoReminderSaved(
+                        nextEnabled
+                          ? `Automatización activada (cada ${nextDays} días).`
+                          : 'Recordatorios automáticos pausados.'
+                      )
+                      window.setTimeout(() => setAutoReminderSaved(null), 3500)
+                    }
+                  }}
+                  className={`px-3.5 py-2 rounded-full text-xs font-bold border transition flex items-center gap-2 shrink-0 cursor-pointer disabled:opacity-50 ${
+                    business?.autoReturnRemindersEnabled
+                      ? 'bg-emerald-500/18 text-emerald-200 border-emerald-400/45 hover:bg-emerald-500/28'
+                      : 'bg-white/[0.06] text-[#C7CFDF] border-white/15 hover:bg-white/[0.12]'
+                  }`}
+                >
+                  <span className={`w-2 h-2 rounded-full ${
+                    business?.autoReturnRemindersEnabled ? 'bg-emerald-400' : 'bg-[#7D8DA3]'
+                  }`} />
+                  <span>{business?.autoReturnRemindersEnabled ? 'Activado' : 'Activar ahora'}</span>
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {standardReminderPresets.map(days => {
+                  const isStd = days === defaultStandardReminderDays
+                  const isSelected = Number(autoReminderDaysInput) === days
+                  return (
+                    <button
+                      key={`biz-rem-${days}`}
+                      type="button"
+                      disabled={savingConfig}
+                      onClick={async () => {
+                        setAutoReminderDaysInput(String(days))
+                        if (guardDemo()) return
+                        const ok = await updateAutoReturnReminders(
+                          business?.autoReturnRemindersEnabled !== undefined ? Boolean(business.autoReturnRemindersEnabled) : true,
+                          days
+                        )
+                        if (ok) {
+                          setAutoReminderSaved(
+                            business?.autoReturnRemindersEnabled
+                              ? `Frecuencia estándar actualizada a ${days} días.`
+                              : `Estándar guardado en ${days} días. Actívalo para iniciar los envíos.`
+                          )
+                          window.setTimeout(() => setAutoReminderSaved(null), 3500)
+                        }
+                      }}
+                      className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer disabled:opacity-50 ${
+                        isSelected
+                          ? 'bg-[#D8B25A] text-[#0B0C10] border-[#D8B25A] shadow-sm'
+                          : 'glass-subcard text-[#C7CFDF] hover:text-white border-white/10'
+                      }`}
+                    >
+                      {days} días{isStd ? ' · Estándar' : ''}
+                    </button>
+                  )
+                })}
+
+                <div className="flex items-center gap-1.5 ml-auto">
+                  <input
+                    type="number"
+                    min={1}
+                    max={180}
+                    value={autoReminderDaysInput}
+                    onChange={e => setAutoReminderDaysInput(e.target.value)}
+                    aria-label="Días personalizados para recordatorio"
+                    className="w-16 glass-input rounded-lg px-2 py-1.5 text-xs text-center tabular-nums"
+                  />
+                  <span className="text-[11px] text-[#8B93A7]">días</span>
+                  <button
+                    type="button"
+                    disabled={savingConfig}
+                    onClick={async () => {
+                      if (guardDemo()) return
+                      const cleanDays = Math.max(1, Math.round(Number(autoReminderDaysInput) || defaultStandardReminderDays))
+                      setAutoReminderDaysInput(String(cleanDays))
+                      const ok = await updateAutoReturnReminders(Boolean(business?.autoReturnRemindersEnabled), cleanDays)
+                      if (ok) {
+                        setAutoReminderSaved(`Frecuencia guardada: ${cleanDays} días.`)
+                        window.setTimeout(() => setAutoReminderSaved(null), 3500)
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-lg btn-glass text-[11px] font-semibold text-[#E8C875] cursor-pointer disabled:opacity-50"
+                  >
+                    Guardar
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.06]">
+                <p className="text-[11px] text-[#8B93A7]">
+                  Se aplica a todos tus servicios automáticamente; puedes ajustar días distintos o excluir servicios individuales al editarlos.
+                </p>
+                {autoReminderSaved && (
+                  <span className="text-[11px] font-semibold text-emerald-300 flex items-center gap-1 shrink-0">
+                    <Check className="w-3.5 h-3.5" /> {autoReminderSaved}
+                  </span>
+                )}
+              </div>
+            </div>
 
             {showAddService && (
               <form ref={addSvcFormRef} onSubmit={handleCreateNewService} className="glass-card-gold rounded-2xl p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
@@ -2764,6 +3296,60 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                     className="w-full glass-input rounded-xl px-3 py-2 text-xs"
                   />
                 </div>
+                <div className="sm:col-span-2">
+                  <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">
+                    Recordatorio automático de regreso / retoque (días)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    placeholder={`Ej. ${defaultStandardReminderDays} días (vacío = usar estándar ${effectiveStandardReminderDays}d, 0 = sin aviso)`}
+                    value={newSvcReturnReminderDays}
+                    onChange={e => setNewSvcReturnReminderDays(e.target.value)}
+                    className="w-full glass-input rounded-xl px-3 py-2 text-xs"
+                  />
+                  <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setNewSvcReturnReminderDays('')}
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border cursor-pointer transition ${
+                        newSvcReturnReminderDays.trim() === ''
+                          ? 'bg-[#D8B25A]/25 text-[#F4D584] border-[#D8B25A]/50'
+                          : 'bg-white/[0.04] text-[#9AA3B8] border-white/10 hover:text-white'
+                      }`}
+                    >
+                      Usar estándar ({effectiveStandardReminderDays}d)
+                    </button>
+                    {standardReminderPresets.map(d => (
+                      <button
+                        key={`new-svc-rem-${d}`}
+                        type="button"
+                        onClick={() => setNewSvcReturnReminderDays(String(d))}
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border cursor-pointer transition ${
+                          newSvcReturnReminderDays === String(d)
+                            ? 'bg-[#D8B25A] text-[#0B0C10] border-[#D8B25A]'
+                            : 'bg-white/[0.04] text-[#9AA3B8] border-white/10 hover:text-white'
+                        }`}
+                      >
+                        {d}d
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setNewSvcReturnReminderDays('0')}
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border cursor-pointer transition ${
+                        newSvcReturnReminderDays === '0'
+                          ? 'bg-rose-500/20 text-rose-200 border-rose-400/40'
+                          : 'bg-white/[0.04] text-[#9AA3B8] border-white/10 hover:text-white'
+                      }`}
+                    >
+                      Sin aviso (0)
+                    </button>
+                  </div>
+                  <p className="text-[10px] text-[#8B93A7] mt-1">
+                    Avisamos automáticamente al cliente para que vuelva a agendar cuando pasen estos días desde su visita.
+                  </p>
+                </div>
 
                 {personality.supportsRetouches && (
                   <>
@@ -2859,6 +3445,29 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                               Portada
                             </span>
                           )}
+                          {item.mediaType !== 'video' && (
+                            <button
+                              type="button"
+                              onClick={() => setCropSession({
+                                sources: [item.url],
+                                index: 0,
+                                title: 'Re-encuadrar foto del servicio',
+                                defaultAspect: 4 / 3,
+                                allowAspectSwitch: true,
+                                outputWidth: 1200,
+                                onEachConfirm: async file => {
+                                  const res = await uploadRichMedia(file, 'services')
+                                  if (res) {
+                                    setNewSvcGallery(prev => prev.map((it, i) => (i === idx ? { ...it, url: res.url, mediaType: res.mediaType } : it)))
+                                  }
+                                },
+                              })}
+                              className="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-black/75 hover:bg-[#D8B25A] hover:text-[#0B0C10] text-[#F4D584] flex items-center justify-center cursor-pointer"
+                              title="Encuadrar / mover / zoom"
+                            >
+                              <Crop className="w-2.5 h-2.5" />
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => setNewSvcGallery(prev => prev.filter((_, i) => i !== idx))}
@@ -2934,67 +3543,74 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
                 {groupedDbServices.map(group => (
                   <div key={group.category} className="space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-white/[0.08]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/[0.08]">
                       <div className="flex items-center gap-2">
-                        <Tag className="w-3.5 h-3.5 text-[#D8B25A]" />
-                        <h3 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-white">
+                        <Tag className="w-4 h-4 text-[#D8B25A]" />
+                        <h3 className="text-sm sm:text-base font-bold uppercase tracking-wider text-white">
                           {group.category}
                         </h3>
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#D8B25A]/15 text-[#F4D584] border border-[#D8B25A]/30 tabular-nums">
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#D8B25A]/15 text-[#F4D584] border border-[#D8B25A]/30 tabular-nums">
                           {group.items.length}
                         </span>
                       </div>
                       <button
                         type="button"
                         onClick={() => openAddServiceInCategory(group.category)}
-                        className="px-2.5 py-1 rounded-lg btn-glass text-[#E8C875] text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                        className="px-3 py-1.5 rounded-lg btn-glass text-[#E8C875] text-xs font-semibold flex items-center gap-1 cursor-pointer"
                       >
-                        <Plus className="w-3 h-3" />
+                        <Plus className="w-3.5 h-3.5" />
                         <span>Agregar en {group.category}</span>
                       </button>
                     </div>
 
                     <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
                       {group.items.map(svc => {
+                  const isRetouchService = svc.serviceKind === 'retouch_2w' || svc.serviceKind === 'retouch_3w'
                   const innerCard = (
                     <div className={`${svc.isVip ? 'rounded-[15.5px] bg-[#12141A]' : 'glass-card rounded-2xl'} p-4 sm:p-5 flex flex-col justify-between gap-4 h-full`}>
                     {/* Nivel superior: media + nombre completo + metadatos */}
-                    <div className="flex items-start gap-3.5 min-w-0">
+                    <div className="flex items-start gap-4 min-w-0">
                       {svc.mediaUrl ? (
                         svc.mediaType === 'video' ? (
-                          <video src={svc.mediaUrl} autoPlay muted loop playsInline controls={false} className="w-12 h-12 rounded-xl object-cover shrink-0 border border-white/15" />
+                          <video src={svc.mediaUrl} autoPlay muted loop playsInline preload="metadata" controls={false} className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover shrink-0 border border-white/15" />
                         ) : (
-                          <img src={svc.mediaUrl} alt={svc.name} className="w-12 h-12 rounded-xl object-cover shrink-0 border border-white/15" />
+                          <img src={svc.mediaUrl} alt={svc.name} className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover shrink-0 border border-white/15" />
                         )
-                      ) : (
-                        <div className="w-12 h-12 rounded-xl glass-subcard flex items-center justify-center shrink-0 text-[#D8B25A]">
-                          {svc.isVip ? <Crown className="w-5 h-5" /> : <Briefcase className="w-5 h-5" />}
+                      ) : !isRetouchService ? (
+                        <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl glass-subcard flex items-center justify-center shrink-0 text-[#D8B25A]">
+                          {svc.isVip ? <Crown className="w-7 h-7" /> : <Briefcase className="w-7 h-7" />}
                         </div>
-                      )}
+                      ) : null}
 
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start justify-between gap-2">
-                          <h3 className="text-sm sm:text-[15px] font-bold text-white leading-snug break-words">
+                          <h3 className="text-base sm:text-lg font-bold text-white leading-snug break-words">
                             {svc.name}
                           </h3>
                           <div className="flex items-center gap-1.5 shrink-0">
                             {svc.serviceKind !== 'base' && (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-400/30 whitespace-nowrap">
+                              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-500/15 text-sky-300 border border-sky-400/30 whitespace-nowrap">
                                 {svc.serviceKind === 'retouch_2w' ? 'Retoque 2s' : svc.serviceKind === 'retouch_3w' ? 'Retoque 3s' : 'Renovación'}
                               </span>
                             )}
                             {svc.isVip && (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#D8B25A]/20 text-[#E8C875] border border-[#D8B25A]/40">
+                              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#D8B25A]/20 text-[#E8C875] border border-[#D8B25A]/40">
                                 VIP
                               </span>
                             )}
                           </div>
                         </div>
-                        <p className="text-xs text-[#8B93A7] mt-1">
+                        <p className="text-xs sm:text-sm text-[#9AA3B8] mt-1.5">
                           {svc.durationMinutes} min{svc.bufferMinutes > 0 ? ` · ${svc.bufferMinutes} min entre citas` : ''}
+                          {typeof svc.returnReminderDays === 'number' && svc.returnReminderDays > 0 && (
+                            <span className="text-[#E8C875]"> · Aviso de regreso: {svc.returnReminderDays}d</span>
+                          )}
+                          {svc.returnReminderDays === 0 && (
+                            <span> · Sin aviso automático</span>
+                          )}
                         </p>
                         {svc.description && (
-                          <p className="text-[11px] text-[#9AA3B8] mt-1 line-clamp-2 leading-snug">
+                          <p className="text-xs sm:text-sm text-[#B4BDCE] mt-1.5 line-clamp-2 leading-snug">
                             {svc.description}
                           </p>
                         )}
@@ -3043,50 +3659,64 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                               setEditingCategoryId(svc.id)
                               setTempCategory(svc.category || 'General')
                             }}
-                            className="mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-[10px] font-semibold text-[#C7CFDF] cursor-pointer transition"
+                            className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-xs font-semibold text-[#C7CFDF] cursor-pointer transition"
                             title="Cambiar categoría"
                           >
-                            <Tag className="w-2.5 h-2.5 text-[#D8B25A]" />
+                            <Tag className="w-3 h-3 text-[#D8B25A]" />
                             <span>{svc.category || 'General'}</span>
-                            <Pencil className="w-2.5 h-2.5 opacity-60" />
+                            <Pencil className="w-3 h-3 opacity-60" />
                           </button>
                         )}
                       </div>
                     </div>
 
-                    {/* Galería multimodelo del servicio */}
-                    <div className="space-y-2 pt-2 border-t border-white/[0.06]">
+                    {/* Galería multimodelo del servicio (oculta en retoques sin fotos) */}
+                    {(!isRetouchService || (svc.galleryUrls || []).length > 0) && (
+                    <div className="space-y-2.5 pt-3 border-t border-white/[0.06]">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10px] font-semibold uppercase tracking-wider text-[#9AA3B8]">
+                        <span className="text-xs font-semibold uppercase tracking-wider text-[#9AA3B8]">
                           Modelos / fotos ({(svc.galleryUrls || []).length}/8)
                         </span>
                         {(svc.galleryUrls || []).length > 1 && (
-                          <span className="text-[10px] font-semibold text-emerald-300">
+                          <span className="text-xs font-semibold text-emerald-300">
                             Carrusel activo · {(svc.galleryUrls || []).length} modelos
                           </span>
                         )}
                       </div>
-                      <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+                      <div className="flex items-center gap-2.5 overflow-x-auto pb-1 scrollbar-none">
                         {(svc.galleryUrls || []).map((item, idx) => (
                           <div
                             key={`${svc.id}-gal-${idx}`}
                             onClick={() => idx > 0 && handleSetServiceCoverPhoto(svc.id, idx)}
                             title={idx === 0 ? 'Imagen de portada' : 'Toca para poner como portada'}
-                            className={`relative shrink-0 w-14 h-14 rounded-xl overflow-hidden border bg-black/30 transition ${
+                            className={`relative shrink-0 w-20 h-20 sm:w-24 sm:h-24 rounded-xl overflow-hidden border bg-black/30 transition ${
                               idx === 0
                                 ? 'border-[#D8B25A] ring-1 ring-[#D8B25A]/50'
                                 : 'border-white/15 hover:border-[#D8B25A]/60 cursor-pointer'
                             }`}
                           >
                             {item.mediaType === 'video' ? (
-                              <video src={item.url} muted playsInline className="w-full h-full object-cover" />
+                              <video src={item.url} muted playsInline preload="metadata" className="w-full h-full object-cover" />
                             ) : (
                               <img src={item.url} alt={`${svc.name} ${idx + 1}`} className="w-full h-full object-cover" />
                             )}
                             {idx === 0 && (
-                              <span className="absolute bottom-0 inset-x-0 bg-[#D8B25A] text-[#0B0C10] text-[8px] font-bold text-center py-0.5 leading-none">
+                              <span className="absolute bottom-0 inset-x-0 bg-[#D8B25A] text-[#0B0C10] text-[10px] font-bold text-center py-0.5 leading-none">
                                 Portada
                               </span>
+                            )}
+                            {item.mediaType !== 'video' && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  handleRecropExistingServicePhoto(svc.id, idx, item.url)
+                                }}
+                                className="absolute top-1 left-1 w-5 h-5 rounded-full bg-black/75 hover:bg-[#D8B25A] hover:text-[#0B0C10] text-[#F4D584] flex items-center justify-center cursor-pointer"
+                                title="Encuadrar / mover / zoom"
+                              >
+                                <Crop className="w-3 h-3" />
+                              </button>
                             )}
                             <button
                               type="button"
@@ -3094,10 +3724,10 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                                 e.stopPropagation()
                                 void handleRemoveServicePhoto(svc.id, idx)
                               }}
-                              className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/75 hover:bg-rose-600 text-white flex items-center justify-center cursor-pointer"
+                              className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/75 hover:bg-rose-600 text-white flex items-center justify-center cursor-pointer"
                               title="Eliminar foto"
                             >
-                              <X className="w-2.5 h-2.5" />
+                              <X className="w-3 h-3" />
                             </button>
                           </div>
                         ))}
@@ -3106,15 +3736,16 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                             type="button"
                             disabled={uploadingMedia}
                             onClick={() => svcCardFileRefs.current[svc.id]?.click()}
-                            className="shrink-0 w-14 h-14 rounded-xl border border-dashed border-[#D8B25A]/40 hover:border-[#D8B25A] bg-white/[0.03] hover:bg-white/[0.07] text-[#E8C875] flex flex-col items-center justify-center gap-0.5 text-[9px] font-semibold cursor-pointer disabled:opacity-40 transition"
+                            className="shrink-0 w-20 h-20 sm:w-24 sm:h-24 rounded-xl border border-dashed border-[#D8B25A]/45 hover:border-[#D8B25A] bg-white/[0.03] hover:bg-white/[0.07] text-[#E8C875] flex flex-col items-center justify-center gap-1 text-xs font-semibold cursor-pointer disabled:opacity-40 transition"
                             title="Subir una o varias fotos/videos de este servicio"
                           >
-                            <Plus className="w-4 h-4" />
+                            <Plus className="w-5 h-5" />
                             <span>Modelo</span>
                           </button>
                         )}
                       </div>
                     </div>
+                    )}
 
                     {/* Edición completa inline del servicio */}
                     {editingServiceId === svc.id && (
@@ -3190,6 +3821,60 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                               className="w-full glass-input rounded-lg px-2.5 py-1.5 text-xs tabular-nums"
                             />
                           </div>
+                          <div className="sm:col-span-2">
+                            <label className="text-[10px] font-medium text-[#9AA3B8] block mb-0.5">
+                              Recordatorio automático de regreso / retoque (días)
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              placeholder={`Ej. ${defaultStandardReminderDays} días (vacío = estándar ${effectiveStandardReminderDays}d, 0 = sin aviso)`}
+                              value={editSvcReturnReminderDays}
+                              onChange={e => setEditSvcReturnReminderDays(e.target.value)}
+                              className="w-full glass-input rounded-lg px-2.5 py-1.5 text-xs tabular-nums"
+                            />
+                            <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setEditSvcReturnReminderDays('')}
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border cursor-pointer transition ${
+                                  editSvcReturnReminderDays.trim() === ''
+                                    ? 'bg-[#D8B25A]/25 text-[#F4D584] border-[#D8B25A]/50'
+                                    : 'bg-white/[0.04] text-[#9AA3B8] border-white/10 hover:text-white'
+                                }`}
+                              >
+                                Usar estándar ({effectiveStandardReminderDays}d)
+                              </button>
+                              {standardReminderPresets.map(d => (
+                                <button
+                                  key={`edit-svc-rem-${d}`}
+                                  type="button"
+                                  onClick={() => setEditSvcReturnReminderDays(String(d))}
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border cursor-pointer transition ${
+                                    editSvcReturnReminderDays === String(d)
+                                      ? 'bg-[#D8B25A] text-[#0B0C10] border-[#D8B25A]'
+                                      : 'bg-white/[0.04] text-[#9AA3B8] border-white/10 hover:text-white'
+                                  }`}
+                                >
+                                  {d}d
+                                </button>
+                              ))}
+                              <button
+                                type="button"
+                                onClick={() => setEditSvcReturnReminderDays('0')}
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border cursor-pointer transition ${
+                                  editSvcReturnReminderDays === '0'
+                                    ? 'bg-rose-500/20 text-rose-200 border-rose-400/40'
+                                    : 'bg-white/[0.04] text-[#9AA3B8] border-white/10 hover:text-white'
+                                }`}
+                              >
+                                Sin aviso (0)
+                              </button>
+                            </div>
+                            <p className="text-[10px] text-[#8B93A7] mt-0.5">
+                              Avisamos automáticamente al cliente para que vuelva a agendar cuando pasen estos días.
+                            </p>
+                          </div>
                         </div>
                         <div className="flex items-center justify-end gap-2 pt-1">
                           <button
@@ -3204,15 +3889,20 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                             disabled={savingServices || !editSvcName.trim()}
                             onClick={async () => {
                               if (guardDemo()) return
+                              const parsedEditReminder = parseReturnReminderDays(editSvcReturnReminderDays)
                               const ok = await updateServiceOptions(svc.id, {
                                 name: editSvcName,
                                 description: editSvcDescription,
                                 price: Number(editSvcPrice),
                                 durationMinutes: Number(editSvcDuration),
                                 bufferMinutes: Number(editSvcBuffer),
+                                returnReminderDays: parsedEditReminder,
                                 category: editSvcCategory,
                               })
                               if (ok) {
+                                if (parsedEditReminder !== null && parsedEditReminder > 0 && !business?.autoReturnRemindersEnabled) {
+                                  await updateAutoReturnReminders(true, effectiveStandardReminderDays)
+                                }
                                 setEditingServiceId(null)
                                 setServiceFeedback({ type: 'ok', text: `Servicio "${editSvcName.trim()}" actualizado.` })
                                 window.setTimeout(() => setServiceFeedback(null), 3500)
@@ -3262,7 +3952,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                         </div>
                       ) : (
                         <div className="flex items-center gap-2">
-                          <span className="text-base font-bold text-[#E8C875] tabular-nums">
+                          <span className="text-lg sm:text-xl font-bold text-[#E8C875] tabular-nums">
                             ${svc.price.toLocaleString('es-MX')} MXN
                           </span>
                           <button
@@ -3287,19 +3977,10 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                           onChange={e => handleExistingServiceMediaUpload(svc.id, e)}
                           className="hidden"
                         />
-                        <button
-                          type="button"
-                          onClick={() => svcCardFileRefs.current[svc.id]?.click()}
-                          disabled={uploadingMedia || (svc.galleryUrls || []).length >= 8}
-                          className="p-1.5 rounded-lg btn-glass text-[#9AA3B8] hover:text-white cursor-pointer disabled:opacity-40"
-                          title="Subir fotos o modelos (varias)"
-                        >
-                          <Camera className="w-3.5 h-3.5" />
-                        </button>
 
                         <button
                           onClick={() => !guardDemo() && updateServiceOptions(svc.id, { isVip: !svc.isVip })}
-                          className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg border transition cursor-pointer ${
+                          className={`text-xs font-semibold px-3 py-1.5 rounded-lg border transition cursor-pointer ${
                             svc.isVip
                               ? 'bg-[#D8B25A]/20 text-[#E8C875] border-[#D8B25A]/45'
                               : 'glass-subcard text-[#8B93A7] hover:text-white'
@@ -3311,7 +3992,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
                         <button
                           onClick={() => !guardDemo() && toggleServiceActive(svc.id, !svc.isActive)}
-                          className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg border transition cursor-pointer ${
+                          className={`text-xs font-semibold px-3 py-1.5 rounded-lg border transition cursor-pointer ${
                             svc.isActive !== false
                               ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35'
                               : 'bg-rose-500/15 text-rose-300 border-rose-400/35'
@@ -3334,9 +4015,14 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                             setEditSvcPrice(String(svc.price))
                             setEditSvcDuration(String(svc.durationMinutes))
                             setEditSvcBuffer(String(svc.bufferMinutes ?? 10))
+                            setEditSvcReturnReminderDays(
+                              svc.returnReminderDays !== null && svc.returnReminderDays !== undefined
+                                ? String(svc.returnReminderDays)
+                                : ''
+                            )
                             setEditSvcCategory(svc.category || 'General')
                           }}
-                          className="text-[11px] font-semibold px-2.5 py-1 rounded-lg btn-glass text-[#E8C875] flex items-center gap-1 cursor-pointer"
+                          className="text-xs font-semibold px-3 py-1.5 rounded-lg btn-glass text-[#E8C875] flex items-center gap-1.5 cursor-pointer"
                           title="Editar nombre, descripción, precio y duración"
                         >
                           <Pencil className="w-3 h-3" />
@@ -3359,7 +4045,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                             }
                             window.setTimeout(() => setServiceFeedback(null), 5000)
                           }}
-                          className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 text-rose-300 flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                          className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 text-rose-300 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                           title="Eliminar servicio"
                         >
                           <Trash2 className="w-3 h-3" />
@@ -3454,6 +4140,25 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                       <Camera className="w-3.5 h-3.5" />
                       <span>{newStaffAvatar ? 'Foto lista' : 'Subir foto'}</span>
                     </button>
+                    {newStaffAvatar && (
+                      <button
+                        type="button"
+                        onClick={() => setCropSession({
+                          sources: [newStaffAvatar],
+                          index: 0,
+                          title: 'Encuadrar foto de perfil',
+                          defaultAspect: 1,
+                          shape: 'circle',
+                          outputWidth: 640,
+                          onEachConfirm: applyNewStaffAvatarFile,
+                        })}
+                        disabled={uploadingMedia}
+                        className="p-2 rounded-xl btn-glass text-[#F4D584] cursor-pointer"
+                        title="Encuadrar foto"
+                      >
+                        <Crop className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
                 <div className="flex items-center gap-2 justify-end">
@@ -3513,6 +4218,25 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                       >
                         {uploadingMedia ? <Loader2 className="w-4 h-4 animate-spin text-[#D8B25A]" /> : <Camera className="w-4 h-4" />}
                       </button>
+                      {sp.avatarUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setCropSession({
+                            sources: [sp.avatarUrl!],
+                            index: 0,
+                            title: `Encuadrar foto de ${sp.name}`,
+                            defaultAspect: 1,
+                            shape: 'circle',
+                            outputWidth: 640,
+                            onEachConfirm: f => applyStaffAvatarFile(sp.id, f),
+                          })}
+                          disabled={uploadingMedia}
+                          className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-[#0F1219] border border-[#D8B25A]/60 text-[#F4D584] flex items-center justify-center shadow cursor-pointer"
+                          title="Encuadrar / centrar / zoom"
+                        >
+                          <Crop className="w-3 h-3" />
+                        </button>
+                      )}
                     </div>
 
                     <div className="flex-1 min-w-0">
@@ -3862,7 +4586,11 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   <input
                     type="text"
                     value={editAddress}
-                    onChange={e => setEditAddress(e.target.value)}
+                    onChange={e => {
+                      setEditAddress(e.target.value)
+                      setEditLocationVerified(false)
+                      setLocationVerifyError(null)
+                    }}
                     required
                     className="w-full glass-input rounded-xl px-4 py-3 text-sm"
                   />
@@ -3872,66 +4600,36 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   <input
                     type="text"
                     value={editCity}
-                    onChange={e => setEditCity(e.target.value)}
+                    onChange={e => {
+                      setEditCity(e.target.value)
+                      setEditLocationVerified(false)
+                      setLocationVerifyError(null)
+                    }}
                     placeholder="ej. Monterrey, N.L."
                     className="w-full glass-input rounded-xl px-4 py-3 text-sm"
                   />
                 </div>
               </div>
 
-              <div className="p-4 rounded-xl glass-subcard space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="text-sm font-bold text-white flex items-center gap-1.5">
-                      <Navigation className="w-4 h-4 text-[#D8B25A]" />
-                      <span>Mapas (Google Maps / Apple Maps)</span>
-                    </p>
-                    <p className="text-xs text-[#8B93A7]">
-                      Automático al guardar tu Dirección y Ciudad. Latitud y longitud solo son opcionales si quieres fijar la puerta exacta.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={gpsLoading}
-                    onClick={handleUseCurrentGps}
-                    className="px-3 py-2 rounded-xl bg-[#D8B25A]/15 hover:bg-[#D8B25A]/25 border border-[#D8B25A]/40 text-[#F4D584] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                  >
-                    {gpsLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Navigation className="w-3.5 h-3.5" />}
-                    <span>Fijar con mi GPS</span>
-                  </button>
-                </div>
-                <details className="pt-1">
-                  <summary className="text-[11px] font-semibold text-[#C7CFDF] hover:text-white cursor-pointer select-none">
-                    Ajuste fino de coordenadas (opcional)
-                  </summary>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-2.5">
-                    <input
-                      type="number"
-                      step="any"
-                      value={editLat}
-                      onChange={e => setEditLat(e.target.value)}
-                      placeholder="Latitud (opcional)"
-                      className="glass-input rounded-xl px-3.5 py-2.5 text-xs"
-                    />
-                    <input
-                      type="number"
-                      step="any"
-                      value={editLng}
-                      onChange={e => setEditLng(e.target.value)}
-                      placeholder="Longitud (opcional)"
-                      className="glass-input rounded-xl px-3.5 py-2.5 text-xs"
-                    />
-                    <input
-                      type="url"
-                      value={editMapsUrl}
-                      onChange={e => setEditMapsUrl(e.target.value)}
-                      placeholder="Enlace Google Maps (opcional)"
-                      className="glass-input rounded-xl px-3.5 py-2.5 text-xs"
-                    />
-                  </div>
-                </details>
-                {locSaved && <p className="text-[11px] text-emerald-400 font-semibold">Ubicación actualizada correctamente.</p>}
-              </div>
+              <VerifiedLocationPicker
+                id="verified-location-section"
+                businessName={editName || business?.name}
+                address={editAddress}
+                city={editCity}
+                latitude={editLat}
+                longitude={editLng}
+                mapsUrl={editMapsUrl}
+                verified={editLocationVerified}
+                error={locationVerifyError}
+                onChange={next => {
+                  setEditLat(next.latitude)
+                  setEditLng(next.longitude)
+                  setEditMapsUrl(next.mapsUrl)
+                  setEditLocationVerified(next.verified)
+                  if (next.verified) setLocationVerifyError(null)
+                }}
+              />
+              {locSaved && <p className="text-[11px] text-emerald-400 font-semibold">Ubicación verificada y actualizada correctamente.</p>}
 
               <div>
                 <label className="text-xs font-medium text-[#C7CFDF] block mb-1.5">Teléfono de contacto interno (10 dígitos)</label>
@@ -4354,33 +5052,19 @@ export const CockpitPage: React.FC<CockpitProps> = ({
         />
       </Suspense>
 
-      {/* Vista Previa de App sincronizada con B2C */}
+      {/* Vista Previa de App sincronizada en tiempo real con B2C */}
       {showPreviewModal && (
         <Suspense fallback={null}>
           <AppPreviewModal
             isOpen={showPreviewModal}
             onClose={() => setShowPreviewModal(false)}
             personality={personality}
-            business={{
-              name: editName || business?.name || 'Mi negocio',
-              subtitle: editSubtitle || business?.subtitle,
-              address: editAddress || business?.address || '',
-              city: editCity || business?.city || undefined,
-              schedule: business?.schedule || 'Lun a Sáb: 10:00 – 20:00',
-              isOpen: isBusinessOpen,
-              bannerUrl: business?.bannerUrl,
-              bannerMediaType: business?.bannerMediaType,
-              logoUrl: storefrontLogoUrl,
-              type: personality.label,
-              primaryColor: storefrontPrimaryColor,
-              accentColor: storefrontAccentColor,
-              ctaText: storefrontCtaText,
-              retouchCyclesEnabled: business?.enabledModules?.retouchCycles !== false,
-              promoBanners: storefrontBanners,
-            }}
+            business={livePreviewBusiness}
             promotions={promotions}
-            services={dbServices}
-            staff={activeStaffList}
+            services={livePreviewServices}
+            staff={livePreviewStaff}
+            isDemoMode={isDemoMode}
+            activeBannerFocusId={activeBannerFocusId}
           />
         </Suspense>
       )}
@@ -4588,6 +5272,43 @@ export const CockpitPage: React.FC<CockpitProps> = ({
         businessName={business?.name}
         verticalKey={business?.verticalKey || business?.type}
         currentSection={section}
+      />
+
+      <ImageCropEditorModal
+        isOpen={Boolean(cropSession)}
+        source={cropSession ? cropSession.sources[cropSession.index] ?? null : null}
+        title={cropSession?.title}
+        defaultAspect={cropSession?.defaultAspect}
+        allowAspectSwitch={cropSession?.allowAspectSwitch}
+        shape={cropSession?.shape}
+        outputWidth={cropSession?.outputWidth}
+        defaultBackground={cropSession?.defaultBackground}
+        queueInfo={cropSession && cropSession.sources.length > 1 ? { current: cropSession.index + 1, total: cropSession.sources.length } : undefined}
+        onCancel={() => setCropSession(null)}
+        onSkip={cropSession && cropSession.onEachSkip && cropSession.sources[cropSession.index] instanceof File
+          ? async () => {
+              const session = cropSession
+              const current = session.sources[session.index]
+              if (current instanceof File) {
+                await session.onEachSkip!(current)
+              }
+              if (session.index + 1 < session.sources.length) {
+                setCropSession({ ...session, index: session.index + 1 })
+              } else {
+                setCropSession(null)
+              }
+            }
+          : undefined}
+        onConfirm={async editedFile => {
+          if (!cropSession) return
+          const session = cropSession
+          await session.onEachConfirm(editedFile)
+          if (session.index + 1 < session.sources.length) {
+            setCropSession({ ...session, index: session.index + 1 })
+          } else {
+            setCropSession(null)
+          }
+        }}
       />
     </div>
   )

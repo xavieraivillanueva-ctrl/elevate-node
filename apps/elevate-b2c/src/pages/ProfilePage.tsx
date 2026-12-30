@@ -1,11 +1,12 @@
 ﻿import React, { useState, useEffect, useRef } from 'react'
 import {
   User, Mail, Phone, Camera, Bell, Smartphone,
-  LogOut, Loader2, Download, LogIn, Check, Copy, Hash
+  LogOut, Loader2, Download, LogIn, Check, Copy, Hash, Crop
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { ElevateLogo } from '../components/ElevateLogo'
 import { IOSPushGuide } from '../components/IOSPushGuide'
+import { ImageCropEditorModal } from '../components/ImageCropEditorModal'
 import { useIOSInstallState } from '../hooks/useIOSInstallState'
 import { translateUserError } from '../lib/uiUtils'
 
@@ -49,6 +50,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [savingProfile, setSavingProfile] = useState(false)
   const [profileSavedMsg, setProfileSavedMsg] = useState<string | null>(null)
   const [profileErrorMsg, setProfileErrorMsg] = useState<string | null>(null)
+  const [avatarCropSource, setAvatarCropSource] = useState<File | string | null>(null)
   const avatarInputRef = useRef<HTMLInputElement>(null)
 
   const [installPrompt, setInstallPrompt] = useState<any>(() =>
@@ -136,18 +138,13 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     }
   }
 
-  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file || !userId) return
+  const uploadCroppedAvatar = async (file: File) => {
+    if (!userId) return
     setProfileErrorMsg(null)
     setProfileSavedMsg(null)
-    if (!file.type.startsWith('image/') || file.size > 5 * 1024 * 1024) {
-      setProfileErrorMsg('Sube una imagen válida (máximo 5 MB).')
-      return
-    }
-    const ext = file.name.split('.').pop()?.toLowerCase() || 'png'
+    const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : (file.name.split('.').pop()?.toLowerCase() || 'webp')
     const path = `avatars/${userId}-${Date.now()}.${ext}`
-    const { error } = await supabase.storage.from('elevate-media').upload(path, file, { contentType: file.type, upsert: true })
+    const { error } = await supabase.storage.from('elevate-media').upload(path, file, { contentType: file.type || 'image/webp', upsert: true })
     if (error) {
       setProfileErrorMsg(translateUserError(error.message, 'No pudimos actualizar tu foto de perfil.'))
       return
@@ -161,6 +158,19 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     }
     setProfileSavedMsg('Foto de perfil actualizada.')
     setTimeout(() => setProfileSavedMsg(null), 3000)
+  }
+
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file || !userId) return
+    setProfileErrorMsg(null)
+    setProfileSavedMsg(null)
+    if (!file.type.startsWith('image/') || file.size > 15 * 1024 * 1024) {
+      setProfileErrorMsg('Sube una imagen válida (máximo 15 MB).')
+      return
+    }
+    setAvatarCropSource(file)
   }
 
   const handleEnableNotifications = async () => {
@@ -271,6 +281,16 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 >
                   <Camera className="w-3.5 h-3.5" />
                 </button>
+                {avatarUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setAvatarCropSource(avatarUrl)}
+                    className="absolute -bottom-1.5 -left-1.5 w-6 h-6 rounded-full bg-[#0A1628] text-[#F4D584] flex items-center justify-center shadow border-2 border-white cursor-pointer"
+                    title="Encuadrar foto"
+                  >
+                    <Crop className="w-3 h-3" />
+                  </button>
+                )}
               </>
             )}
           </div>
@@ -435,7 +455,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 onClick={handleEnableNotifications}
                 className="px-3.5 py-2.5 rounded-xl bg-[#0A1628] text-[#F4D584] text-xs font-semibold shrink-0 cursor-pointer"
               >
-                {pushStatus === 'granted' ? 'Actualizar' : 'Activar avisos'}
+                {pushStatus === 'granted' ? 'Avisos activos' : 'Activar avisos'}
               </button>
             </div>
 
@@ -497,6 +517,20 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           </button>
         ) : null}
       </main>
+
+      <ImageCropEditorModal
+        isOpen={Boolean(avatarCropSource)}
+        source={avatarCropSource}
+        title="Ajustar mi foto de perfil"
+        defaultAspect={1}
+        shape="circle"
+        outputWidth={640}
+        onCancel={() => setAvatarCropSource(null)}
+        onConfirm={async editedFile => {
+          setAvatarCropSource(null)
+          await uploadCroppedAvatar(editedFile)
+        }}
+      />
     </div>
   )
 }

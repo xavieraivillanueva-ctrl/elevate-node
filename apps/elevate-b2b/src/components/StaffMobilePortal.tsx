@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react'
 import {
   Bell, Calendar, CheckCircle2, ChevronDown, ChevronUp, Clock, Delete, FileText, Loader2, LogOut,
-  Play, RefreshCw, ShieldCheck, Camera, Banknote, AlertTriangle
+  Play, RefreshCw, ShieldCheck, Camera, Banknote, AlertTriangle, Crop
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { ElevateLogo } from './ElevateLogo'
+import { ImageCropEditorModal } from './ImageCropEditorModal'
 
 export interface StaffPortalSession {
   staffId: string
@@ -131,6 +132,7 @@ export const StaffMobilePortal: React.FC<StaffMobilePortalProps> = ({
   const [loadingFeed, setLoadingFeed] = useState(false)
   const [actionBusyId, setActionBusyId] = useState<string | null>(null)
   const [uploadingPhoto, setUploadingPhoto] = useState(false)
+  const [cropSource, setCropSource] = useState<File | string | null>(null)
   const [expandedNotesId, setExpandedNotesId] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const photoInputRef = useRef<HTMLInputElement>(null)
@@ -283,25 +285,15 @@ export const StaffMobilePortal: React.FC<StaffMobilePortalProps> = ({
     }
   }
 
-  const handleUploadSelfPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    e.target.value = ''
-    if (!file || !session) return
-    if (!file.type.startsWith('image/')) {
-      showToast('Selecciona una imagen válida (JPG, PNG o WebP).')
-      return
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      showToast('La foto debe pesar menos de 5 MB.')
-      return
-    }
+  const uploadCroppedSelfPhoto = async (file: File) => {
+    if (!session) return
     setUploadingPhoto(true)
     try {
-      const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg'
+      const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : (file.name.split('.').pop()?.toLowerCase() || 'webp')
       const path = `staff-avatars/${session.staffId}/${Date.now()}-${Math.random().toString(36).slice(2, 6)}.${ext}`
       const { error: upErr } = await supabase.storage
         .from('elevate-media')
-        .upload(path, file, { contentType: file.type, upsert: false })
+        .upload(path, file, { contentType: file.type || 'image/webp', upsert: false })
       if (upErr) throw upErr
 
       const { data: pub } = supabase.storage.from('elevate-media').getPublicUrl(path)
@@ -322,6 +314,21 @@ export const StaffMobilePortal: React.FC<StaffMobilePortalProps> = ({
     } finally {
       setUploadingPhoto(false)
     }
+  }
+
+  const handleUploadSelfPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file || !session) return
+    if (!file.type.startsWith('image/')) {
+      showToast('Selecciona una imagen válida (JPG, PNG o WebP).')
+      return
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      showToast('La foto debe pesar menos de 15 MB.')
+      return
+    }
+    setCropSource(file)
   }
 
   const handleEndShift = async () => {
@@ -511,6 +518,17 @@ export const StaffMobilePortal: React.FC<StaffMobilePortalProps> = ({
             >
               {uploadingPhoto ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Camera className="w-3.5 h-3.5" />}
             </button>
+            {profile?.avatar_url && (
+              <button
+                type="button"
+                onClick={() => setCropSource(profile.avatar_url || null)}
+                disabled={uploadingPhoto}
+                className="absolute -bottom-1 -left-1 w-6 h-6 rounded-full bg-[#0F1219] border border-[#D8B25A]/60 text-[#F4D584] flex items-center justify-center shadow-lg cursor-pointer"
+                title="Encuadrar foto"
+              >
+                <Crop className="w-3 h-3" />
+              </button>
+            )}
             <input
               ref={photoInputRef}
               type="file"
@@ -809,6 +827,20 @@ export const StaffMobilePortal: React.FC<StaffMobilePortalProps> = ({
           </div>
         )}
       </main>
+
+      <ImageCropEditorModal
+        isOpen={Boolean(cropSource)}
+        source={cropSource}
+        title="Encuadrar mi foto de perfil"
+        defaultAspect={1}
+        shape="circle"
+        outputWidth={640}
+        onCancel={() => setCropSource(null)}
+        onConfirm={async editedFile => {
+          setCropSource(null)
+          await uploadCroppedSelfPhoto(editedFile)
+        }}
+      />
     </div>
   )
 }

@@ -2,6 +2,7 @@
 import { CardElement, useStripe, useElements } from '@stripe/react-stripe-js'
 import { Loader2, ShieldCheck, Lock } from 'lucide-react'
 import { supabase, supabaseUrl, supabaseAnonKey } from '../lib/supabase'
+import { reportPaymentError } from '../lib/elevateTelemetry'
 import { translateUserError } from '../lib/uiUtils'
 import type { PaymentCaptureMode } from '../types'
 
@@ -81,6 +82,14 @@ export const StripePaymentForm: React.FC<StripePaymentFormProps> = ({
       }
 
       if (!res.ok || data?.error) {
+        reportPaymentError({
+          stage: 'create_payment_intent',
+          paymentMethod: 'stripe_card',
+          amount,
+          businessId: appointmentDetails?.businessId || null,
+          errorMessage: String(data?.error || `HTTP ${res.status}`),
+          errorCode: String(res.status),
+        })
         throw new Error(translateUserError(data?.error, 'No se pudo iniciar el pago con tarjeta.'))
       }
 
@@ -103,15 +112,38 @@ export const StripePaymentForm: React.FC<StripePaymentFormProps> = ({
       )
 
       if (stripeError) {
+        reportPaymentError({
+          stage: 'confirm_card_payment',
+          paymentMethod: 'stripe_card',
+          amount,
+          businessId: appointmentDetails?.businessId || null,
+          errorMessage: stripeError.message || 'Tarjeta rechazada',
+          errorCode: (stripeError as any).decline_code || stripeError.code || null,
+        })
         throw new Error(translateUserError(stripeError.message, 'Tu tarjeta fue rechazada. Verifica los datos.'))
       }
 
       if (paymentIntent && (paymentIntent.status === 'succeeded' || paymentIntent.status === 'requires_capture')) {
         onSuccess(paymentIntent.id, actualCaptureMode)
       } else {
+        reportPaymentError({
+          stage: 'unexpected_intent_status',
+          paymentMethod: 'stripe_card',
+          amount,
+          businessId: appointmentDetails?.businessId || null,
+          errorMessage: `Estado inesperado de PaymentIntent: ${paymentIntent?.status || 'null'}`,
+          errorCode: paymentIntent?.status || 'unknown',
+        })
         throw new Error('No pudimos confirmar el pago. Intenta nuevamente.')
       }
     } catch (err: any) {
+      reportPaymentError({
+        stage: 'stripe_form_catch',
+        paymentMethod: 'stripe_card',
+        amount,
+        businessId: appointmentDetails?.businessId || null,
+        errorMessage: err?.message || 'Error procesando pago con tarjeta',
+      })
       onError(translateUserError(err?.message, 'Ocurrió un problema al procesar tu pago.'))
     } finally {
       setProcessing(false)

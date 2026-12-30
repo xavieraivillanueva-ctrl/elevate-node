@@ -7,6 +7,8 @@ import { supabase } from '../lib/supabase'
 import { VERTICAL_LIST, MODULE_META, getVerticalPersonality } from '../data/verticalPersonalities'
 import type { VerticalKey, VerticalModulesConfig } from '../types'
 import { getDefaultVerticalModules } from '../types'
+import { VerifiedLocationPicker } from './VerifiedLocationPicker'
+import { isValidCoords } from '../lib/locationParser'
 
 interface LiveBranchRow {
   id: string
@@ -36,6 +38,10 @@ interface BranchesSectionProps {
     verticalKey: VerticalKey
     address: string
     city?: string
+    latitude?: number | null
+    longitude?: number | null
+    mapsUrl?: string | null
+    locationVerified?: boolean
     enabledModules: VerticalModulesConfig
   }) => Promise<any>
   onArchiveBranch: (branchId: string) => Promise<boolean>
@@ -60,6 +66,11 @@ export const BranchesSection: React.FC<BranchesSectionProps> = ({
   const [newName, setNewName] = useState('')
   const [newAddress, setNewAddress] = useState('')
   const [newCity, setNewCity] = useState('')
+  const [newLat, setNewLat] = useState('')
+  const [newLng, setNewLng] = useState('')
+  const [newMapsUrl, setNewMapsUrl] = useState('')
+  const [newLocationVerified, setNewLocationVerified] = useState(false)
+  const [newLocError, setNewLocError] = useState<string | null>(null)
   const [newVertical, setNewVertical] = useState<VerticalKey>(currentVerticalKey || 'general')
   const [creating, setCreating] = useState(false)
 
@@ -97,12 +108,28 @@ export const BranchesSection: React.FC<BranchesSectionProps> = ({
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!newName.trim() || creating) return
+    const trimmedAddress = newAddress.trim()
+    const hasCustomAddress = trimmedAddress.length > 0 && trimmedAddress.toLowerCase() !== 'dirección por configurar'
+    const parsedLat = newLat.trim() ? Number(newLat) : null
+    const parsedLng = newLng.trim() ? Number(newLng) : null
+    const validPin = isValidCoords(parsedLat, parsedLng)
+
+    if (hasCustomAddress && (!validPin || !newLocationVerified)) {
+      setNewLocError('Verifica el pin exacto de la sucursal en el mapa y marca la casilla de confirmación antes de crearla.')
+      document.getElementById('branch-verified-location')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      return
+    }
+    setNewLocError(null)
     setCreating(true)
     const res = await onCreateBranch({
       name: newName.trim(),
       verticalKey: newVertical,
-      address: newAddress.trim() || 'Dirección por configurar',
+      address: trimmedAddress || 'Dirección por configurar',
       city: newCity.trim() || undefined,
+      latitude: hasCustomAddress && validPin ? parsedLat : null,
+      longitude: hasCustomAddress && validPin ? parsedLng : null,
+      mapsUrl: hasCustomAddress ? (newMapsUrl.trim() || null) : null,
+      locationVerified: hasCustomAddress && validPin && newLocationVerified,
       enabledModules: previewModules,
     })
     setCreating(false)
@@ -111,6 +138,11 @@ export const BranchesSection: React.FC<BranchesSectionProps> = ({
       setNewName('')
       setNewAddress('')
       setNewCity('')
+      setNewLat('')
+      setNewLng('')
+      setNewMapsUrl('')
+      setNewLocationVerified(false)
+      setNewLocError(null)
       notify(`Sucursal "${res.name}" creada y activada.`)
       void fetchSummary()
     }
@@ -346,21 +378,50 @@ export const BranchesSection: React.FC<BranchesSectionProps> = ({
                   <label className="text-[11px] font-semibold text-[#9AA3B8] block mb-1">Ciudad</label>
                   <input
                     value={newCity}
-                    onChange={e => setNewCity(e.target.value)}
+                    onChange={e => {
+                      setNewCity(e.target.value)
+                      setNewLocationVerified(false)
+                    }}
                     placeholder="ej. Monterrey, N.L."
                     className="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm"
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] font-semibold text-[#9AA3B8] block mb-1">Dirección</label>
+                  <label className="text-[11px] font-semibold text-[#9AA3B8] block mb-1">Dirección (opcional en borrador)</label>
                   <input
                     value={newAddress}
-                    onChange={e => setNewAddress(e.target.value)}
+                    onChange={e => {
+                      setNewAddress(e.target.value)
+                      setNewLocationVerified(false)
+                      setNewLocError(null)
+                    }}
                     placeholder="Calle, número y colonia"
                     className="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm"
                   />
                 </div>
               </div>
+
+              {newAddress.trim().length > 0 && newAddress.trim().toLowerCase() !== 'dirección por configurar' && (
+                <VerifiedLocationPicker
+                  id="branch-verified-location"
+                  compact
+                  businessName={newName}
+                  address={newAddress}
+                  city={newCity}
+                  latitude={newLat}
+                  longitude={newLng}
+                  mapsUrl={newMapsUrl}
+                  verified={newLocationVerified}
+                  error={newLocError}
+                  onChange={next => {
+                    setNewLat(next.latitude)
+                    setNewLng(next.longitude)
+                    setNewMapsUrl(next.mapsUrl)
+                    setNewLocationVerified(next.verified)
+                    if (next.verified) setNewLocError(null)
+                  }}
+                />
+              )}
 
               {/* Congruencia de módulos por giro */}
               <div className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/[0.08] space-y-2">

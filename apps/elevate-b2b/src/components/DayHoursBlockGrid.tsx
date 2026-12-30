@@ -327,6 +327,9 @@ export const DayHoursBlockGrid: React.FC<DayHoursBlockGridProps> = ({
             <p className="text-[11px] text-[#8B93A7]">
               Toca las horas en las que no atenderás · estilo Google Calendar.
             </p>
+            <p className="text-[10px] text-[#7D93B2]">
+              Al bloquear una franja, también se ocultan inicios previos donde un servicio largo no alcance a terminar antes del bloqueo.
+            </p>
           </div>
 
           <div className="flex items-center gap-1.5 flex-wrap">

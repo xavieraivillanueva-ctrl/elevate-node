@@ -12,7 +12,7 @@ export function useManagePromotions(businessId?: string) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const fetchPromotions = useCallback(async () => {
+  const fetchPromotions = useCallback(async (silent = false) => {
     if (businessId === 'demo-sandbox') {
       setPromotions(DEMO_PROMOTIONS)
       setLoading(false)
@@ -23,7 +23,7 @@ export function useManagePromotions(businessId?: string) {
       setLoading(false)
       return
     }
-    setLoading(true)
+    if (!silent) setLoading(true)
     setError(null)
     try {
       const { data, error: sbError } = await supabase
@@ -53,13 +53,31 @@ export function useManagePromotions(businessId?: string) {
     } catch (err: any) {
       setError(translateUserError(err?.message, 'No pudimos cargar las promociones.'))
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }, [businessId])
 
   useEffect(() => {
-    fetchPromotions()
+    void fetchPromotions(false)
   }, [fetchPromotions])
+
+  useEffect(() => {
+    if (!businessId || businessId === 'demo-sandbox' || !UUID_REGEX.test(businessId)) return
+    const channel = supabase
+      .channel(`b2b-promotions-${businessId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'promotions', filter: `business_id=eq.${businessId}` },
+        () => {
+          void fetchPromotions(true)
+        }
+      )
+      .subscribe()
+
+    return () => {
+      void supabase.removeChannel(channel)
+    }
+  }, [businessId, fetchPromotions])
 
   const createPromotion = async (payload: {
     title: string
@@ -91,7 +109,7 @@ export function useManagePromotions(businessId?: string) {
         .single()
 
       if (err) throw err
-      if (data) await fetchPromotions()
+      if (data) await fetchPromotions(true)
       return true
     } catch (err: any) {
       setError(translateUserError(err?.message, 'No pudimos crear la promoción.'))
@@ -137,7 +155,7 @@ export function useManagePromotions(businessId?: string) {
         .update(updates)
         .eq('id', promoId)
       if (err) throw err
-      await fetchPromotions()
+      await fetchPromotions(true)
       return true
     } catch (err: any) {
       setError(translateUserError(err?.message, 'No pudimos actualizar la promoción.'))
@@ -193,6 +211,6 @@ export function useManagePromotions(businessId?: string) {
     updatePromotion,
     togglePromotionActive,
     deletePromotion,
-    refetch: fetchPromotions,
+    refetch: () => fetchPromotions(true),
   }
 }

@@ -85,12 +85,12 @@
       color: #20324d;
     }
     .s3-dot {
-      width: 44px;
-      height: 44px;
+      width: 48px;
+      height: 48px;
       border-radius: 14px;
       background: #0a1628;
       color: #f4d584;
-      font-size: 24px;
+      font-size: 28px;
       font-weight: 800;
       display: flex;
       align-items: center;
@@ -100,7 +100,7 @@
     /* Phone holding clean sanitized SPEI transfer card (NO real bank credentials) */
     #s3-spei-phone {
       position: relative;
-      width: 640px;
+      width: 720px;
       border-radius: 44px;
       background: #0e1117;
       padding: 16px;
@@ -110,7 +110,7 @@
     #s3-spei-card {
       background: #ffffff;
       border-radius: 30px;
-      padding: 36px;
+      padding: 34px;
       display: flex;
       flex-direction: column;
       gap: 20px;
@@ -123,7 +123,7 @@
     }
     #s3-spei-heading {
       font-family: 'Outfit', sans-serif;
-      font-size: 34px;
+      font-size: 36px;
       font-weight: 800;
       color: #0a1628;
     }
@@ -131,11 +131,12 @@
       background: #e9f9f0;
       color: #0f7648;
       border: 2px solid #9be2bc;
-      font-size: 24px;
+      font-size: 28px;
       font-weight: 800;
-      padding: 8px 18px;
+      padding: 8px 20px;
       border-radius: 999px;
       flex-shrink: 0;
+      white-space: nowrap;
     }
     .s3-info-box {
       background: #f4f6fa;
@@ -144,13 +145,13 @@
       padding: 20px 24px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 12px;
     }
     .s3-row {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-size: 26px;
+      font-size: 28px;
       color: #4f6078;
     }
     .s3-row strong {
@@ -161,8 +162,8 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 12px;
-      padding-top: 10px;
+      gap: 16px;
+      padding-top: 12px;
       border-top: 1px solid #dce2ec;
     }
     #s3-clabe-num {
@@ -170,14 +171,17 @@
       font-size: 28px;
       font-weight: 700;
       color: #0a1628;
+      white-space: nowrap;
     }
     #s3-copy-btn {
       background: #0a1628;
       color: #ffffff;
-      font-size: 24px;
+      font-size: 28px;
       font-weight: 700;
       padding: 10px 22px;
       border-radius: 12px;
+      flex-shrink: 0;
+      white-space: nowrap;
     }
     #s3-concept-box {
       background: #fff8e6;
@@ -190,17 +194,17 @@
       gap: 12px;
     }
     #s3-concept-label {
-      font-size: 20px;
+      font-size: 28px;
       font-weight: 800;
-      letter-spacing: 0.06em;
+      letter-spacing: 0.02em;
       color: #7c5806;
-      text-transform: uppercase;
     }
     #s3-concept-name {
       font-family: 'Outfit', sans-serif;
-      font-size: 36px;
+      font-size: 38px;
       font-weight: 800;
       color: #0a1628;
+      margin-top: 2px;
     }
     #s3-amount-row {
       display: flex;
@@ -290,7 +294,7 @@
               <div id="s3-concept-label">Concepto automático</div>
               <div id="s3-concept-name" data-var-text="clientSampleName">Sofía Morales</div>
             </div>
-            <span id="s3-concept-tag" style="font-size:22px;font-weight:800;color:#7c5806;">Listo</span>
+            <span id="s3-concept-tag" style="font-size:28px;font-weight:800;color:#7c5806;">✓</span>
           </div>
 
           <div id="s3-amount-row">
@@ -324,18 +328,16 @@
     tl.fromTo("#s3-b1", { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.35, ease: "power4.out" }, 3.8);
     tl.fromTo("#s3-b2", { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.35, ease: "power4.out" }, 5.5);
     tl.fromTo("#s3-concept-box", { scale: 1 }, { scale: 1.04, duration: 0.22, ease: "power2.out" }, 5.6);
-    tl.fromTo("#s3-concept-box", { scale: 1.04 }, { scale: 1, duration: 0.28, ease: "back.out(1.4)" }, 5.82);
+    tl.fromTo("#s3-concept-box", { scale: 1.04 }, { scale: 1, duration: 0.28, ease: "back.out(1.4)", immediateRender: false }, 5.82);
 
     tl.fromTo("#s3-b3", { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.35, ease: "power4.out" }, 7.3);
-    tl.fromTo("#s3-fee-badge", { scale: 1 }, { scale: 1.14, duration: 0.16, ease: "power2.out" }, 7.4);
-    tl.fromTo("#s3-fee-badge", { scale: 1.14 }, { scale: 1, duration: 0.24, ease: "back.out(1.5)" }, 7.56);
 
     // Cursor enters and clicks "Enviar comprobante ->" causing world transition to Obsidian Gold
     tl.fromTo("#s3-cursor", { x: 160, y: 120, opacity: 0 }, { x: 0, y: 0, opacity: 1, duration: 0.55, ease: "power3.out" }, 8.95);
-    tl.fromTo("#s3-cursor", { scale: 1 }, { scale: 0.82, duration: 0.1, ease: "power2.in" }, 9.75);
-    tl.fromTo("#s3-cursor", { scale: 0.82 }, { scale: 1, duration: 0.18, ease: "back.out(1.6)" }, 9.85);
+    tl.fromTo("#s3-cursor", { scale: 1 }, { scale: 0.82, duration: 0.1, ease: "power2.in", immediateRender: false }, 9.75);
+    tl.fromTo("#s3-cursor", { scale: 0.82 }, { scale: 1, duration: 0.18, ease: "back.out(1.6)", immediateRender: false }, 9.85);
     tl.fromTo("#s3-send-btn", { scale: 1 }, { scale: 0.96, duration: 0.1, ease: "power2.in" }, 9.75);
-    tl.fromTo("#s3-send-btn", { scale: 0.96 }, { scale: 1.03, duration: 0.22, ease: "power3.out" }, 9.85);
+    tl.fromTo("#s3-send-btn", { scale: 0.96 }, { scale: 1.03, duration: 0.22, ease: "power3.out", immediateRender: false }, 9.85);
 
     // Object becomes the Obsidian Gold world for S4
     tl.fromTo("#s3-obsidian-flood", { clipPath: "circle(0% at 72% 84%)" }, { clipPath: "circle(150% at 72% 84%)", duration: 0.52, ease: "power3.inOut" }, 10.45);

@@ -69,6 +69,7 @@ serve(async (req) => {
     }
 
     const noShowProcessed: Array<{ id: string; captured: boolean; captureError?: string }> = []
+    const attendanceChecksSent: string[] = []
 
     for (const appt of candidates || []) {
       if ((appt as any).is_walk_in) continue
@@ -79,6 +80,39 @@ serve(async (req) => {
       if (!Number.isFinite(startMs)) continue
       const deadlineMs = startMs + graceMins * 60 * 1000
       if (nowMs < deadlineMs) continue
+
+      const svcName = (appt as any).services?.name || 'tu servicio'
+      const bizName = (appt as any).businesses?.name || 'el estudio'
+
+      // NEVER auto-mark pay-at-venue (en_local) appointments as no_show without partner confirmation.
+      // Otherwise shops that don't tap Check-In lose completed revenue, visit history & return reminders.
+      if (appt.payment_status === 'en_local') {
+        if (!dryRun) {
+          const { data: existingCheck } = await supabaseAdmin
+            .from('notifications')
+            .select('id')
+            .eq('appointment_id', appt.id)
+            .eq('type', 'attendance_check')
+            .limit(1)
+            .maybeSingle()
+
+          if (!existingCheck) {
+            await notifyAndPush(supabaseAdmin, {
+              recipientRole: 'business',
+              businessId: appt.business_id,
+              appointmentId: appt.id,
+              type: 'attendance_check',
+              title: `¿Asistió ${appt.client_name}?`,
+              body: `Confirma en tu agenda si ${appt.client_name} asistió a ${svcName} (${appt.time_slot} hrs) para registrar el cobro y activar su recordatorio de regreso.`,
+              actionUrl: '/?section=agenda',
+            })
+            attendanceChecksSent.push(appt.id)
+          }
+        } else {
+          attendanceChecksSent.push(appt.id)
+        }
+        continue
+      }
 
       let captured = false
       let captureError: string | undefined
@@ -125,9 +159,6 @@ serve(async (req) => {
           const { error: compErr } = await supabaseAdmin.rpc('apply_spei_compensation', { p_appointment_id: appt.id })
           if (compErr) console.error('⚠️ apply_spei_compensation error:', compErr.message)
         }
-
-        const svcName = (appt as any).services?.name || 'tu servicio'
-        const bizName = (appt as any).businesses?.name || 'el estudio'
 
         await Promise.all([
           notifyAndPush(supabaseAdmin, {
@@ -214,6 +245,8 @@ serve(async (req) => {
         dryRun,
         noShowCount: noShowProcessed.length,
         noShowProcessed,
+        attendanceChecksCount: attendanceChecksSent.length,
+        attendanceChecksSent,
         speiExpiredCount: speiExpiredIds.length,
         speiExpiredIds,
       }),

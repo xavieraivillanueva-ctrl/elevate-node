@@ -12,6 +12,7 @@ export const DEMO_BUSINESS: BusinessConfig = {
   verticalKey: 'salon',
   subtitle: 'Estudio integral de corte, color y cuidado personal',
   address: 'Av. Reforma 412, Col. Juárez, CDMX',
+  locationVerified: true,
   schedule: 'Lun a Sáb: 10:00 – 20:00',
   isOpen: true,
   clabePayout: '012180015000482913',

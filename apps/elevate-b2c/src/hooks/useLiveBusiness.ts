@@ -7,13 +7,18 @@ export function useLiveBusiness(identifier: string = 'dary-lashes') {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    async function loadData() {
-      setLoading(true)
+    let cancelled = false
+    let channel: ReturnType<typeof supabase.channel> | null = null
+    let reloadTimer: number | null = null
+    let subscribedBizId: string | null = null
+
+    async function loadData(silent = false) {
+      if (!silent) setLoading(true)
       try {
         const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(identifier)
 
         const PUBLIC_BUSINESS_COLS =
-          'id, name, slug, type, subtitle, address, city, latitude, longitude, maps_url, archived_at, ' +
+          'id, name, slug, type, subtitle, address, city, latitude, longitude, maps_url, location_verified, archived_at, ' +
           'enabled_modules, modules_enabled, ui_labels, schedule, is_open, platform_suspended, theme_config, working_hours, ' +
           'allow_pay_at_venue, deposit_type, deposit_value, cancellation_window_hours, ' +
           'booking_fee_amount, booking_fee_payer, min_advance_booking_hours, max_advance_booking_days, ' +
@@ -166,6 +171,7 @@ export function useLiveBusiness(identifier: string = 'dary-lashes') {
           latitude: bizData.latitude !== null && bizData.latitude !== undefined ? Number(bizData.latitude) : null,
           longitude: bizData.longitude !== null && bizData.longitude !== undefined ? Number(bizData.longitude) : null,
           mapsUrl: bizData.maps_url || theme.maps_url || null,
+          locationVerified: Boolean(bizData.location_verified),
           archivedAt: bizData.archived_at || null,
           enabledModules: bizData.enabled_modules && typeof bizData.enabled_modules === 'object' ? bizData.enabled_modules : {},
           modules_enabled: {
@@ -213,15 +219,40 @@ export function useLiveBusiness(identifier: string = 'dary-lashes') {
           promotions: mappedPromotions,
         }
 
-        setBusiness(fullBusiness)
+        if (!cancelled) setBusiness(fullBusiness)
+
+        if (!cancelled && !subscribedBizId && bizData.id) {
+          subscribedBizId = bizData.id
+          const scheduleReload = () => {
+            if (reloadTimer !== null) window.clearTimeout(reloadTimer)
+            reloadTimer = window.setTimeout(() => {
+              if (!cancelled) void loadData(true)
+            }, 250)
+          }
+          channel = supabase
+            .channel(`b2c-live-biz-${bizData.id}`)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'businesses', filter: `id=eq.${bizData.id}` }, scheduleReload)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'services', filter: `business_id=eq.${bizData.id}` }, scheduleReload)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'staff_specialists', filter: `business_id=eq.${bizData.id}` }, scheduleReload)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'promotions', filter: `business_id=eq.${bizData.id}` }, scheduleReload)
+            .subscribe()
+        }
       } catch {
-        setBusiness(null)
+        if (!silent && !cancelled) setBusiness(null)
       } finally {
-        setLoading(false)
+        if (!silent && !cancelled) setLoading(false)
       }
     }
 
-    loadData()
+    void loadData(false)
+
+    return () => {
+      cancelled = true
+      if (reloadTimer !== null) window.clearTimeout(reloadTimer)
+      if (channel) {
+        void supabase.removeChannel(channel)
+      }
+    }
   }, [identifier])
 
   return { business, loading }

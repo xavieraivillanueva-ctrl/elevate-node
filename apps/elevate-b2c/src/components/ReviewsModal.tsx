@@ -32,6 +32,8 @@ interface ReviewsModalProps {
   onUpdateFilters: (partial: Partial<ReviewFilterState>) => void
   onSetSort: (sort: ReviewSortOption) => void
   onResetFilters: () => void
+  fallbackRating?: number
+  fallbackReviewCount?: number
 }
 
 const SORT_LABELS: Record<ReviewSortOption, string> = {
@@ -89,6 +91,8 @@ export const ReviewsModal: React.FC<ReviewsModalProps> = ({
   onUpdateFilters,
   onSetSort,
   onResetFilters,
+  fallbackRating = 0,
+  fallbackReviewCount = 0,
 }) => {
   const [searchOpen, setSearchOpen] = useState(false)
   const [filtersOpen, setFiltersOpen] = useState(false)
@@ -118,6 +122,11 @@ export const ReviewsModal: React.FC<ReviewsModalProps> = ({
   if (!open) return null
 
   const maxTotal = Math.max(1, summary.totalCount)
+  const effectiveRating = summary.totalCount > 0 ? summary.averageRating : fallbackRating
+  const effectiveCount = summary.totalCount > 0 ? summary.totalCount : fallbackReviewCount
+  const satisfactionPct = effectiveRating > 0
+    ? Math.round((Math.min(5, Math.max(0, effectiveRating)) / 5) * 100)
+    : null
 
   const handleQuickStarFilter = (star: number) => {
     const next = filters.ratings.includes(star)
@@ -181,13 +190,18 @@ export const ReviewsModal: React.FC<ReviewsModalProps> = ({
             <div className="flex items-center gap-6">
               <div className="flex flex-col items-start shrink-0">
                 <span className="text-5xl font-bold text-[#0A1628] leading-none tabular-nums">
-                  {summary.totalCount > 0 ? formatRatingComma(summary.averageRating) : '—'}
+                  {effectiveRating > 0 ? formatRatingComma(effectiveRating) : '—'}
                 </span>
                 <div className="mt-2">
-                  <PartialStars rating={summary.averageRating} size="md" />
+                  <PartialStars rating={effectiveRating} size="md" />
                 </div>
+                {satisfactionPct !== null && (
+                  <span className="mt-2 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 tabular-nums">
+                    {satisfactionPct}% de calificación
+                  </span>
+                )}
                 <span className="text-xs font-medium text-[#5C6D85] mt-1.5 tabular-nums">
-                  {summary.totalCount} {summary.totalCount === 1 ? 'reseña' : 'reseñas'}
+                  {effectiveCount} {effectiveCount === 1 ? 'reseña' : 'reseñas'}
                 </span>
               </div>
 
@@ -217,6 +231,9 @@ export const ReviewsModal: React.FC<ReviewsModalProps> = ({
                           style={{ width: `${pct}%` }}
                         />
                       </div>
+                      <span className="w-9 text-right text-[11px] font-semibold text-[#5C6D85] tabular-nums">
+                        {Math.round(pct)}%
+                      </span>
                     </button>
                   )
                 })}

@@ -328,6 +328,7 @@ export interface Business {
   latitude?: number | null;
   longitude?: number | null;
   mapsUrl?: string | null;
+  locationVerified?: boolean;
   archivedAt?: string | null;
   enabledModules?: Partial<VerticalModulesConfig>;
   modules_enabled?: BusinessModulesEnabled;

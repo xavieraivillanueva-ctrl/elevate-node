@@ -1,7 +1,9 @@
 import React, { useState, useRef, useMemo } from 'react'
-import { Tag, Plus, Trash2, Upload, Loader2, Film, Image as ImageIcon, AlertTriangle, Calendar, Pencil, X } from 'lucide-react'
+import { Tag, Plus, Trash2, Upload, Loader2, Film, Image as ImageIcon, AlertTriangle, Calendar, Pencil, X, Crop } from 'lucide-react'
 import { useManagePromotions } from '../hooks/useManagePromotions'
 import { useStorageUpload } from '../hooks/useStorageUpload'
+import { isVideoFile } from '../lib/mediaUtils'
+import { ImageCropEditorModal } from './ImageCropEditorModal'
 import type { MediaType } from '../types'
 import type { VerticalPersonality } from '../data/verticalPersonalities'
 
@@ -9,6 +11,7 @@ interface PromotionsSectionProps {
   businessId?: string
   personality: VerticalPersonality
   isDemoMode?: boolean
+  onPromotionsChanged?: () => void
 }
 
 type DurationPreset = '7d' | '15d' | '30d' | 'custom' | 'none'
@@ -32,6 +35,7 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
   businessId,
   personality,
   isDemoMode = false,
+  onPromotionsChanged,
 }) => {
   const { promotions, loading, saving, error, createPromotion, updatePromotion, togglePromotionActive, deletePromotion } =
     useManagePromotions(businessId)
@@ -48,6 +52,7 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
   const [mediaUrl, setMediaUrl] = useState('')
   const [mediaType, setMediaType] = useState<MediaType>('image')
   const [demoNotice, setDemoNotice] = useState<string | null>(null)
+  const [cropSource, setCropSource] = useState<File | string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const todayMx = useMemo(() => getTodayMxIso(), [])
 
@@ -98,15 +103,24 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
     return true
   }
 
-  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (guardDemo()) return
-    const f = e.target.files?.[0]
-    if (!f) return
-    const res = await uploadRichMedia(f, 'promotions')
+  const uploadPromoImageFile = async (file: File) => {
+    const res = await uploadRichMedia(file, 'promotions')
     if (res) {
       setMediaUrl(res.url)
       setMediaType(res.mediaType)
     }
+  }
+
+  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (guardDemo()) return
+    const f = e.target.files?.[0]
+    e.target.value = ''
+    if (!f) return
+    if (isVideoFile(f)) {
+      await uploadPromoImageFile(f)
+      return
+    }
+    setCropSource(f)
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -134,6 +148,7 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
         })
     if (ok) {
       resetForm()
+      onPromotionsChanged?.()
     }
   }
 
@@ -291,6 +306,16 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
                   {mediaType === 'video' ? <Film className="w-3.5 h-3.5" /> : <ImageIcon className="w-3.5 h-3.5" />}
                   <span>{mediaType === 'video' ? 'Video listo' : 'Imagen lista'}</span>
                 </span>
+                {mediaType === 'image' && (
+                  <button
+                    type="button"
+                    onClick={() => setCropSource(mediaUrl)}
+                    className="px-2 py-1 rounded-lg bg-[#D8B25A]/15 hover:bg-[#D8B25A]/25 text-[#F4D584] text-[10px] font-semibold flex items-center gap-1 cursor-pointer"
+                  >
+                    <Crop className="w-3 h-3" />
+                    <span>Encuadrar</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => { setMediaUrl(''); setMediaType('image') }}
@@ -371,7 +396,12 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
                   <button
                     type="button"
                     disabled={saving}
-                    onClick={() => !guardDemo() && togglePromotionActive(p.id, !p.isActive)}
+                    onClick={async () => {
+                      if (!guardDemo()) {
+                        const ok = await togglePromotionActive(p.id, !p.isActive)
+                        if (ok) onPromotionsChanged?.()
+                      }
+                    }}
                     className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold border cursor-pointer ${
                       p.isActive
                         ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35'
@@ -395,7 +425,9 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
                     disabled={saving}
                     onClick={() => {
                       if (!guardDemo() && window.confirm(`¿Eliminar permanentemente la promoción "${p.title}"?`)) {
-                        void deletePromotion(p.id)
+                        void deletePromotion(p.id).then(ok => {
+                          if (ok) onPromotionsChanged?.()
+                        })
                       }
                     }}
                     className="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 text-rose-300 text-[10px] font-semibold flex items-center gap-1 ml-auto cursor-pointer"
@@ -410,6 +442,25 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
           ))}
         </div>
       )}
+
+      <ImageCropEditorModal
+        isOpen={Boolean(cropSource)}
+        source={cropSource}
+        title="Encuadrar imagen de promoción"
+        defaultAspect={16 / 9}
+        allowAspectSwitch
+        outputWidth={1440}
+        onCancel={() => setCropSource(null)}
+        onSkip={cropSource instanceof File ? async () => {
+          const f = cropSource
+          setCropSource(null)
+          await uploadPromoImageFile(f)
+        } : undefined}
+        onConfirm={async editedFile => {
+          setCropSource(null)
+          await uploadPromoImageFile(editedFile)
+        }}
+      />
     </div>
   )
 }

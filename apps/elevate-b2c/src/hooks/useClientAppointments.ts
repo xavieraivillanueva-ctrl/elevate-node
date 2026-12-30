@@ -13,6 +13,7 @@ export interface ClientAppointment {
   folioNumber?: number
   appointmentFolio?: string
   businessId: string
+  businessSlug?: string | null
   businessName: string
   businessLogoUrl?: string | null
   businessAddress?: string | null
@@ -20,6 +21,7 @@ export interface ClientAppointment {
   businessLatitude?: number | null
   businessLongitude?: number | null
   businessMapsUrl?: string | null
+  serviceId?: string | null
   serviceName: string
   specialistName: string
   appointmentDate: string
@@ -39,6 +41,7 @@ export interface ClientAppointment {
   finalAmountPaid?: number
   paymentStatus: ExtendedPaymentStatus
   status: 'confirmada' | 'en_curso' | 'completada' | 'cancelada' | 'no_show'
+  clientHiddenAt?: string | null
   createdAt: string
 }
 
@@ -76,8 +79,9 @@ export function useClientAppointments() {
           final_amount_paid,
           payment_status,
           status,
+          client_hidden_at,
           created_at,
-          businesses ( name, address, city, latitude, longitude, maps_url, theme_config ),
+          businesses ( name, slug, address, city, latitude, longitude, maps_url, theme_config ),
           services ( name ),
           staff_specialists ( name )
         `)
@@ -91,6 +95,7 @@ export function useClientAppointments() {
           folioNumber: a.folio_number !== null && a.folio_number !== undefined ? Number(a.folio_number) : undefined,
           appointmentFolio: a.folio_number !== null && a.folio_number !== undefined ? `RES-${a.folio_number}` : undefined,
           businessId: a.business_id,
+          businessSlug: a.businesses?.slug || null,
           businessName: a.businesses?.name || 'Negocio',
           businessLogoUrl: a.businesses?.theme_config?.logo_url || null,
           businessAddress: a.businesses?.address || null,
@@ -98,6 +103,7 @@ export function useClientAppointments() {
           businessLatitude: a.businesses?.latitude !== null && a.businesses?.latitude !== undefined ? Number(a.businesses.latitude) : null,
           businessLongitude: a.businesses?.longitude !== null && a.businesses?.longitude !== undefined ? Number(a.businesses.longitude) : null,
           businessMapsUrl: a.businesses?.maps_url || null,
+          serviceId: a.service_id || null,
           serviceName: a.services?.name || 'Servicio',
           specialistName: a.staff_specialists?.name || 'Especialista',
           appointmentDate: a.appointment_date,
@@ -116,6 +122,7 @@ export function useClientAppointments() {
           finalAmountPaid: Number(a.final_amount_paid || 0),
           paymentStatus: a.payment_status || 'en_local',
           status: a.status || 'confirmada',
+          clientHiddenAt: a.client_hidden_at || null,
           createdAt: a.created_at,
         }))
         setAppointments(mapped)
@@ -152,10 +159,37 @@ export function useClientAppointments() {
     }
   }, [fetchAppointments])
 
+  const setAppointmentHidden = useCallback(async (
+    appointmentId: string,
+    hidden: boolean
+  ): Promise<{ ok: boolean; error?: string }> => {
+    try {
+      const { data, error: rpcErr } = await supabase.rpc('set_client_appointment_hidden', {
+        p_appointment_id: appointmentId,
+        p_hidden: hidden,
+      })
+      if (rpcErr) throw rpcErr
+      if (!data?.ok) {
+        return { ok: false, error: data?.error || 'No se pudo actualizar la cita.' }
+      }
+      setAppointments(prev =>
+        prev.map(a =>
+          a.id === appointmentId
+            ? { ...a, clientHiddenAt: hidden ? new Date().toISOString() : null }
+            : a
+        )
+      )
+      return { ok: true }
+    } catch (err: any) {
+      return { ok: false, error: translateUserError(err?.message, 'No se pudo actualizar la cita.') }
+    }
+  }, [])
+
   return {
     appointments,
     loading,
     error,
     refetch: fetchAppointments,
+    setAppointmentHidden,
   }
 }

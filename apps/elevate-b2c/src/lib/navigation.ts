@@ -25,13 +25,58 @@ function isValidCoord(lat?: number | null, lng?: number | null): boolean {
   )
 }
 
+export function extractCoordsFromMapsUrl(url?: string | null): { lat: number; lng: number } | null {
+  if (!url || typeof url !== 'string') return null
+  const raw = url.trim()
+  if (!raw) return null
+
+  let decoded = raw
+  try {
+    decoded = decodeURIComponent(raw)
+  } catch {
+    decoded = raw
+  }
+
+  // 1. Exact place pin in Google Maps (!3dLAT!4dLNG)
+  const pinMatch = decoded.match(/!3d(-?\d{1,3}(?:\.\d+)?)!4d(-?\d{1,3}(?:\.\d+)?)/)
+  if (pinMatch) {
+    const lat = Number(pinMatch[1])
+    const lng = Number(pinMatch[2])
+    if (isValidCoord(lat, lng)) return { lat, lng }
+  }
+
+  // 2. Explicit query parameters (q, query, ll, destination, daddr, center)
+  const paramMatch = raw.match(/[?&](?:q|query|ll|destination|daddr|center)=(-?\d{1,3}(?:\.\d+)?)(?:,|%2C)\s*(-?\d{1,3}(?:\.\d+)?)/i)
+  if (paramMatch) {
+    const lat = Number(paramMatch[1])
+    const lng = Number(paramMatch[2])
+    if (isValidCoord(lat, lng)) return { lat, lng }
+  }
+
+  // 3. Viewport coordinates (/@LAT,LNG)
+  const atMatch = decoded.match(/\/@(-?\d{1,3}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)/)
+  if (atMatch) {
+    const lat = Number(atMatch[1])
+    const lng = Number(atMatch[2])
+    if (isValidCoord(lat, lng)) return { lat, lng }
+  }
+
+  return null
+}
+
 function buildTextQuery(dest: MapDestination): string {
+  const name = (dest.name || '').trim()
   const addr = (dest.address || '').trim()
   const city = (dest.city || '').trim()
-  if (addr && city && !addr.toLowerCase().includes(city.toLowerCase())) {
-    return `${addr}, ${city}`
+  const parts: string[] = []
+  if (name && !addr.toLowerCase().includes(name.toLowerCase())) {
+    parts.push(name)
   }
-  return addr || city || (dest.name || '').trim()
+  if (addr) parts.push(addr)
+  if (city && !addr.toLowerCase().includes(city.toLowerCase())) {
+    parts.push(city)
+  }
+  return parts.join(', ').trim()
 }
 
 export function isAppleDevice(): boolean {
@@ -67,25 +112,40 @@ export function buildDirectionsUrl(
   dest: MapDestination,
   provider: MapProvider = 'google'
 ): string | null {
-  const hasCoords = isValidCoord(dest.latitude, dest.longitude)
+  const directCoords = isValidCoord(dest.latitude, dest.longitude)
+    ? { lat: dest.latitude as number, lng: dest.longitude as number }
+    : null
+  const urlCoords = directCoords ? null : extractCoordsFromMapsUrl(dest.mapsUrl)
+  const coords = directCoords || urlCoords
   const textQuery = buildTextQuery(dest)
+  const safeMapsUrl = dest.mapsUrl && /^https?:\/\//i.test(dest.mapsUrl.trim()) ? dest.mapsUrl.trim() : null
 
-  if (!hasCoords && !textQuery && !dest.mapsUrl) return null
+  if (!coords && !textQuery && !safeMapsUrl) return null
 
-  const target = hasCoords ? `${dest.latitude},${dest.longitude}` : textQuery
+  if (coords) {
+    if (provider === 'apple') {
+      const qParam = dest.name?.trim() ? `&q=${encodeURIComponent(dest.name.trim())}` : ''
+      return `https://maps.apple.com/?daddr=${coords.lat},${coords.lng}${qParam}&dirflg=d`
+    }
+    return `https://www.google.com/maps/dir/?api=1&destination=${coords.lat},${coords.lng}&travelmode=driving`
+  }
+
+  // If no coordinates are available yet, preserve explicit mapsUrl for Google Maps
+  if (safeMapsUrl && provider === 'google') {
+    return safeMapsUrl
+  }
 
   if (provider === 'apple') {
-    if (target) {
-      return `https://maps.apple.com/?daddr=${encodeURIComponent(target)}&dirflg=d`
+    if (textQuery) {
+      return `https://maps.apple.com/?daddr=${encodeURIComponent(textQuery)}&dirflg=d`
     }
-    return dest.mapsUrl || null
+    return safeMapsUrl
   }
 
-  // Google Maps Universal Directions Link
-  if (target) {
-    return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(target)}&travelmode=driving`
+  if (textQuery) {
+    return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(textQuery)}&travelmode=driving`
   }
-  return dest.mapsUrl || null
+  return safeMapsUrl
 }
 
 export function openDirections(

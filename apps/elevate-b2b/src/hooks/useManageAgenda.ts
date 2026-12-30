@@ -11,6 +11,7 @@ import type {
   WaitlistEntry,
 } from '../types'
 import { DEMO_APPOINTMENTS } from '../data/demoSandbox'
+import { reportPaymentError } from '../lib/elevateTelemetry'
 import { translateUserError } from '../lib/uiUtils'
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -301,6 +302,14 @@ export function useManageAgenda(businessId?: string) {
       }
       return await updateAppointmentStatus(appt.id, 'en_curso')
     } catch (err: any) {
+      reportPaymentError({
+        stage: 'b2b_checkin_capture',
+        paymentMethod: appt.paymentMethod || 'card',
+        amount: appt.depositPaidAmount,
+        businessId: appt.businessId,
+        appointmentId: appt.id,
+        errorMessage: err?.message || 'Error al confirmar llegada y capturar pago',
+      })
       setError(err?.message || 'Error al confirmar llegada y capturar pago')
       return false
     } finally {
@@ -323,6 +332,13 @@ export function useManageAgenda(businessId?: string) {
       await fetchAll()
       return true
     } catch (err: any) {
+      reportPaymentError({
+        stage: approve ? 'b2b_spei_approve' : 'b2b_spei_reject',
+        paymentMethod: 'spei_direct',
+        businessId: businessId || null,
+        appointmentId,
+        errorMessage: err?.message || 'Error al validar transferencia SPEI',
+      })
       setError(translateUserError(err?.message, 'Error al validar la transferencia'))
       return false
     } finally {
@@ -369,6 +385,13 @@ export function useManageAgenda(businessId?: string) {
       await fetchAll()
       return true
     } catch (err: any) {
+      reportPaymentError({
+        stage: 'b2b_final_payment_complete',
+        paymentMethod: method || 'cash',
+        businessId: businessId || null,
+        appointmentId,
+        errorMessage: err?.message || 'Error al confirmar liquidación final',
+      })
       setError(translateUserError(err?.message, 'Error al confirmar liquidación final'))
       return false
     } finally {
@@ -415,9 +438,7 @@ export function useManageAgenda(businessId?: string) {
         const msg =
           data?.error === 'slot_unavailable'
             ? 'Ese horario choca con otra cita o bloqueo activo.'
-            : data?.error === 'spei_not_confirmed'
-              ? 'Primero confirma o rechaza el comprobante de transferencia SPEI antes de reprogramar.'
-              : 'No se pudo reagendar la cita.'
+            : 'No se pudo reagendar la cita.'
         setError(msg)
         return false
       }

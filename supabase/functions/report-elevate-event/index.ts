@@ -8,7 +8,15 @@ const corsHeaders = {
 }
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const ALLOWED_EVENT_TYPES = new Set(['support_request', 'pilot_request', 'new_partner_draft', 'client_error'])
+const ALLOWED_EVENT_TYPES = new Set([
+  'support_request',
+  'pilot_request',
+  'new_partner_draft',
+  'client_error',
+  'payment_error',
+  'perf_warning',
+])
+const GROUPABLE_EVENT_TYPES = new Set(['client_error', 'payment_error', 'perf_warning'])
 const ALLOWED_SEVERITIES = new Set(['info', 'warning', 'error', 'critical'])
 const ALLOWED_SOURCES = new Set(['b2b', 'b2c', 'dashboard', 'system'])
 
@@ -17,6 +25,8 @@ const EVENT_PREFIX: Record<string, string> = {
   pilot_request: '[PILOTO ASISTIDO]',
   new_partner_draft: '[NUEVO BORRADOR]',
   client_error: '[ERROR APP]',
+  payment_error: '[PAGO FALLIDO]',
+  perf_warning: '[LENTITUD]',
 }
 
 function escapeHtml(raw: string): string {
@@ -107,6 +117,7 @@ serve(async (req) => {
       : null
 
     let eventRow: any = null
+    let isGroupedEscalation = false
 
     if (existingEventId) {
       const { data: existing } = await supabaseAdmin
@@ -130,9 +141,17 @@ serve(async (req) => {
     } else {
       const subject = String(body.subject || 'Notificación Elevate Node').trim().slice(0, 160)
       const message = String(body.message || 'Sin detalle adicional.').trim().slice(0, 2500)
+      const defaultSeverity =
+        eventType === 'payment_error'
+          ? 'critical'
+          : eventType === 'client_error'
+            ? 'error'
+            : (eventType === 'support_request' || eventType === 'perf_warning')
+              ? 'warning'
+              : 'info'
       const severity = ALLOWED_SEVERITIES.has(String(body.severity))
         ? String(body.severity)
-        : (eventType === 'client_error' ? 'error' : eventType === 'support_request' ? 'warning' : 'info')
+        : defaultSeverity
       const sourceApp = ALLOWED_SOURCES.has(String(body.sourceApp)) ? String(body.sourceApp) : 'b2b'
       const businessId = typeof body.businessId === 'string' && UUID_REGEX.test(body.businessId) ? body.businessId : null
       const businessFolio = body.businessFolio ? String(body.businessFolio).trim().slice(0, 32) : null
@@ -140,54 +159,102 @@ serve(async (req) => {
       const verticalKey = body.verticalKey ? String(body.verticalKey).trim().slice(0, 40) : null
       const reporterEmail = (authUser?.email || (body.reporterEmail ? String(body.reporterEmail).trim() : '') || null)?.slice(0, 160) || null
       const reporterPhone = body.reporterPhone ? String(body.reporterPhone).trim().slice(0, 40) : null
-      const section = body.section ? String(body.section).trim().slice(0, 60) : null
+      const section = body.section ? String(body.section).trim().slice(0, 120) : null
       const metadata = body.metadata && typeof body.metadata === 'object' ? body.metadata : {}
+      const appRelease = body.appRelease
+        ? String(body.appRelease).trim().slice(0, 64)
+        : (typeof (metadata as any).appRelease === 'string' ? String((metadata as any).appRelease).trim().slice(0, 64) : null)
+      const rawFingerprint = typeof body.fingerprint === 'string' && body.fingerprint.trim()
+        ? body.fingerprint.trim()
+        : (GROUPABLE_EVENT_TYPES.has(eventType) ? `${sourceApp}:${eventType}:${subject.slice(0, 120)}` : '')
+      const fingerprint = rawFingerprint ? rawFingerprint.slice(0, 180) : null
 
-      if (eventType === 'client_error') {
-        const cutoff = new Date(Date.now() - 60 * 1000).toISOString()
-        const { data: dupes } = await supabaseAdmin
+      if (GROUPABLE_EVENT_TYPES.has(eventType) && fingerprint) {
+        const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
+        const { data: existingOpen } = await supabaseAdmin
           .from('elevate_support_events')
-          .select('id')
-          .eq('event_type', 'client_error')
-          .eq('subject', subject)
-          .gte('created_at', cutoff)
+          .select('*')
+          .eq('fingerprint', fingerprint)
+          .neq('status', 'resolved')
+          .gte('last_seen_at', cutoff)
+          .order('last_seen_at', { ascending: false })
           .limit(1)
-        if (dupes && dupes.length > 0) {
-          return new Response(JSON.stringify({ ok: true, deduplicated: true, eventId: dupes[0].id }), {
-            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-            status: 200,
-          })
+        if (existingOpen && existingOpen.length > 0) {
+          const prevRow = existingOpen[0]
+          const nextCount = Number(prevRow.occurrence_count || 1) + 1
+          const mergedMeta = {
+            ...(prevRow.metadata && typeof prevRow.metadata === 'object' ? prevRow.metadata : {}),
+            ...(metadata && typeof metadata === 'object' ? metadata : {}),
+          }
+          const { data: updatedRow, error: updErr } = await supabaseAdmin
+            .from('elevate_support_events')
+            .update({
+              occurrence_count: nextCount,
+              last_seen_at: new Date().toISOString(),
+              reporter_email: prevRow.reporter_email || reporterEmail,
+              app_release: appRelease || prevRow.app_release,
+              metadata: mergedMeta,
+            })
+            .eq('id', prevRow.id)
+            .select('*')
+            .single()
+          if (updErr) {
+            return new Response(JSON.stringify({ ok: false, error: updErr.message }), {
+              headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+              status: 500,
+            })
+          }
+          const shouldRealert = eventType === 'payment_error' && (nextCount === 5 || nextCount === 10)
+          if (!shouldRealert) {
+            return new Response(
+              JSON.stringify({
+                ok: true,
+                grouped: true,
+                occurrenceCount: nextCount,
+                eventId: prevRow.id,
+              }),
+              { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
+            )
+          }
+          eventRow = updatedRow || { ...prevRow, occurrence_count: nextCount, metadata: mergedMeta }
+          isGroupedEscalation = true
         }
       }
 
-      const { data: inserted, error: insertErr } = await supabaseAdmin
-        .from('elevate_support_events')
-        .insert({
-          event_type: eventType,
-          severity,
-          source_app: sourceApp,
-          business_id: businessId,
-          business_folio: businessFolio,
-          business_name: businessName,
-          vertical_key: verticalKey,
-          reporter_user_id: authUser?.id || null,
-          reporter_email: reporterEmail,
-          reporter_phone: reporterPhone,
-          section,
-          subject,
-          message,
-          metadata,
-        })
-        .select('*')
-        .single()
+      if (!isGroupedEscalation) {
+        const { data: inserted, error: insertErr } = await supabaseAdmin
+          .from('elevate_support_events')
+          .insert({
+            event_type: eventType,
+            severity,
+            source_app: sourceApp,
+            business_id: businessId,
+            business_folio: businessFolio,
+            business_name: businessName,
+            vertical_key: verticalKey,
+            reporter_user_id: authUser?.id || null,
+            reporter_email: reporterEmail,
+            reporter_phone: reporterPhone,
+            section,
+            subject,
+            message,
+            metadata,
+            fingerprint,
+            occurrence_count: 1,
+            last_seen_at: new Date().toISOString(),
+            app_release: appRelease,
+          })
+          .select('*')
+          .single()
 
-      if (insertErr || !inserted) {
-        return new Response(JSON.stringify({ ok: false, error: insertErr?.message || 'Error guardando evento' }), {
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-          status: 500,
-        })
+        if (insertErr || !inserted) {
+          return new Response(JSON.stringify({ ok: false, error: insertErr?.message || 'Error guardando evento' }), {
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+            status: 500,
+          })
+        }
+        eventRow = inserted
       }
-      eventRow = inserted
     }
 
     // Resolve CEO emails
@@ -202,34 +269,54 @@ serve(async (req) => {
     if (ceoEmails.length === 0) ceoEmails.push('xavieraivillanueva@gmail.com')
 
     const prefix = EVENT_PREFIX[eventRow.event_type] || '[EVENTO]'
-    const emailSubject = `${prefix} ${eventRow.subject}`.slice(0, 180)
+    const countSuffix = Number(eventRow.occurrence_count || 1) > 1 ? ` (×${eventRow.occurrence_count})` : ''
+    const emailSubject = `${prefix} ${eventRow.subject}${countSuffix}`.slice(0, 180)
     const dashboardUrl = 'https://purereserve-dashboard.vercel.app/#elevate-overview'
+    const payMeta = eventRow.metadata && typeof eventRow.metadata === 'object' ? (eventRow.metadata as any).payment : null
+    const paymentBlockText = payMeta
+      ? [
+          '--- DETALLE DEL PAGO ---',
+          `Etapa: ${payMeta.stage || 'N/A'} | Método: ${payMeta.paymentMethod || 'N/A'} | Monto: ${payMeta.amount != null ? `$${payMeta.amount} MXN` : 'N/A'}`,
+          payMeta.errorCode ? `Código: ${payMeta.errorCode}` : '',
+          payMeta.appointmentId ? `Cita ID: ${payMeta.appointmentId}` : '',
+          '------------------------',
+        ].filter(Boolean).join('\n')
+      : ''
+    const paymentBlockHtml = payMeta
+      ? `<div style="margin: 10px 0 0; padding: 10px 12px; background: #2B1216; border: 1px solid #EF444460; border-radius: 8px; font-size: 12px; color: #FECACA;">
+          <strong>Detalle del pago fallido</strong><br/>
+          Etapa: ${escapeHtml(String(payMeta.stage || 'N/A'))} · Método: ${escapeHtml(String(payMeta.paymentMethod || 'N/A'))} · Monto: ${payMeta.amount != null ? escapeHtml(`$${payMeta.amount} MXN`) : 'N/A'}${payMeta.errorCode ? `<br/>Código: ${escapeHtml(String(payMeta.errorCode))}` : ''}${payMeta.appointmentId ? `<br/>Cita: ${escapeHtml(String(payMeta.appointmentId))}` : ''}
+        </div>`
+      : ''
 
     let emailSent = Boolean(eventRow.email_dispatched)
-    if (!emailSent && resendApiKey) {
+    if ((!emailSent || isGroupedEscalation) && resendApiKey) {
       const textBody = [
-        `${prefix} ${eventRow.subject}`,
+        `${prefix} ${eventRow.subject}${countSuffix}`,
         `Negocio: ${eventRow.business_name || 'N/A'} (${eventRow.business_folio || 'Sin folio'})`,
         `Giro: ${eventRow.vertical_key || 'N/A'} | App: ${eventRow.source_app} | Sección: ${eventRow.section || 'N/A'}`,
         `Remitente: ${eventRow.reporter_email || 'Anónimo'} ${eventRow.reporter_phone ? `| Tel: ${eventRow.reporter_phone}` : ''}`,
+        eventRow.app_release ? `Release: ${eventRow.app_release}` : '',
+        paymentBlockText,
         '',
         eventRow.message,
         '',
         `Abrir Dashboard Maestro: ${dashboardUrl}`,
-      ].join('\n')
+      ].filter(Boolean).join('\n')
 
       const htmlBody = `
         <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; background: #0B0C10; color: #F1F5F9; border: 1px solid #222631; border-radius: 12px; overflow: hidden;">
-          <div style="padding: 16px 20px; background: #12141A; border-bottom: 1px solid #D8B25A40;">
-            <strong style="color: #D8B25A; font-size: 13px; letter-spacing: 0.05em;">${escapeHtml(prefix)} ELEVATE NODE</strong>
+          <div style="padding: 16px 20px; background: #12141A; border-bottom: 1px solid ${eventRow.event_type === 'payment_error' ? '#EF444460' : '#D8B25A40'};">
+            <strong style="color: ${eventRow.event_type === 'payment_error' ? '#F87171' : '#D8B25A'}; font-size: 13px; letter-spacing: 0.05em;">${escapeHtml(prefix)} ELEVATE NODE${escapeHtml(countSuffix)}</strong>
             <h2 style="margin: 6px 0 0; font-size: 18px; color: #FFFFFF;">${escapeHtml(eventRow.subject)}</h2>
           </div>
           <div style="padding: 18px 20px; font-size: 13px; line-height: 1.55;">
             <p style="margin: 0 0 8px; color: #9AA3B8;">
               <strong style="color:#fff;">Negocio:</strong> ${escapeHtml(eventRow.business_name || 'N/A')} (${escapeHtml(eventRow.business_folio || 'Sin folio')})<br/>
               <strong style="color:#fff;">Giro / App:</strong> ${escapeHtml(eventRow.vertical_key || 'N/A')} · ${escapeHtml(eventRow.source_app)} · ${escapeHtml(eventRow.section || 'N/A')}<br/>
-              <strong style="color:#fff;">Remitente:</strong> ${escapeHtml(eventRow.reporter_email || 'Anónimo')}${eventRow.reporter_phone ? ` · Tel: ${escapeHtml(eventRow.reporter_phone)}` : ''}
+              <strong style="color:#fff;">Remitente:</strong> ${escapeHtml(eventRow.reporter_email || 'Anónimo')}${eventRow.reporter_phone ? ` · Tel: ${escapeHtml(eventRow.reporter_phone)}` : ''}${eventRow.app_release ? `<br/><strong style="color:#fff;">Release:</strong> ${escapeHtml(eventRow.app_release)}` : ''}
             </p>
+            ${paymentBlockHtml}
             <div style="margin: 14px 0; padding: 12px 14px; background: #161922; border-radius: 8px; border: 1px solid #252A36; white-space: pre-wrap;">${escapeHtml(eventRow.message)}</div>
             <a href="${dashboardUrl}" style="display: inline-block; margin-top: 8px; padding: 10px 16px; background: #D8B25A; color: #0B0C10; font-weight: 700; text-decoration: none; border-radius: 8px; font-size: 13px;">Abrir Dashboard Maestro</a>
           </div>
@@ -260,8 +347,8 @@ serve(async (req) => {
 
     let pushSent = 0
     let subscriptionsFound = 0
-    if (!eventRow.push_dispatched) {
-      const pushTitle = `${prefix} ${eventRow.business_name || eventRow.subject}`.slice(0, 80)
+    if (!eventRow.push_dispatched || isGroupedEscalation) {
+      const pushTitle = `${prefix} ${eventRow.business_name || eventRow.subject}${countSuffix}`.slice(0, 80)
       const pushBody = eventRow.message.slice(0, 140)
       const pushRes = await deliverWebPush(supabaseAdmin, {
         recipientRole: 'ceo',
@@ -285,6 +372,8 @@ serve(async (req) => {
     return new Response(
       JSON.stringify({
         ok: true,
+        grouped: isGroupedEscalation,
+        occurrenceCount: Number(eventRow.occurrence_count || 1),
         eventId: eventRow.id,
         emailSent,
         pushSent,

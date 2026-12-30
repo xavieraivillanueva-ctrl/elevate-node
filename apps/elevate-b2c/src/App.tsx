@@ -1,19 +1,20 @@
-import React, { useState, useEffect, useRef, useCallback, Suspense, lazy } from 'react'
+import React, { useState, useEffect, useRef, useCallback, Suspense } from 'react'
 import './index.css'
 import { Home, Calendar, Bell, User, BellRing, LogIn, X, Loader2 } from 'lucide-react'
 import { LoginPage } from './pages/LoginPage'
 import { LobbyPage } from './pages/LobbyPage'
 import { supabase } from './lib/supabase'
+import { lazyWithRetry } from './lib/chunkRecovery'
 import { translateUserError, consumeAuthUrlError } from './lib/uiUtils'
 import { useIOSInstallState } from './hooks/useIOSInstallState'
 import { subscribeClientWebPush } from './lib/pushSubscription'
 
-const BusinessPage = lazy(() => import('./pages/BusinessPage').then(m => ({ default: m.BusinessPage })))
-const AppointmentsPage = lazy(() => import('./pages/AppointmentsPage').then(m => ({ default: m.AppointmentsPage })))
-const ProfilePage = lazy(() => import('./pages/ProfilePage').then(m => ({ default: m.ProfilePage })))
-const ManageAppointmentPage = lazy(() => import('./pages/ManageAppointmentPage').then(m => ({ default: m.ManageAppointmentPage })))
-const NotificationCenter = lazy(() => import('./components/NotificationCenter').then(m => ({ default: m.NotificationCenter })))
-const LegalPage = lazy(() => import('./pages/LegalPage').then(m => ({ default: m.LegalPage })))
+const BusinessPage = lazyWithRetry(() => import('./pages/BusinessPage').then(m => ({ default: m.BusinessPage })))
+const AppointmentsPage = lazyWithRetry(() => import('./pages/AppointmentsPage').then(m => ({ default: m.AppointmentsPage })))
+const ProfilePage = lazyWithRetry(() => import('./pages/ProfilePage').then(m => ({ default: m.ProfilePage })))
+const ManageAppointmentPage = lazyWithRetry(() => import('./pages/ManageAppointmentPage').then(m => ({ default: m.ManageAppointmentPage })))
+const NotificationCenter = lazyWithRetry(() => import('./components/NotificationCenter').then(m => ({ default: m.NotificationCenter })))
+const LegalPage = lazyWithRetry(() => import('./pages/LegalPage').then(m => ({ default: m.LegalPage })))
 
 type LegalDoc = 'privacidad' | 'terminos'
 
@@ -47,6 +48,18 @@ function getInitialTabFromUrl(): BottomTab {
   return 'inicio'
 }
 
+function getRepeatServiceFromUrl(): string | null {
+  try {
+    const val = new URLSearchParams(window.location.search).get('repeat_service')
+    if (val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val.trim())) {
+      return val.trim()
+    }
+  } catch {
+    // ignore URL parse errors
+  }
+  return null
+}
+
 function getLegalDocFromUrl(): LegalDoc | null {
   try {
     const params = new URLSearchParams(window.location.search)
@@ -60,20 +73,80 @@ function getLegalDocFromUrl(): LegalDoc | null {
   return null
 }
 
+const RESERVED_PATHS = ['login', 'lobby', 'citas', 'perfil', 'ajustes', 'alertas', 'privacidad', 'terminos', 'legal']
+const NAV_STATE_KEY = 'elevate_b2c_nav_state'
+
+interface PersistedNavState {
+  view: View
+  selectedBiz: string | null
+  tab: BottomTab
+  isGuest?: boolean
+}
+
+function isValidBizSlug(raw: unknown): raw is string {
+  if (typeof raw !== 'string') return false
+  const cleaned = raw.trim()
+  if (!cleaned) return false
+  return !RESERVED_PATHS.includes(cleaned.toLowerCase())
+}
+
+function readPersistedNavState(): PersistedNavState | null {
+  try {
+    const raw = localStorage.getItem(NAV_STATE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<PersistedNavState> | null
+    if (!parsed || typeof parsed !== 'object') return null
+    const view: View = parsed.view === 'business' || parsed.view === 'lobby' || parsed.view === 'login' ? parsed.view : 'lobby'
+    const tab: BottomTab = parsed.tab === 'citas' || parsed.tab === 'alertas' || parsed.tab === 'perfil' || parsed.tab === 'inicio' ? parsed.tab : 'inicio'
+    const selectedBiz = isValidBizSlug(parsed.selectedBiz) ? parsed.selectedBiz.trim() : null
+    return {
+      view: selectedBiz ? 'business' : view,
+      selectedBiz,
+      tab,
+      isGuest: Boolean(parsed.isGuest),
+    }
+  } catch {
+    return null
+  }
+}
+
+function savePersistedNavState(state: PersistedNavState): void {
+  try {
+    localStorage.setItem(NAV_STATE_KEY, JSON.stringify(state))
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function buildNavUrl(bizSlug: string | null, tab: BottomTab): string {
+  const path = bizSlug ? `/${encodeURIComponent(bizSlug)}` : '/'
+  const qs = tab !== 'inicio' ? `?tab=${tab}` : ''
+  return `${path}${qs}`
+}
+
 function getDirectBusinessFromUrl(): string | null {
   try {
     const params = new URLSearchParams(window.location.search)
     const paramBiz = params.get('b') || params.get('negocio') || params.get('business')
-    if (paramBiz && paramBiz.trim()) return paramBiz.trim()
+    if (paramBiz && isValidBizSlug(paramBiz)) return paramBiz.trim()
 
     const pathSlug = window.location.pathname.replace(/^\/+|\/+$/g, '')
-    if (pathSlug && !['login', 'lobby', 'citas', 'perfil', 'ajustes', 'alertas', 'privacidad', 'terminos', 'legal'].includes(pathSlug.toLowerCase())) {
-      return pathSlug
+    if (isValidBizSlug(pathSlug)) {
+      return pathSlug.trim()
     }
   } catch {
     // ignore URL parse errors
   }
   return null
+}
+
+function hasExplicitTabInUrl(): boolean {
+  try {
+    const t = new URLSearchParams(window.location.search).get('tab')
+    return t === 'citas' || t === 'alertas' || t === 'perfil' || t === 'inicio' || t === 'ajustes'
+  } catch {
+    return false
+  }
 }
 
 export default function App() {
@@ -100,14 +173,48 @@ export default function App() {
     </div>
   ) : null
   const [manageToken, setManageToken] = useState<string | null>(() => getManageTokenFromUrl())
-  const [directBiz, setDirectBiz]     = useState<string | null>(() => (getLegalDocFromUrl() ? null : getDirectBusinessFromUrl()))
+  const initialNavRef                 = useRef<{
+    persisted: PersistedNavState | null
+    urlBiz: string | null
+    initialBiz: string | null
+    initialTab: BottomTab
+    initialView: View
+    restoredFromStorage: boolean
+  } | null>(null)
+  if (!initialNavRef.current) {
+    const hasLegal = Boolean(getLegalDocFromUrl())
+    const hasManage = Boolean(getManageTokenFromUrl())
+    const persisted = readPersistedNavState()
+    const urlBiz = hasLegal ? null : getDirectBusinessFromUrl()
+    const initialBiz = hasLegal || hasManage ? null : (urlBiz || persisted?.selectedBiz || null)
+    const initialTab: BottomTab = hasExplicitTabInUrl()
+      ? getInitialTabFromUrl()
+      : (persisted?.tab || 'inicio')
+    const initialView: View = initialBiz ? 'business' : 'lobby'
+    initialNavRef.current = {
+      persisted,
+      urlBiz,
+      initialBiz,
+      initialTab,
+      initialView,
+      restoredFromStorage: Boolean(!hasLegal && !hasManage && !urlBiz && persisted?.selectedBiz),
+    }
+  }
+  const initNav = initialNavRef.current
+
+  const [directBiz, setDirectBiz]     = useState<string | null>(initNav.initialBiz)
   const directBizRef                  = useRef<string | null>(directBiz)
   directBizRef.current                = directBiz
-  const [view, setView]               = useState<View>(() => (directBiz ? 'business' : 'login'))
-  const [user, setUser]               = useState<AuthUser | null>(() => (directBiz ? { email: '', isGuest: true } : null))
-  const [loading, setLoading]         = useState(!directBiz && !getManageTokenFromUrl())
-  const [selectedBiz, setSelectedBiz] = useState<string | null>(directBiz)
-  const [tab, setTab]                 = useState<BottomTab>(() => getInitialTabFromUrl())
+  const [view, setView]               = useState<View>(initNav.initialView)
+  const [user, setUser]               = useState<AuthUser | null>(() => ({ email: '', isGuest: true }))
+  const isGuestRef                    = useRef<boolean>(true)
+  isGuestRef.current                  = Boolean(user?.isGuest ?? true)
+  const [loading, setLoading]         = useState(false)
+  const [selectedBiz, setSelectedBiz] = useState<string | null>(initNav.initialBiz)
+  const selectedBizRef                = useRef<string | null>(selectedBiz)
+  selectedBizRef.current              = selectedBiz
+  const [repeatServiceId, setRepeatServiceId] = useState<string | null>(() => getRepeatServiceFromUrl())
+  const [tab, setTab]                 = useState<BottomTab>(initNav.initialTab)
   const [inBookingFlow, setInBookingFlow] = useState(false)
   const [unreadCount, setUnreadCount] = useState(0)
   const [clientPhone, setClientPhone] = useState(() => {
@@ -119,8 +226,32 @@ export default function App() {
   const [recoverySaving, setRecoverySaving] = useState(false)
   const [authUrlError, setAuthUrlError] = useState<string>(() => consumeAuthUrlError() || '')
   const businessStepBackRef = useRef<(() => boolean) | null>(null)
-  const navSnapshotRef = useRef({ manageToken: null as string | null, view: 'login' as View, tab: 'inicio' as BottomTab })
-  navSnapshotRef.current = { manageToken, view, tab }
+  const navSnapshotRef = useRef({ manageToken: null as string | null, view: 'login' as View, tab: 'inicio' as BottomTab, selectedBiz: null as string | null })
+  navSnapshotRef.current = { manageToken, view, tab, selectedBiz }
+
+  // Restore clean partner URL when reopened from PWA start_url "/" using persisted state
+  useEffect(() => {
+    if (legalDoc || manageToken) return
+    if (initNav.restoredFromStorage && initNav.initialBiz) {
+      try {
+        window.history.replaceState({ elevateNav: 'business' }, '', buildNavUrl(initNav.initialBiz, initNav.initialTab))
+      } catch {
+        // ignore
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Persist current screen so reload / PWA reopen returns to the exact partner & tab
+  useEffect(() => {
+    if (loading || legalDoc || manageToken || view === 'login') return
+    savePersistedNavState({
+      view: selectedBiz ? 'business' : view,
+      selectedBiz,
+      tab,
+      isGuest: Boolean(user?.isGuest),
+    })
+  }, [loading, legalDoc, manageToken, view, selectedBiz, tab, user?.isGuest])
   const iosState = useIOSInstallState('elevate_b2c_standalone_prompt')
   const [standalonePromptDismissed, setStandalonePromptDismissed] = useState(false)
   const [standalonePushBusy, setStandalonePushBusy] = useState(false)
@@ -172,28 +303,36 @@ export default function App() {
         return
       }
       if (snap.view === 'business') {
+        directBizRef.current = null
+        selectedBizRef.current = null
+        setDirectBiz(null)
         setSelectedBiz(null)
         setView('lobby')
+        setTab('inicio')
+        savePersistedNavState({ view: 'lobby', selectedBiz: null, tab: 'inicio', isGuest: isGuestRef.current })
+        try {
+          window.history.replaceState({}, '', '/')
+        } catch {
+          // ignore
+        }
         return
       }
       if (snap.tab !== 'inicio') {
         setTab('inicio')
+        try {
+          window.history.replaceState({}, '', buildNavUrl(snap.selectedBiz, 'inicio'))
+        } catch {
+          // ignore
+        }
       }
     }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
   }, [])
 
-  const pushNavHistory = (tag: string) => {
-    try {
-      window.history.pushState({ elevateNav: tag }, '', window.location.href)
-    } catch {
-      // ignore
-    }
-  }
-
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
+      const currentBiz = selectedBizRef.current || directBizRef.current
       if (session?.user) {
         setAuthUrlError('')
         setUser({
@@ -203,10 +342,17 @@ export default function App() {
           avatarUrl: session.user.user_metadata?.avatar_url || session.user.user_metadata?.picture || '',
           isGuest: false,
         })
-        if (!directBizRef.current) setView('lobby')
-      } else if (!directBizRef.current) {
-        setUser(null)
-        setView('login')
+        if (!currentBiz) {
+          setView('lobby')
+        } else {
+          setView('business')
+        }
+      } else if (currentBiz) {
+        setUser(prev => prev || { email: '', isGuest: true })
+        setView(prev => (prev === 'login' ? 'login' : 'business'))
+      } else {
+        setUser(prev => prev || { email: '', isGuest: true })
+        setView(prev => (prev === 'login' ? 'login' : 'lobby'))
       }
       setLoading(false)
     })
@@ -214,6 +360,7 @@ export default function App() {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
+      const currentBiz = selectedBizRef.current || directBizRef.current
       if (event === 'PASSWORD_RECOVERY') {
         setRecoveryMode(true)
       }
@@ -233,10 +380,13 @@ export default function App() {
           avatarUrl: session.user.user_metadata?.avatar_url || session.user.user_metadata?.picture || '',
           isGuest: false,
         })
-        setView(prev => (prev === 'login' ? 'lobby' : prev))
-      } else if (!directBizRef.current) {
-        setUser(null)
-        setView('login')
+        setView(prev => (prev === 'login' ? (currentBiz ? 'business' : 'lobby') : prev))
+      } else if (currentBiz) {
+        setUser(prev => prev || { email: '', isGuest: true })
+        setView(prev => (prev === 'login' ? 'login' : 'business'))
+      } else {
+        setUser(prev => prev || { email: '', isGuest: true })
+        setView(prev => (prev === 'login' ? 'login' : 'lobby'))
       }
     })
 
@@ -244,15 +394,28 @@ export default function App() {
   }, [])
 
   const handleSelectBiz = (id: string) => {
-    pushNavHistory('business')
-    setSelectedBiz(id)
+    const cleanId = id.trim()
+    directBizRef.current = cleanId
+    selectedBizRef.current = cleanId
+    setDirectBiz(cleanId)
+    setSelectedBiz(cleanId)
+    setTab('inicio')
     setView('business')
+    savePersistedNavState({ view: 'business', selectedBiz: cleanId, tab: 'inicio', isGuest: Boolean(user?.isGuest) })
+    try {
+      window.history.pushState({ elevateNav: 'business' }, '', buildNavUrl(cleanId, 'inicio'))
+    } catch {
+      // ignore
+    }
   }
   const handleBack = () => {
     directBizRef.current = null
+    selectedBizRef.current = null
     setDirectBiz(null)
     setSelectedBiz(null)
+    setTab('inicio')
     setView('lobby')
+    savePersistedNavState({ view: 'lobby', selectedBiz: null, tab: 'inicio', isGuest: Boolean(user?.isGuest) })
     try {
       window.history.replaceState({}, '', '/')
     } catch {
@@ -270,25 +433,45 @@ export default function App() {
   }
 
   const handleChangeTab = (next: BottomTab) => {
-    if (next !== 'inicio' && tab === 'inicio') {
-      pushNavHistory(`tab-${next}`)
+    const currentBiz = selectedBizRef.current
+    const nextUrl = buildNavUrl(currentBiz, next)
+    try {
+      if (next !== 'inicio' && tab === 'inicio') {
+        window.history.pushState({ elevateNav: `tab-${next}` }, '', nextUrl)
+      } else {
+        window.history.replaceState({ elevateNav: `tab-${next}` }, '', nextUrl)
+      }
+    } catch {
+      // ignore
     }
     setTab(next)
-    if (next === 'inicio' && !selectedBiz) setView('lobby')
+    if (next === 'inicio' && !currentBiz) setView('lobby')
+    savePersistedNavState({
+      view: currentBiz ? 'business' : 'lobby',
+      selectedBiz: currentBiz,
+      tab: next,
+      isGuest: Boolean(user?.isGuest),
+    })
   }
 
   const handleGuestLogin = () => {
+    isGuestRef.current = true
     setUser({ email: '', isGuest: true })
     setView('lobby')
+    savePersistedNavState({ view: 'lobby', selectedBiz: null, tab: 'inicio', isGuest: true })
   }
 
   const handleRequestLogin = () => {
+    directBizRef.current = null
+    selectedBizRef.current = null
+    isGuestRef.current = false
     setDirectBiz(null)
     setSelectedBiz(null)
     setUser(null)
     setTab('inicio')
     setView('login')
     try {
+      localStorage.removeItem(NAV_STATE_KEY)
       window.history.replaceState({}, '', '/')
     } catch {
       // ignore
@@ -321,12 +504,52 @@ export default function App() {
         setManageToken(manage)
         return
       }
+      const bizParam = parsed.searchParams.get('b') || parsed.searchParams.get('negocio') || parsed.searchParams.get('business')
+      const repeatParam = parsed.searchParams.get('repeat_service')
+      if (bizParam && isValidBizSlug(bizParam)) {
+        const cleanBiz = bizParam.trim()
+        setRepeatServiceId(repeatParam ? repeatParam.trim() : null)
+        directBizRef.current = cleanBiz
+        selectedBizRef.current = cleanBiz
+        setDirectBiz(cleanBiz)
+        setSelectedBiz(cleanBiz)
+        setTab('inicio')
+        setView('business')
+        savePersistedNavState({ view: 'business', selectedBiz: cleanBiz, tab: 'inicio', isGuest: Boolean(user?.isGuest) })
+        try {
+          const qs = repeatParam ? `?repeat_service=${encodeURIComponent(repeatParam.trim())}` : ''
+          window.history.pushState({ elevateNav: 'business' }, '', `/${encodeURIComponent(cleanBiz)}${qs}`)
+        } catch {
+          // ignore
+        }
+        return
+      }
       const nextTab = parsed.searchParams.get('tab')
       if (nextTab === 'citas' || nextTab === 'perfil' || nextTab === 'inicio' || nextTab === 'alertas') {
         setTab(nextTab)
       }
     } catch {
       setTab('citas')
+    }
+  }, [user?.isGuest])
+
+  const handleRepeatService = useCallback((businessSlugOrId: string, serviceId?: string | null) => {
+    const cleanBiz = (businessSlugOrId || '').trim()
+    if (!cleanBiz) return
+    setRepeatServiceId(serviceId || null)
+    handleSelectBiz(cleanBiz)
+  }, [])
+
+  const handleRepeatServiceConsumed = useCallback(() => {
+    setRepeatServiceId(null)
+    try {
+      const url = new URL(window.location.href)
+      if (url.searchParams.has('repeat_service')) {
+        url.searchParams.delete('repeat_service')
+        window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`)
+      }
+    } catch {
+      // ignore
     }
   }, [])
 
@@ -436,8 +659,9 @@ export default function App() {
         <Suspense fallback={<div className="min-h-screen pearl-bg flex items-center justify-center text-[#0A1628] text-sm">Cargando...</div>}>
           {tab === 'citas' ? (
             <AppointmentsPage
-              onExplore={() => { setTab('inicio'); setView('lobby'); setSelectedBiz(null) }}
+              onExplore={handleBack}
               onManageAppointment={handleOpenManageAppointment}
+              onRepeatService={handleRepeatService}
             />
           ) : tab === 'perfil' ? (
             <ProfilePage
@@ -460,6 +684,8 @@ export default function App() {
               userId={user?.isGuest ? undefined : user?.id}
               userName={user?.isGuest ? '' : (user?.fullName || user?.email?.split('@')[0] || '')}
               userEmail={user?.isGuest ? '' : (user?.email || '')}
+              repeatServiceId={repeatServiceId}
+              onRepeatServiceConsumed={handleRepeatServiceConsumed}
             />
           ) : (
             <LobbyPage onSelectBusiness={handleSelectBiz} />

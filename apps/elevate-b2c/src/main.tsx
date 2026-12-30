@@ -1,8 +1,11 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
+import { installChunkRecoveryListeners } from './lib/chunkRecovery'
 import { installGlobalErrorReporter } from './lib/elevateTelemetry'
+import { AppErrorBoundary } from './components/AppErrorBoundary'
 
+installChunkRecoveryListeners()
 installGlobalErrorReporter('b2c')
 
 if (typeof window !== 'undefined') {
@@ -24,6 +27,8 @@ if ('serviceWorker' in navigator) {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <AppErrorBoundary sourceApp="b2c">
+      <App />
+    </AppErrorBoundary>
   </StrictMode>,
 )

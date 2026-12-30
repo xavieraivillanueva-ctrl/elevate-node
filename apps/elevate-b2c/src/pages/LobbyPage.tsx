@@ -126,7 +126,7 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({ onSelectBusiness }) => {
                             type="button"
                             onClick={() => {
                               setSearchOpen(false)
-                              onSelectBusiness(biz.id)
+                              onSelectBusiness(biz.slug || biz.id)
                             }}
                             className="w-full px-3.5 py-2.5 text-left hover:bg-[#0A1628]/[0.04] flex items-center gap-3 transition cursor-pointer"
                           >
@@ -240,7 +240,7 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({ onSelectBusiness }) => {
                 return (
                   <button
                     key={biz.id}
-                    onClick={() => onSelectBusiness(biz.id)}
+                    onClick={() => onSelectBusiness(biz.slug || biz.id)}
                     className="card-hover glass-card-light w-full rounded-2xl p-4 text-left flex items-center gap-4 cursor-pointer"
                   >
                     <div
@@ -276,10 +276,11 @@ export const LobbyPage: React.FC<LobbyPageProps> = ({ onSelectBusiness }) => {
                       </div>
 
                       <div className="flex items-center gap-3 text-[11px]">
-                        {biz.reviewCount > 0 ? (
+                        {biz.reviewCount > 0 && biz.rating > 0 ? (
                           <span className="flex items-center gap-1 font-bold text-[#9E7312] tabular-nums">
                             <Star className="w-3 h-3 fill-[#D8B25A] text-[#D8B25A]" />
-                            {biz.rating} <span className="text-[#7D8DA3] font-normal">({biz.reviewCount})</span>
+                            {biz.rating.toFixed(1).replace('.', ',')} · {Math.round((Math.min(5, Math.max(0, biz.rating)) / 5) * 100)}%{' '}
+                            <span className="text-[#7D8DA3] font-normal">({biz.reviewCount})</span>
                           </span>
                         ) : (
                           <span className="text-[10px] font-semibold text-[#5C6D85] bg-[#0A1628]/[0.05] px-2 py-0.5 rounded-full">

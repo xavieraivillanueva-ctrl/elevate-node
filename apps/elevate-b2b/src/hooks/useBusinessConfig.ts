@@ -31,6 +31,8 @@ export interface BusinessConfig {
   latitude?: number | null
   longitude?: number | null
   mapsUrl?: string | null
+  locationVerified: boolean
+  locationVerifiedAt?: string | null
   archivedAt?: string | null
   enabledModules?: Partial<VerticalModulesConfig>
   modulesEnabled?: BusinessModulesEnabled
@@ -55,6 +57,8 @@ export interface BusinessConfig {
   depositType: DepositType
   depositValue: number
   cancellationWindowHours: number
+  autoReturnRemindersEnabled?: boolean
+  defaultReturnReminderDays?: number | null
   bookingFeeAmount: number
   bookingFeePayer: 'client' | 'business'
   maintenancePlan: 'flexible' | 'fixed'
@@ -74,14 +78,17 @@ export interface BusinessConfig {
   speiBeneficiary?: string | null
   platformBalanceDue: number
   whatsappPhone?: string
+  rating?: number
+  reviewCount?: number
   legalAcceptedAt?: string | null
   legalAcceptedVersion?: string | null
 }
 
 const B2B_BUSINESS_COLS =
-  'id, client_number, name, slug, type, subtitle, address, city, latitude, longitude, maps_url, archived_at, ' +
+  'id, client_number, name, slug, type, subtitle, address, city, latitude, longitude, maps_url, location_verified, location_verified_at, archived_at, ' +
   'enabled_modules, modules_enabled, ui_labels, plan_tier, plan_upgraded_at, plan_accepted_price_mxn, google_reviews_url, schedule, is_open, platform_suspended, clabe_payout, theme_config, working_hours, ' +
   'allow_pay_at_venue, deposit_type, deposit_value, cancellation_window_hours, ' +
+  'auto_return_reminders_enabled, default_return_reminder_days, ' +
   'booking_fee_amount, booking_fee_payer, maintenance_plan, maintenance_fee_per_booking, ' +
   'monthly_fixed_fee, setup_total_amount, setup_paid_amount, setup_installment_per_booking, ' +
   'min_advance_booking_hours, max_advance_booking_days, noshow_grace_minutes, ' +
@@ -105,6 +112,8 @@ function mapRowToBusinessConfig(data: any): BusinessConfig {
     latitude: data.latitude !== null && data.latitude !== undefined ? Number(data.latitude) : null,
     longitude: data.longitude !== null && data.longitude !== undefined ? Number(data.longitude) : null,
     mapsUrl: data.maps_url || theme.maps_url || null,
+    locationVerified: Boolean(data.location_verified),
+    locationVerifiedAt: data.location_verified_at || null,
     archivedAt: data.archived_at || null,
     enabledModules: data.enabled_modules && typeof data.enabled_modules === 'object' ? data.enabled_modules : getDefaultVerticalModules(personality.id),
     modulesEnabled: {
@@ -124,6 +133,8 @@ function mapRowToBusinessConfig(data: any): BusinessConfig {
     googleReviewsUrl: data.google_reviews_url || null,
     schedule: data.schedule,
     isOpen: Boolean(data.is_open),
+    rating: theme.rating !== undefined && theme.rating !== null ? Number(theme.rating) : undefined,
+    reviewCount: theme.review_count !== undefined && theme.review_count !== null ? Number(theme.review_count) : undefined,
     clabePayout: data.clabe_payout,
     bannerUrl: theme.banner_url || undefined,
     bannerMediaType: (theme.banner_media_type || 'image') as MediaType,
@@ -138,6 +149,10 @@ function mapRowToBusinessConfig(data: any): BusinessConfig {
     depositType: (data.deposit_type || 'none') as DepositType,
     depositValue: Number(data.deposit_value || 0),
     cancellationWindowHours: Number(data.cancellation_window_hours ?? 24),
+    autoReturnRemindersEnabled: Boolean(data.auto_return_reminders_enabled),
+    defaultReturnReminderDays: data.default_return_reminder_days !== null && data.default_return_reminder_days !== undefined
+      ? Number(data.default_return_reminder_days)
+      : null,
     bookingFeeAmount: Number(data.booking_fee_amount ?? 15),
     bookingFeePayer: (data.booking_fee_payer || 'client') as 'client' | 'business',
     maintenancePlan: (data.maintenance_plan || 'flexible') as 'flexible' | 'fixed',
@@ -752,6 +767,10 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
     verticalKey: VerticalKey
     address: string
     city?: string
+    latitude?: number | null
+    longitude?: number | null
+    mapsUrl?: string | null
+    locationVerified?: boolean
     enabledModules?: Partial<VerticalModulesConfig>
   }) => {
     if (demoGuard()) return null
@@ -765,6 +784,10 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
         p_address: payload.address.trim() || 'Dirección por configurar',
         p_city: payload.city?.trim() || null,
         p_enabled_modules: modules,
+        p_latitude: payload.latitude ?? null,
+        p_longitude: payload.longitude ?? null,
+        p_maps_url: payload.mapsUrl?.trim() || null,
+        p_location_verified: Boolean(payload.locationVerified),
       })
       if (rpcErr || !data?.ok) {
         setError(translateUserError(data?.error || rpcErr?.message, 'No se pudo crear la sucursal.'))
@@ -833,11 +856,15 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
     latitude?: number | null
     longitude?: number | null
     mapsUrl?: string
+    locationVerified?: boolean
   }) => {
     if (demoGuard() || !business?.id) return false
     setSaving(true)
     setError(null)
     try {
+      const nowIso = new Date().toISOString()
+      const hasVerifiedFlag = loc.locationVerified !== undefined
+      const verifiedAt = hasVerifiedFlag ? (loc.locationVerified ? nowIso : null) : undefined
       const { error: updErr } = await supabase
         .from('businesses')
         .update({
@@ -846,18 +873,23 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
           ...(loc.latitude !== undefined ? { latitude: loc.latitude } : {}),
           ...(loc.longitude !== undefined ? { longitude: loc.longitude } : {}),
           ...(loc.mapsUrl !== undefined ? { maps_url: loc.mapsUrl.trim() || null } : {}),
-          updated_at: new Date().toISOString(),
+          ...(hasVerifiedFlag ? { location_verified: loc.locationVerified, location_verified_at: verifiedAt } : {}),
+          updated_at: nowIso,
         })
         .eq('id', business.id)
       if (updErr) throw updErr
-      setBusiness(prev => (prev ? {
+      const patch = (prev: BusinessConfig): BusinessConfig => ({
         ...prev,
         address: loc.address !== undefined ? loc.address.trim() : prev.address,
         city: loc.city !== undefined ? (loc.city.trim() || null) : prev.city,
         latitude: loc.latitude !== undefined ? loc.latitude : prev.latitude,
         longitude: loc.longitude !== undefined ? loc.longitude : prev.longitude,
         mapsUrl: loc.mapsUrl !== undefined ? (loc.mapsUrl.trim() || null) : prev.mapsUrl,
-      } : null))
+        locationVerified: hasVerifiedFlag ? Boolean(loc.locationVerified) : prev.locationVerified,
+        locationVerifiedAt: hasVerifiedFlag ? (verifiedAt ?? null) : prev.locationVerifiedAt,
+      })
+      setBusiness(prev => (prev ? patch(prev) : null))
+      setLinkedBusinesses(prev => prev.map(b => (b.id === business.id ? patch(b) : b)))
       return true
     } catch (err: any) {
       setError(translateUserError(err?.message))
@@ -934,6 +966,38 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
     }
   }
 
+  const updateAutoReturnReminders = async (enabled: boolean, defaultDays: number) => {
+    if (demoGuard() || !business?.id) return false
+    const cleanDays = Math.max(1, Math.round(Number(defaultDays) || 15))
+    setSaving(true)
+    setError(null)
+    try {
+      const { error: updErr } = await supabase
+        .from('businesses')
+        .update({
+          auto_return_reminders_enabled: enabled,
+          default_return_reminder_days: cleanDays,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', business.id)
+      if (updErr) throw updErr
+      setBusiness(prev => (prev ? { ...prev, autoReturnRemindersEnabled: enabled, defaultReturnReminderDays: cleanDays } : null))
+      setLinkedBusinesses(prev =>
+        prev.map(b =>
+          b.id === business.id
+            ? { ...b, autoReturnRemindersEnabled: enabled, defaultReturnReminderDays: cleanDays }
+            : b
+        )
+      )
+      return true
+    } catch (err: any) {
+      setError(translateUserError(err?.message, 'No se pudo actualizar la automatización de recordatorios.'))
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return {
     business,
     linkedBusinesses,
@@ -947,6 +1011,7 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
     archiveBranch,
     updateEnabledModules,
     updateLocationDetails,
+    updateAutoReturnReminders,
     loading,
     saving,
     error,

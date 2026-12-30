@@ -64,7 +64,7 @@
       gap: 6px;
     }
     .s2-sender {
-      font-size: 26px;
+      font-size: 28px;
       font-weight: 700;
       color: #d8b25a;
     }
@@ -75,7 +75,7 @@
       line-height: 1.25;
     }
     .s2-time {
-      font-size: 26px;
+      font-size: 28px;
       font-weight: 600;
       color: #8f98ae;
       flex-shrink: 0;
@@ -161,7 +161,7 @@
         <div id="s2-tag">La forma vieja</div>
         <h2 id="s2-headline">Horas perdidas y sillas vacías</h2>
         <p id="s2-stat">
-          Un solo <strong>no-show</strong> a la semana cuesta más que todo tu software del mes.
+          Un solo <strong>no-show</strong> cuesta más que tu mes de software.
         </p>
       </div>
     </div>
@@ -178,8 +178,8 @@
     tl.fromTo("#s2-m2", { opacity: 0, x: -48, scale: 0.96 }, { opacity: 1, x: 0, scale: 1, duration: 0.38, ease: "power4.out" }, 2.7);
     tl.fromTo("#s2-m3", { opacity: 0, x: -48, scale: 0.96 }, { opacity: 1, x: 0, scale: 1, duration: 0.4, ease: "power4.out" }, 4.25);
     tl.fromTo("#s2-unread", { scale: 1 }, { scale: 1.12, duration: 0.14, ease: "power2.out" }, 4.25);
-    tl.fromTo("#s2-unread", { scale: 1.12 }, { scale: 1, duration: 0.22, ease: "back.out(1.5)" }, 4.39);
-    tl.fromTo("#s2-stat", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.45, ease: "power4.out" }, 4.85);
+    tl.fromTo("#s2-unread", { scale: 1.12 }, { scale: 1, duration: 0.22, ease: "back.out(1.5)", immediateRender: false }, 4.39);
+    tl.fromTo("#s2-stat", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.45, ease: "power4.out" }, 3.4);
 
     // Exit cleanly with wipe into bright Frosted Pearl world
     tl.fromTo("#s2-stage", { opacity: 1, scale: 1 }, { opacity: 0.25, scale: 0.96, duration: 0.34, ease: "power3.in" }, 7.0);

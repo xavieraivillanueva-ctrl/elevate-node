@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react'
 import {
-  Calendar, Clock, Ban, BellRing, Check, Play, XCircle,
-  RefreshCw, Loader2, User, Copy, CheckCircle2, FileText,
+  Calendar, Clock, BellRing, Check, Play, XCircle,
+  Loader2, User, Copy, CheckCircle2, FileText,
   UserX, CalendarClock, X, Landmark, ExternalLink, Lock, Phone, AlertTriangle,
   Banknote, Send, ChevronLeft, ChevronRight, Unlock, Zap, ShieldAlert, Users
 } from 'lucide-react'
@@ -41,7 +41,7 @@ interface AgendaSectionProps {
   onOpenClient?: (clientPhone: string) => void
 }
 
-type AgendaSubTab = 'citas' | 'bloqueos' | 'waitlist'
+type AgendaSubTab = 'citas' | 'horarios' | 'calendario' | 'waitlist'
 
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   confirmada: { label: 'Confirmada',   cls: 'bg-[#D8B25A]/15 text-[#E8C875] border-[#D8B25A]/35' },
@@ -156,16 +156,76 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
   const [calendarViewMode, setCalendarViewMode] = useState<CalendarViewMode>('mes')
   const [dateScope, setDateScope] = useState<AgendaDateScope>('semana')
   const [specialistFilter, setSpecialistFilter] = useState<string>('all')
-  const [copiedLink, setCopiedLink] = useState(false)
   const [showWalkInModal, setShowWalkInModal] = useState(false)
   const [showContingencyModal, setShowContingencyModal] = useState(false)
   const [demoNotice, setDemoNotice] = useState<string | null>(null)
+  const hiddenApptsStorageKey = `elevate_b2b_hidden_appts_${businessId || 'demo'}`
+  const [hiddenApptIds, setHiddenApptIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(hiddenApptsStorageKey)
+      const parsed = raw ? JSON.parse(raw) : []
+      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : []
+    } catch {
+      return []
+    }
+  })
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(hiddenApptsStorageKey)
+      const parsed = raw ? JSON.parse(raw) : []
+      setHiddenApptIds(Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [])
+    } catch {
+      setHiddenApptIds([])
+    }
+  }, [hiddenApptsStorageKey])
+
+  const hideAppointmentCard = (apptId: string) => {
+    setHiddenApptIds(prev => {
+      const next = Array.from(new Set([...prev, apptId])).slice(-200)
+      try {
+        localStorage.setItem(hiddenApptsStorageKey, JSON.stringify(next))
+      } catch {
+        // ignore storage quota errors
+      }
+      return next
+    })
+  }
+
+  const restoreHiddenAppointments = () => {
+    setHiddenApptIds([])
+    try {
+      localStorage.removeItem(hiddenApptsStorageKey)
+    } catch {
+      // ignore storage errors
+    }
+  }
 
   const [rescheduleTarget, setRescheduleTarget] = useState<B2BAppointment | null>(null)
   const [reschedDate, setReschedDate] = useState<string>(getTodayStr())
   const [reschedTime, setReschedTime] = useState<string>('')
   const [reschedSlotsLoading, setReschedSlotsLoading] = useState(false)
   const [reschedBusyIntervals, setReschedBusyIntervals] = useState<Array<{ start: number; end: number }>>([])
+  const [receiptPreview, setReceiptPreview] = useState<{ url: string; title: string; subtitle?: string } | null>(null)
+  const [rescheduleSuccess, setRescheduleSuccess] = useState<{
+    clientName: string
+    clientPhone: string
+    newDate: string
+    newTime: string
+    manageToken?: string | null
+  } | null>(null)
+
+  useEffect(() => {
+    if (!receiptPreview && !rescheduleTarget) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (receiptPreview) setReceiptPreview(null)
+        else if (rescheduleTarget) setRescheduleTarget(null)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [receiptPreview, rescheduleTarget])
 
   useEffect(() => {
     if (!rescheduleTarget || !reschedDate) {
@@ -218,9 +278,8 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
     if (!sched.active) return []
     const startMin = parseHHMM(sched.start)
     const endMin = parseHHMM(sched.end)
-    const [y, m, d] = reschedDate.split('-').map(Number)
-    const dayStartMs = new Date(y, (m || 1) - 1, d || 1, 0, 0, 0, 0).getTime()
-    const dayEndMs = new Date(y, (m || 1) - 1, d || 1, 23, 59, 59, 999).getTime()
+    const dayStartMs = new Date(`${reschedDate}T00:00:00-06:00`).getTime()
+    const dayEndMs = new Date(`${reschedDate}T23:59:59.999-06:00`).getTime()
     const specId = rescheduleTarget.specialistId || null
 
     const blockIntervals: Array<{ start: number; end: number }> = []
@@ -245,7 +304,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
       const timeStr = formatHHMM(t)
       const isCurrent = reschedDate === rescheduleTarget.appointmentDate && timeStr === rescheduleTarget.timeSlot.slice(0, 5)
       const overlapsBusy = reschedBusyIntervals.some(iv => t < iv.end && iv.start < t + totalBlock)
-      const overlapsBlock = blockIntervals.some(iv => t < iv.end && iv.start < t + totalBlock)
+      const overlapsBlock = blockIntervals.some(iv => t < iv.end && iv.start < t + dur)
       const isPast = isToday && t <= nowMin
       if (isCurrent) {
         out.push({ time: timeStr, available: true, reason: 'Actual' })
@@ -263,7 +322,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
   }, [rescheduleTarget, reschedDate, workingHours, reschedBusyIntervals, blockedSlots])
 
   const [blockDate, setBlockDate] = useState<string>(getTodayStr())
-  const [blockMode, setBlockMode] = useState<'horas' | 'dias'>('horas')
+  const [showMultiDayBlock, setShowMultiDayBlock] = useState<boolean>(false)
   const [showMonthJumper, setShowMonthJumper] = useState<boolean>(false)
   const [blockSpecialistId, setBlockSpecialistId] = useState<string>('')
   const [blockSavedMsg, setBlockSavedMsg] = useState<string | null>(null)
@@ -296,10 +355,21 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
     return 'Todas las citas'
   }, [dateScope, selectedDate])
 
+  const hiddenApptSet = useMemo(() => new Set(hiddenApptIds), [hiddenApptIds])
+  const visibleAppointments = useMemo(
+    () => filteredAppointments.filter(a => !hiddenApptSet.has(a.id)),
+    [filteredAppointments, hiddenApptSet]
+  )
+  const hiddenCount = useMemo(
+    () => appointments.filter(a => hiddenApptSet.has(a.id)).length,
+    [appointments, hiddenApptSet]
+  )
+  const visibleActiveCount = useMemo(
+    () => appointments.filter(a => a.status !== 'cancelada' && a.status !== 'no_show' && !hiddenApptSet.has(a.id)).length,
+    [appointments, hiddenApptSet]
+  )
+
   const pendingWaitlistCount = waitlist.filter(w => !w.notified).length
-  const directBookingUrl = businessSlug
-    ? `https://elevate-b2c.vercel.app/?b=${encodeURIComponent(businessSlug)}`
-    : 'https://elevate-b2c.vercel.app'
 
   const guardDemo = () => {
     if (!isDemoMode) return false
@@ -308,21 +378,23 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
     return true
   }
 
-  const handleCopyBookingLink = async () => {
-    try {
-      await navigator.clipboard.writeText(directBookingUrl)
-      setCopiedLink(true)
-      setTimeout(() => setCopiedLink(false), 2500)
-    } catch {
-      window.prompt('Copia tu enlace directo de reservas:', directBookingUrl)
-    }
-  }
-
   const handleConfirmReschedule = async (e: React.FormEvent) => {
     e.preventDefault()
     if (guardDemo() || !rescheduleTarget) return
-    const ok = await rescheduleAppointmentB2B(rescheduleTarget.id, reschedDate, reschedTime)
-    if (ok) setRescheduleTarget(null)
+    const target = rescheduleTarget
+    const nextDate = reschedDate
+    const nextTime = reschedTime
+    const ok = await rescheduleAppointmentB2B(target.id, nextDate, nextTime)
+    if (ok) {
+      setRescheduleTarget(null)
+      setRescheduleSuccess({
+        clientName: target.clientName,
+        clientPhone: target.clientPhone,
+        newDate: nextDate,
+        newTime: nextTime,
+        manageToken: target.manageToken || null,
+      })
+    }
   }
 
   const toMexicoIso = (dateStr: string, hhmm: string, sec = '00') =>
@@ -487,92 +559,83 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
         <div>
           <h2 className="text-lg font-bold text-white flex items-center gap-2">
             <Calendar className="w-5 h-5 text-[#D8B25A]" />
-            <span>Agenda y control de citas</span>
+            <span>Agenda</span>
           </h2>
           <p className="text-xs text-[#8B93A7] mt-0.5">
-            Registra llegadas, finaliza atenciones, valida transferencias o reprograma en segundos.
+            Gestiona tus citas, bloquea horarios y revisa tu calendario.
           </p>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          {massContingencyEnabled && (
-            <button
-              type="button"
-              onClick={() => {
-                if (isDemoMode) {
-                  setDemoNotice('Estás en la vista de demostración. Inicia sesión para emitir alertas masivas.')
-                  return
-                }
-                setShowContingencyModal(true)
-              }}
-              className="px-3.5 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-rose-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-            >
-              <ShieldAlert className="w-4 h-4" />
-              <span>Alerta Masiva / Contingencia</span>
-            </button>
-          )}
-          {walkInsEnabled && (
-            <button
-              type="button"
-              onClick={() => {
-                if (isDemoMode) {
-                  setDemoNotice('Estás en la vista de demostración. Inicia sesión para registrar turnos express.')
-                  return
-                }
-                setShowWalkInModal(true)
-              }}
-              className="px-3.5 py-2 rounded-xl btn-gold text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-            >
-              <Zap className="w-4 h-4" />
-              <span>+ Walk-in / Turno Express</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={handleCopyBookingLink}
-            className="px-3.5 py-2 rounded-xl btn-glass text-[#E8C875] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-          >
-            {copiedLink ? <CheckCircle2 className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
-            <span>{copiedLink ? 'Enlace copiado' : 'Copiar enlace de reservas'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={refetch}
-            className="p-2 rounded-xl btn-glass text-[#C7CFDF] hover:text-white cursor-pointer"
-            title="Actualizar agenda"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          </button>
-        </div>
+        {(massContingencyEnabled || walkInsEnabled) && (
+          <div className="flex items-center gap-2 flex-wrap">
+            {massContingencyEnabled && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (isDemoMode) {
+                    setDemoNotice('Estás en la vista de demostración. Inicia sesión para emitir alertas masivas.')
+                    return
+                  }
+                  setShowContingencyModal(true)
+                }}
+                className="px-3.5 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-rose-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <ShieldAlert className="w-4 h-4" />
+                <span>Contingencia</span>
+              </button>
+            )}
+            {walkInsEnabled && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (isDemoMode) {
+                    setDemoNotice('Estás en la vista de demostración. Inicia sesión para registrar turnos express.')
+                    return
+                  }
+                  setShowWalkInModal(true)
+                }}
+                className="px-3.5 py-2 rounded-xl btn-gold text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Zap className="w-4 h-4" />
+                <span>+ Walk-in</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
-      {/* Sub-tabs (FX-08 Sliding Pill) */}
+      {/* Sub-tabs (4 clean tabs, FX-08 Sliding Pill) */}
       {(() => {
         const subTabs = [
           {
             id: 'citas' as const,
-            label: `Citas (${appointments.filter(a => a.status !== 'cancelada' && a.status !== 'no_show').length})`,
+            label: visibleActiveCount > 0 ? `Citas (${visibleActiveCount})` : 'Citas',
+            icon: <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />,
+          },
+          {
+            id: 'horarios' as const,
+            label: 'Horarios',
+            icon: <Clock className="w-3.5 h-3.5 shrink-0" />,
+          },
+          {
+            id: 'calendario' as const,
+            label: 'Calendario',
             icon: <Calendar className="w-3.5 h-3.5 shrink-0" />,
           },
           {
-            id: 'bloqueos' as const,
-            label: `Bloqueos (${blockedSlots.length})`,
-            icon: <Ban className="w-3.5 h-3.5 shrink-0" />,
-          },
-          {
             id: 'waitlist' as const,
-            label: `Espera (${pendingWaitlistCount})`,
+            label: pendingWaitlistCount > 0 ? `Espera (${pendingWaitlistCount})` : 'Espera',
             icon: <BellRing className="w-3.5 h-3.5 shrink-0" />,
           },
         ]
         const activeIdx = Math.max(0, subTabs.findIndex(t => t.id === subTab))
         return (
-          <div className="relative grid grid-cols-3 gap-2 p-1 rounded-2xl glass-subcard">
+          <div className="relative grid grid-cols-4 gap-1 p-1 rounded-2xl glass-subcard">
             <div
               aria-hidden="true"
               className="absolute top-1 bottom-1 left-1 rounded-xl bg-[#D8B25A] shadow-sm transition-transform duration-300"
               style={{
-                width: 'calc((100% - 16px) / 3)',
+                width: 'calc((100% - 16px) / 4)',
                 transform: `translateX(calc(${activeIdx * 100}% + ${activeIdx * 4}px))`,
                 transitionTimingFunction: 'cubic-bezier(0.34, 1.35, 0.64, 1)',
               }}
@@ -582,8 +645,9 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
               return (
                 <button
                   key={t.id}
+                  type="button"
                   onClick={() => setSubTab(t.id)}
-                  className={`relative z-10 py-2 px-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  className={`relative z-10 py-2 px-1 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer ${
                     isAct ? 'text-[#0B0C10]' : 'text-[#C7CFDF] hover:text-white'
                   }`}
                 >
@@ -603,166 +667,222 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
         </div>
       )}
 
-      {/* Modal visual Ver calendario / Reagendar */}
-      {rescheduleTarget && (
-        <form onSubmit={handleConfirmReschedule} className="glass-card-gold rounded-2xl p-4 sm:p-5 space-y-4">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <p className="text-[11px] font-semibold text-[#D8B25A] uppercase tracking-wider flex items-center gap-1.5">
-                <Calendar className="w-3.5 h-3.5" />
-                <span>Ver calendario · Reprogramar cita</span>
-              </p>
-              <p className="text-sm font-bold text-white mt-0.5">
-                {rescheduleTarget.clientName} · {rescheduleTarget.serviceName}
-              </p>
-              <p className="text-[11px] text-[#9AA3B8] mt-0.5">
-                Horario actual: <strong className="text-white">{rescheduleTarget.appointmentDate} · {rescheduleTarget.timeSlot.slice(0, 5)} hrs</strong> · El cliente recibirá aviso en tiempo real en la app.
-              </p>
-            </div>
-            <button type="button" onClick={() => setRescheduleTarget(null)} aria-label="Cerrar" className="p-1.5 rounded-lg btn-glass text-[#8B93A7] hover:text-white cursor-pointer">
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          <div className="space-y-2">
-            <label className="text-[11px] font-semibold text-[#C7CFDF] block">1. Toca la nueva fecha en el calendario</label>
-            <MiniMonthPickerB2B
-              selectedDate={reschedDate}
-              onSelectDate={(ds) => { setReschedDate(ds); setReschedTime('') }}
-              workingHours={workingHours}
-              maxAdvanceBookingDays={maxAdvanceBookingDays}
-            />
-          </div>
-
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="text-[11px] font-semibold text-[#C7CFDF]">2. Toca la nueva hora disponible</label>
-              {reschedSlotsLoading && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#D8B25A]" />}
-            </div>
-            {reschedTimeOptions.length === 0 ? (
-              <p className="text-xs text-[#9AA3B8] py-3 text-center glass-subcard rounded-xl">
-                Día cerrado según tu horario laboral. Elige otra fecha arriba.
-              </p>
-            ) : (
-              <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 max-h-48 overflow-y-auto pr-1">
-                {reschedTimeOptions.map(s => (
-                  <button
-                    key={s.time}
-                    type="button"
-                    disabled={!s.available}
-                    onClick={() => s.available && setReschedTime(s.time)}
-                    title={s.reason || 'Disponible'}
-                    className={`py-2 px-1 rounded-xl text-xs font-semibold border transition tabular-nums ${
-                      !s.available
-                        ? 'bg-white/[0.03] text-[#555E70] border-white/5 line-through cursor-not-allowed'
-                        : reschedTime === s.time
-                          ? 'bg-[#D8B25A] text-[#0B0C10] border-[#D8B25A] shadow-sm cursor-pointer'
-                          : 'glass-subcard text-white border-white/10 hover:border-[#D8B25A]/50 cursor-pointer'
-                    }`}
-                  >
-                    {s.time}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <button
-              type="submit"
-              disabled={!reschedDate || !reschedTime || saving}
-              className="px-4 py-2.5 rounded-xl btn-gold text-xs cursor-pointer disabled:opacity-40 flex items-center gap-1.5"
-            >
-              {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+      {rescheduleSuccess && (() => {
+        const cleanDigits = (rescheduleSuccess.clientPhone || '').replace(/\D/g, '')
+        const waPhone = cleanDigits.length === 10 ? `52${cleanDigits}` : cleanDigits
+        const manageUrl = rescheduleSuccess.manageToken
+          ? `https://elevate-b2c.vercel.app/?manage=${rescheduleSuccess.manageToken}`
+          : ''
+        const waText = [
+          `Hola ${rescheduleSuccess.clientName}, te escribimos de ${businessName} para confirmarte que reprogramamos tu cita para el ${rescheduleSuccess.newDate} a las ${rescheduleSuccess.newTime} hrs.`,
+          manageUrl ? `Puedes revisar los detalles o ajustar tu horario aquí: ${manageUrl}` : '',
+        ].filter(Boolean).join(' ')
+        return (
+          <div className="p-3.5 rounded-xl bg-emerald-500/12 border border-emerald-400/35 text-xs text-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex items-start gap-2 min-w-0">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
               <span>
-                {saving
-                  ? 'Actualizando...'
-                  : reschedTime
-                    ? `Confirmar: ${reschedDate} · ${reschedTime} hrs`
-                    : 'Selecciona una hora'}
+                Cita de <strong className="text-white">{rescheduleSuccess.clientName}</strong> reprogramada al{' '}
+                <strong className="text-white">{rescheduleSuccess.newDate} · {rescheduleSuccess.newTime} hrs</strong> · Aviso enviado en la app.
               </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setRescheduleTarget(null)}
-              className="px-4 py-2.5 rounded-xl btn-glass text-[#C7CFDF] text-xs font-semibold cursor-pointer"
-            >
-              Cancelar
-            </button>
-          </div>
-        </form>
-      )}
-
-      {/* SUBTAB 1: CITAS */}
-      {subTab === 'citas' && (
-        <div className="space-y-4">
-          <AgendaCalendar
-            appointments={specialistAppointments}
-            blockedSlots={filteredBlockedSlots}
-            workingHours={workingHours}
-            selectedDate={selectedDate}
-            viewMode={calendarViewMode}
-            dateScope={dateScope}
-            onSelectDate={(ds) => { setSelectedDate(ds); setBlockDate(ds) }}
-            onViewModeChange={setCalendarViewMode}
-            onScopeChange={setDateScope}
-          />
-
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="text-sm font-bold text-white">
-                {activeRangeLabel}
-                <span className="ml-2 text-xs font-semibold text-[#D8B25A] tabular-nums">
-                  · {filteredAppointments.length} {filteredAppointments.length === 1 ? 'cita' : 'citas'}
-                </span>
-              </p>
             </div>
-
-            <select
-              value={specialistFilter}
-              onChange={e => setSpecialistFilter(e.target.value)}
-              className="glass-input rounded-xl px-3 py-1.5 text-xs outline-none"
-            >
-              <option value="all" className="bg-[#12141A]">Todos los {personality.staffPlural.toLowerCase()}</option>
-              {staff.map(sp => (
-                <option key={sp.id} value={sp.id} className="bg-[#12141A]">{sp.name}</option>
-              ))}
-            </select>
-          </div>
-
-          {dateScope === 'dia' ? (
-            <DayHoursBlockGrid
-              dateStr={selectedDate}
-              workingHours={workingHours}
-              appointments={specialistAppointments}
-              blockedSlots={filteredBlockedSlots}
-              staff={staff}
-              selectedSpecialistId={specialistFilter}
-              venueNoun={personality.venueNoun}
-              saving={saving}
-              onBlockRanges={payload => handleBlockHourRanges(selectedDate, payload)}
-              onBlockFullDay={handleBlockFullDay}
-              onDeleteBlock={async id => (guardDemo() ? false : deleteBlockedSlot(id))}
-              onOpenAllBlocksTab={() => {
-                setBlockDate(selectedDate)
-                setSubTab('bloqueos')
-              }}
-            />
-          ) : (
-            <div className="glass-subcard rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs text-[#C7CFDF]">
-                Toca un día para ver sus horas y bloquear en un toque.
-              </p>
+            <div className="flex items-center gap-2 shrink-0">
+              {waPhone.length >= 10 && (
+                <a
+                  href={`https://wa.me/${waPhone}?text=${encodeURIComponent(waText)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold inline-flex items-center gap-1"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  <span>Avisar por WhatsApp</span>
+                </a>
+              )}
               <button
                 type="button"
-                onClick={() => setDateScope('dia')}
-                className="px-3 py-1.5 rounded-xl btn-glass text-[#E8C875] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                aria-label="Cerrar aviso"
+                onClick={() => setRescheduleSuccess(null)}
+                className="p-1 rounded-lg hover:bg-white/10 text-emerald-200/80 hover:text-white cursor-pointer"
               >
-                <Clock className="w-3.5 h-3.5" />
-                <span>Abrir horario de {formatReadableDateES(selectedDate)}</span>
+                <X className="w-3.5 h-3.5" />
               </button>
             </div>
-          )}
+          </div>
+        )
+      })()}
+
+      {/* Modal visual Ver calendario / Reagendar */}
+      {rescheduleTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setRescheduleTarget(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Reprogramar cita"
+        >
+          <form
+            onSubmit={handleConfirmReschedule}
+            onClick={e => e.stopPropagation()}
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto glass-card-gold rounded-t-3xl sm:rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-[11px] font-semibold text-[#D8B25A] uppercase tracking-wider flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5" />
+                  <span>Ver calendario · Reprogramar cita</span>
+                </p>
+                <p className="text-sm font-bold text-white mt-0.5">
+                  {rescheduleTarget.clientName} · {rescheduleTarget.serviceName}
+                </p>
+                <p className="text-[11px] text-[#9AA3B8] mt-0.5">
+                  Horario actual: <strong className="text-white">{rescheduleTarget.appointmentDate} · {rescheduleTarget.timeSlot.slice(0, 5)} hrs</strong> · El cliente recibirá aviso en tiempo real en la app.
+                </p>
+              </div>
+              <button type="button" onClick={() => setRescheduleTarget(null)} aria-label="Cerrar" className="p-1.5 rounded-lg btn-glass text-[#8B93A7] hover:text-white cursor-pointer shrink-0">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {rescheduleTarget.paymentStatus === 'pending_spei' && (
+              <div className="rounded-xl bg-amber-500/12 border border-amber-400/35 px-3 py-2 text-[11px] text-amber-200 flex items-start gap-2">
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+                <span>
+                  Esta cita tiene transferencia SPEI pendiente por validar. Al reprogramarla conservará ese estado y la clienta recibirá aviso del nuevo horario.
+                </span>
+              </div>
+            )}
+
+            {error && (
+              <div className="rounded-xl bg-rose-500/15 border border-rose-400/35 px-3 py-2 text-[11px] text-rose-200 flex items-start gap-2">
+                <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <label className="text-[11px] font-semibold text-[#C7CFDF] block">1. Toca la nueva fecha en el calendario</label>
+              <MiniMonthPickerB2B
+                selectedDate={reschedDate}
+                onSelectDate={(ds) => { setReschedDate(ds); setReschedTime('') }}
+                workingHours={workingHours}
+                maxAdvanceBookingDays={maxAdvanceBookingDays}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-[11px] font-semibold text-[#C7CFDF]">2. Toca la nueva hora disponible</label>
+                {reschedSlotsLoading && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#D8B25A]" />}
+              </div>
+              {reschedTimeOptions.length === 0 ? (
+                <p className="text-xs text-[#9AA3B8] py-3 text-center glass-subcard rounded-xl">
+                  Día cerrado según tu horario laboral. Elige otra fecha arriba.
+                </p>
+              ) : (
+                <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 max-h-48 overflow-y-auto pr-1">
+                  {reschedTimeOptions.map(s => (
+                    <button
+                      key={s.time}
+                      type="button"
+                      disabled={!s.available}
+                      onClick={() => s.available && setReschedTime(s.time)}
+                      title={s.reason || 'Disponible'}
+                      className={`py-2 px-1 rounded-xl text-xs font-semibold border transition tabular-nums ${
+                        !s.available
+                          ? 'bg-white/[0.03] text-[#555E70] border-white/5 line-through cursor-not-allowed'
+                          : reschedTime === s.time
+                            ? 'bg-[#D8B25A] text-[#0B0C10] border-[#D8B25A] shadow-sm cursor-pointer'
+                            : 'glass-subcard text-white border-white/10 hover:border-[#D8B25A]/50 cursor-pointer'
+                      }`}
+                    >
+                      {s.time}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <button
+                type="submit"
+                disabled={!reschedDate || !reschedTime || saving}
+                className="px-4 py-2.5 rounded-xl btn-gold text-xs cursor-pointer disabled:opacity-40 flex items-center gap-1.5"
+              >
+                {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                <span>
+                  {saving
+                    ? 'Actualizando...'
+                    : reschedTime
+                      ? `Confirmar: ${reschedDate} · ${reschedTime} hrs`
+                      : 'Selecciona una hora'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setRescheduleTarget(null)}
+                className="px-4 py-2.5 rounded-xl btn-glass text-[#C7CFDF] text-xs font-semibold cursor-pointer"
+              >
+                Cancelar
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* SUBTAB 1: CITAS (Sin calendario ni grilla encima — cero scroll) */}
+      {subTab === 'citas' && (
+        <div className="space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {[
+                { label: 'Hoy', active: dateScope === 'dia' && selectedDate === getTodayStr(), onClick: () => { setSelectedDate(getTodayStr()); setDateScope('dia') } },
+                { label: 'Semana', active: dateScope === 'semana', onClick: () => setDateScope('semana') },
+                { label: 'Todas', active: dateScope === 'todas', onClick: () => setDateScope('todas') },
+              ].map(pill => (
+                <button
+                  key={pill.label}
+                  type="button"
+                  onClick={pill.onClick}
+                  className={`px-3 py-1.5 rounded-full text-[11px] font-semibold border transition cursor-pointer ${
+                    pill.active
+                      ? 'bg-[#D8B25A]/20 text-[#F4D584] border-[#D8B25A]/55'
+                      : 'bg-white/[0.04] text-[#C7CFDF] border-white/10 hover:border-white/25'
+                  }`}
+                >
+                  {pill.label}
+                </button>
+              ))}
+              {dateScope === 'dia' && selectedDate !== getTodayStr() && (
+                <span className="px-3 py-1.5 rounded-full text-[11px] font-semibold bg-[#D8B25A]/20 text-[#F4D584] border border-[#D8B25A]/55 inline-flex items-center gap-1.5">
+                  <span>{formatReadableDateES(selectedDate)}</span>
+                  <button
+                    type="button"
+                    aria-label="Volver a semana"
+                    onClick={() => setDateScope('semana')}
+                    className="hover:text-white cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </span>
+              )}
+              <span className="text-[11px] font-semibold text-[#8B93A7] pl-1 tabular-nums">
+                {activeRangeLabel} · {visibleAppointments.length}
+              </span>
+            </div>
+
+            {staff.length > 1 && (
+              <select
+                value={specialistFilter}
+                onChange={e => setSpecialistFilter(e.target.value)}
+                className="glass-input rounded-xl px-3 py-1.5 text-xs outline-none"
+              >
+                <option value="all" className="bg-[#12141A]">Todos los {personality.staffPlural.toLowerCase()}</option>
+                {staff.map(sp => (
+                  <option key={sp.id} value={sp.id} className="bg-[#12141A]">{sp.name}</option>
+                ))}
+              </select>
+            )}
+          </div>
 
           {loading ? (
             <div className="space-y-3" aria-label="Cargando agenda">
@@ -779,28 +899,11 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                 </div>
               ))}
             </div>
-          ) : filteredAppointments.length === 0 ? (
-            dateScope === 'dia' ? (
-              <div className="glass-subcard rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs text-[#9AA3B8] flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5 text-[#506684] shrink-0" />
-                  <span>Sin citas para este día</span>
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setDateScope('todas')}
-                  className="px-3 py-1.5 rounded-xl btn-glass text-[#E8C875] text-xs font-semibold cursor-pointer"
-                >
-                  Ver todas las citas
-                </button>
-              </div>
-            ) : (
-              <div className="glass-card rounded-2xl p-8 text-center space-y-3">
-                <Calendar className="w-8 h-8 text-[#506684] mx-auto" />
-                <p className="text-sm font-bold text-white">Sin citas para este periodo</p>
-                <p className="text-xs text-[#8B93A7]">
-                  Comparte tu enlace directo para que tus {personality.clientPlural.toLowerCase()} reserven en línea.
-                </p>
+          ) : visibleAppointments.length === 0 ? (
+            <div className="glass-card rounded-2xl p-8 text-center space-y-3">
+              <Calendar className="w-8 h-8 text-[#506684] mx-auto" />
+              <p className="text-sm font-bold text-white">Sin citas visibles en este periodo</p>
+              <div className="flex items-center justify-center gap-2 flex-wrap">
                 {dateScope !== 'todas' && (
                   <button
                     type="button"
@@ -810,18 +913,27 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                     Ver todas las citas
                   </button>
                 )}
+                {hiddenCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={restoreHiddenAppointments}
+                    className="px-4 py-2 rounded-xl btn-glass text-[#C7CFDF] hover:text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Mostrar {hiddenCount} oculta{hiddenCount === 1 ? '' : 's'}
+                  </button>
+                )}
               </div>
-            )
+            </div>
           ) : (
             <div className="space-y-3">
-              {filteredAppointments.map(appt => {
+              {visibleAppointments.map(appt => {
                 const badge = STATUS_BADGE[appt.status] || STATUS_BADGE.confirmada
                 const payBadge = PAYMENT_BADGE[appt.paymentStatus] || PAYMENT_BADGE.en_local
                 const minsPastStart = appt.status === 'confirmada' ? getMinutesSinceStart(appt.appointmentDate, appt.timeSlot) : -1
                 return (
                   <div key={appt.id} className="glass-card rounded-2xl p-4 space-y-3">
-                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                      <div className="min-w-0">
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-sm font-bold text-white">{appt.clientName}</span>
                           {appt.appointmentFolio && (
@@ -880,7 +992,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                         </p>
                       </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         {onOpenClient && appt.clientPhone && (
                           <button
                             type="button"
@@ -889,7 +1001,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                             title="Abrir historial y notas"
                           >
                             <FileText className="w-3.5 h-3.5 text-[#D8B25A]" />
-                            <span>Ver ficha</span>
+                            <span className="hidden sm:inline">Ver ficha</span>
                           </button>
                         )}
                         {appt.status === 'confirmada' && (
@@ -907,26 +1019,26 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                               })
                               if (ok && !isDemoMode) await markReminderSent(appt.id)
                             }}
-                            className={`px-3 py-1.5 rounded-xl text-[11px] font-semibold flex items-center gap-1 border transition cursor-pointer ${
+                            title={appt.reminder24hSent ? 'Aviso enviado' : 'Enviar aviso'}
+                            className={`px-2.5 py-1.5 rounded-xl text-[11px] font-semibold flex items-center gap-1 border transition cursor-pointer ${
                               appt.reminder24hSent
                                 ? 'bg-sky-500/15 border-sky-400/30 text-sky-300'
                                 : 'bg-amber-400/15 hover:bg-amber-400/25 border-amber-400/35 text-amber-200'
                             }`}
                           >
                             <BellRing className="w-3.5 h-3.5" />
-                            <span>{appt.reminder24hSent ? 'Aviso enviado' : 'Enviar aviso'}</span>
+                            <span className="hidden sm:inline">{appt.reminder24hSent ? 'Aviso enviado' : 'Enviar aviso'}</span>
                           </button>
                         )}
-                        {appt.manageToken && (
-                          <button
-                            type="button"
-                            onClick={() => void copyPaymentLink(appt.manageToken)}
-                            className="px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[#E8EDF5] text-xs font-semibold flex items-center gap-1.5 shrink-0 transition cursor-pointer"
-                          >
-                            <Copy className="w-3.5 h-3.5 text-[#D8B25A]" />
-                            <span>Copiar enlace</span>
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => hideAppointmentCard(appt.id)}
+                          aria-label="Ocultar tarjeta de cita"
+                          title="Ocultar de la vista"
+                          className="p-1.5 rounded-xl btn-glass text-[#8B93A7] hover:text-white cursor-pointer shrink-0"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                     </div>
 
@@ -942,15 +1054,18 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                       <div className="rounded-xl bg-amber-500/10 border border-amber-400/35 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div className="flex items-start gap-3 min-w-0">
                           {isImageReceipt(appt.speiReceiptUrl) ? (
-                            <a
-                              href={appt.speiReceiptUrl!}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="w-12 h-12 rounded-lg overflow-hidden border border-amber-400/40 shrink-0 block"
-                              title="Abrir comprobante en grande"
+                            <button
+                              type="button"
+                              onClick={() => setReceiptPreview({
+                                url: appt.speiReceiptUrl!,
+                                title: `Depósito SPEI · ${appt.clientName}`,
+                                subtitle: `${appt.appointmentFolio ? `${appt.appointmentFolio} · ` : ''}$${(appt.depositPaidAmount || appt.totalPrice).toLocaleString('es-MX')} MXN`,
+                              })}
+                              className="w-14 h-14 rounded-lg overflow-hidden border border-amber-400/40 shrink-0 block cursor-pointer hover:border-[#D8B25A] transition"
+                              title="Ver captura del depósito"
                             >
                               <img src={appt.speiReceiptUrl!} alt="Comprobante SPEI" className="w-full h-full object-cover" />
-                            </a>
+                            </button>
                           ) : (
                             <Landmark className="w-5 h-5 text-amber-300 shrink-0 mt-0.5" />
                           )}
@@ -966,18 +1081,34 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                               </span>
                             </div>
                             {appt.speiReceiptUrl ? (
-                              <a
-                                href={appt.speiReceiptUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="text-[11px] font-semibold text-[#E8C875] underline inline-flex items-center gap-1 mt-1"
+                              <button
+                                type="button"
+                                onClick={() => setReceiptPreview({
+                                  url: appt.speiReceiptUrl!,
+                                  title: `Depósito SPEI · ${appt.clientName}`,
+                                  subtitle: `${appt.appointmentFolio ? `${appt.appointmentFolio} · ` : ''}$${(appt.depositPaidAmount || appt.totalPrice).toLocaleString('es-MX')} MXN`,
+                                })}
+                                className="mt-1.5 px-3 py-1.5 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/45 text-[11px] font-bold text-[#FDE68A] inline-flex items-center gap-1.5 cursor-pointer"
                               >
-                                <ExternalLink className="w-3 h-3" /> Ver comprobante completo
-                              </a>
+                                <ExternalLink className="w-3.5 h-3.5" />
+                                <span>Ver captura del depósito</span>
+                              </button>
                             ) : (
-                              <p className="text-[11px] text-amber-200/80 mt-0.5">
-                                Apartado temporal activo {appt.speiHoldExpiresAt ? `hasta ${new Date(appt.speiHoldExpiresAt).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}` : '(60 min)'} sin captura aún.
-                              </p>
+                              <div className="mt-1 space-y-1.5">
+                                <p className="text-[11px] text-amber-200/85 leading-snug">
+                                  La clienta apartó el espacio temporalmente {appt.speiHoldExpiresAt ? `(hasta ${new Date(appt.speiHoldExpiresAt).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })})` : '(60 min)'}, pero aún no sube su captura de transferencia.
+                                </p>
+                                {appt.manageToken && (
+                                  <button
+                                    type="button"
+                                    onClick={() => void copyPaymentLink(appt.manageToken)}
+                                    className="px-2.5 py-1 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] border border-amber-300/30 text-[11px] font-semibold text-amber-100 inline-flex items-center gap-1.5 cursor-pointer"
+                                  >
+                                    <Copy className="w-3 h-3 text-[#D8B25A]" />
+                                    <span>Copiar enlace para subir captura</span>
+                                  </button>
+                                )}
+                              </div>
                             )}
                           </div>
                         </div>
@@ -1032,23 +1163,29 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                         {appt.finalPaymentStatus === 'spei_submitted' && appt.finalSpeiReceiptUrl && (
                           <div className="flex items-center gap-3 bg-white/[0.04] rounded-lg p-2.5 border border-white/10">
                             {isImageReceipt(appt.finalSpeiReceiptUrl) && (
-                              <a
-                                href={appt.finalSpeiReceiptUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="w-12 h-12 rounded-lg overflow-hidden border border-white/20 shrink-0 block"
+                              <button
+                                type="button"
+                                onClick={() => setReceiptPreview({
+                                  url: appt.finalSpeiReceiptUrl!,
+                                  title: `Liquidación SPEI · ${appt.clientName}`,
+                                  subtitle: `${appt.appointmentFolio ? `${appt.appointmentFolio} · ` : ''}Saldo $${appt.remainingBalance.toLocaleString('es-MX')} MXN`,
+                                })}
+                                className="w-12 h-12 rounded-lg overflow-hidden border border-white/20 shrink-0 block cursor-pointer hover:border-[#D8B25A] transition"
                               >
                                 <img src={appt.finalSpeiReceiptUrl} alt="Comprobante saldo restante" className="w-full h-full object-cover" />
-                              </a>
+                              </button>
                             )}
-                            <a
-                              href={appt.finalSpeiReceiptUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-xs font-semibold text-[#E8C875] underline inline-flex items-center gap-1"
+                            <button
+                              type="button"
+                              onClick={() => setReceiptPreview({
+                                url: appt.finalSpeiReceiptUrl!,
+                                title: `Liquidación SPEI · ${appt.clientName}`,
+                                subtitle: `${appt.appointmentFolio ? `${appt.appointmentFolio} · ` : ''}Saldo $${appt.remainingBalance.toLocaleString('es-MX')} MXN`,
+                              })}
+                              className="text-xs font-semibold text-[#E8C875] underline inline-flex items-center gap-1 cursor-pointer"
                             >
                               <ExternalLink className="w-3.5 h-3.5" /> Ver comprobante de liquidación
-                            </a>
+                            </button>
                           </div>
                         )}
 
@@ -1137,6 +1274,41 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                       </div>
                     )}
 
+                    {/* Comprobantes SPEI persistentes (disponibles después de validar o finalizar) */}
+                    {((appt.speiReceiptUrl && !(appt.paymentStatus === 'pending_spei' && appt.status === 'confirmada')) ||
+                      (appt.finalSpeiReceiptUrl && !(appt.status === 'en_curso' && appt.finalPaymentStatus === 'spei_submitted'))) && (
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        {appt.speiReceiptUrl && !(appt.paymentStatus === 'pending_spei' && appt.status === 'confirmada') && (
+                          <button
+                            type="button"
+                            onClick={() => setReceiptPreview({
+                              url: appt.speiReceiptUrl!,
+                              title: `Anticipo SPEI · ${appt.clientName}`,
+                              subtitle: `${appt.appointmentFolio ? `${appt.appointmentFolio} · ` : ''}$${(appt.depositPaidAmount || appt.totalPrice).toLocaleString('es-MX')} MXN`,
+                            })}
+                            className="px-2.5 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/12 text-[#E8C875] text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                            <span>Ver captura anticipo SPEI</span>
+                          </button>
+                        )}
+                        {appt.finalSpeiReceiptUrl && !(appt.status === 'en_curso' && appt.finalPaymentStatus === 'spei_submitted') && (
+                          <button
+                            type="button"
+                            onClick={() => setReceiptPreview({
+                              url: appt.finalSpeiReceiptUrl!,
+                              title: `Saldo SPEI · ${appt.clientName}`,
+                              subtitle: `${appt.appointmentFolio ? `${appt.appointmentFolio} · ` : ''}$${(appt.finalAmountPaid || appt.remainingBalance).toLocaleString('es-MX')} MXN`,
+                            })}
+                            className="px-2.5 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/12 text-[#E8C875] text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                            <span>Ver captura saldo SPEI</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+
                     {/* Controles de Cita */}
                     <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-white/[0.08]">
                       {appt.status === 'confirmada' && (
@@ -1153,10 +1325,8 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                             <Play className="w-3.5 h-3.5" />
                             <span>
                               {appt.paymentStatus === 'authorized'
-                                ? 'Confirmar llegada y cobrar anticipo'
-                                : appt.paymentStatus === 'pending_spei'
-                                  ? 'Iniciar atención (sin validar SPEI)'
-                                  : 'Confirmar llegada e iniciar'}
+                                ? 'Iniciar y cobrar anticipo'
+                                : 'Iniciar atención'}
                             </span>
                           </button>
                           <button
@@ -1166,7 +1336,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                             className="px-3.5 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>Sí asistió · Completar y cobrar</span>
+                            <span>Completar y cobrar</span>
                           </button>
                         </>
                       )}
@@ -1232,11 +1402,11 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                         </div>
                       )}
 
-                      {(appt.status === 'confirmada' || appt.status === 'cancelada') && appt.paymentStatus !== 'pending_spei' && (
+                      {(appt.status === 'confirmada' || appt.status === 'cancelada') && (
                         <button
                           type="button"
                           disabled={saving}
-                          title="Ver calendario · Reprogramar cita"
+                          title="Reprogramar cita"
                           onClick={() => {
                             setRescheduleTarget(appt)
                             setReschedDate(pickNextOpenDateB2B(appt.appointmentDate, workingHours))
@@ -1245,15 +1415,8 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                           className="px-3 py-2 rounded-xl btn-glass text-white text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer"
                         >
                           <CalendarClock className="w-3.5 h-3.5 text-[#D8B25A]" />
-                          <span>Ver calendario / Reprogramar</span>
+                          <span>Reprogramar</span>
                         </button>
-                      )}
-
-                      {appt.status === 'confirmada' && appt.paymentStatus === 'pending_spei' && (
-                        <span className="px-2.5 py-1.5 rounded-xl bg-amber-500/12 border border-amber-400/25 text-amber-300 text-[10px] font-semibold flex items-center gap-1">
-                          <Lock className="w-3 h-3 shrink-0" />
-                          <span>Valida el SPEI para reprogramar</span>
-                        </span>
                       )}
 
                       {(appt.status === 'confirmada' || appt.status === 'en_curso') && (
@@ -1285,74 +1448,56 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
               })}
             </div>
           )}
+
+          {hiddenCount > 0 && visibleAppointments.length > 0 && (
+            <div className="text-center pt-1">
+              <button
+                type="button"
+                onClick={restoreHiddenAppointments}
+                className="text-[11px] font-semibold text-[#8B93A7] hover:text-[#E8C875] underline underline-offset-2 cursor-pointer"
+              >
+                {hiddenCount} cita{hiddenCount === 1 ? '' : 's'} oculta{hiddenCount === 1 ? '' : 's'} · Mostrar todas
+              </button>
+            </div>
+          )}
         </div>
       )}
 
-      {/* SUBTAB 2: BLOQUEOS (Google Calendar Touch-First) */}
-      {subTab === 'bloqueos' && (
+      {/* SUBTAB 2: HORARIOS (Bloqueo rápido por hora — sin scroll) */}
+      {subTab === 'horarios' && (
         <div className="space-y-3.5">
-          {/* Top Mode Toggle + Staff Scope Pills */}
-          <div className="glass-card rounded-2xl p-3 sm:p-4 space-y-3">
-            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl glass-subcard">
+          {staff.length > 1 && (
+            <div className="scrollbar-none flex items-center gap-1.5 overflow-x-auto pb-0.5">
               <button
                 type="button"
-                onClick={() => setBlockMode('horas')}
-                className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                  blockMode === 'horas'
-                    ? 'bg-[#D8B25A] text-[#0B0C10] shadow-sm'
-                    : 'text-[#C7CFDF] hover:text-white'
+                onClick={() => setBlockSpecialistId('')}
+                className={`px-3 py-1.5 rounded-full text-[11px] font-semibold border whitespace-nowrap shrink-0 transition cursor-pointer ${
+                  blockSpecialistId === ''
+                    ? 'bg-[#D8B25A]/20 text-[#F4D584] border-[#D8B25A]/55'
+                    : 'bg-white/[0.04] text-[#C7CFDF] border-white/10 hover:border-white/25'
                 }`}
               >
-                <Clock className="w-3.5 h-3.5 shrink-0" />
-                <span>Por horas</span>
+                Todo el {personality.venueNoun}
               </button>
-              <button
-                type="button"
-                onClick={() => setBlockMode('dias')}
-                className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                  blockMode === 'dias'
-                    ? 'bg-[#D8B25A] text-[#0B0C10] shadow-sm'
-                    : 'text-[#C7CFDF] hover:text-white'
-                }`}
-              >
-                <Calendar className="w-3.5 h-3.5 shrink-0" />
-                <span>Días completos</span>
-              </button>
+              {staff.map(sp => {
+                const active = blockSpecialistId === sp.id
+                return (
+                  <button
+                    key={sp.id}
+                    type="button"
+                    onClick={() => setBlockSpecialistId(sp.id)}
+                    className={`px-3 py-1.5 rounded-full text-[11px] font-semibold border whitespace-nowrap shrink-0 transition cursor-pointer ${
+                      active
+                        ? 'bg-[#D8B25A]/20 text-[#F4D584] border-[#D8B25A]/55'
+                        : 'bg-white/[0.04] text-[#C7CFDF] border-white/10 hover:border-white/25'
+                    }`}
+                  >
+                    Solo {sp.name}
+                  </button>
+                )
+              })}
             </div>
-
-            {staff.length > 0 && (
-              <div className="scrollbar-none flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                <button
-                  type="button"
-                  onClick={() => setBlockSpecialistId('')}
-                  className={`px-3 py-1.5 rounded-full text-[11px] font-semibold border whitespace-nowrap shrink-0 transition cursor-pointer ${
-                    blockSpecialistId === ''
-                      ? 'bg-[#D8B25A]/20 text-[#F4D584] border-[#D8B25A]/55'
-                      : 'bg-white/[0.04] text-[#C7CFDF] border-white/10 hover:border-white/25'
-                  }`}
-                >
-                  Todo el {personality.venueNoun}
-                </button>
-                {staff.map(sp => {
-                  const active = blockSpecialistId === sp.id
-                  return (
-                    <button
-                      key={sp.id}
-                      type="button"
-                      onClick={() => setBlockSpecialistId(sp.id)}
-                      className={`px-3 py-1.5 rounded-full text-[11px] font-semibold border whitespace-nowrap shrink-0 transition cursor-pointer ${
-                        active
-                          ? 'bg-[#D8B25A]/20 text-[#F4D584] border-[#D8B25A]/55'
-                          : 'bg-white/[0.04] text-[#C7CFDF] border-white/10 hover:border-white/25'
-                      }`}
-                    >
-                      Solo {sp.name}
-                    </button>
-                  )
-                })}
-              </div>
-            )}
-          </div>
+          )}
 
           {blockSavedMsg && (
             <div className="rounded-xl bg-emerald-500/12 border border-emerald-400/30 px-3.5 py-2.5 text-xs font-semibold text-emerald-300 flex items-center gap-1.5">
@@ -1361,132 +1506,210 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
             </div>
           )}
 
-          {blockMode === 'horas' ? (
-            <>
-              {/* Google Calendar Mobile Week Strip */}
-              <div className="glass-card rounded-2xl p-3 sm:p-4 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <button
-                      type="button"
-                      onClick={() => shiftBlockWeek(-1)}
-                      aria-label="Semana anterior"
-                      className="w-8 h-8 rounded-xl btn-glass text-[#C7CFDF] hover:text-white flex items-center justify-center shrink-0 cursor-pointer"
-                    >
-                      <ChevronLeft className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowMonthJumper(v => !v)}
-                      className="px-2.5 py-1.5 rounded-xl hover:bg-white/[0.06] text-xs sm:text-sm font-bold text-white flex items-center gap-1.5 truncate cursor-pointer"
-                    >
-                      <span className="truncate">{formatMonthTitleES(blockDate)}</span>
-                      <Calendar className="w-3.5 h-3.5 text-[#D8B25A] shrink-0" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => shiftBlockWeek(1)}
-                      aria-label="Semana siguiente"
-                      className="w-8 h-8 rounded-xl btn-glass text-[#C7CFDF] hover:text-white flex items-center justify-center shrink-0 cursor-pointer"
-                    >
-                      <ChevronRight className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setBlockDate(getTodayStr())
-                      setShowMonthJumper(false)
-                    }}
-                    className="px-2.5 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] font-semibold text-[#E8C875] shrink-0 cursor-pointer"
-                  >
-                    Hoy
-                  </button>
-                </div>
-
-                {/* 7-Day Touchable Strip */}
-                <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
-                  {blockWeekMeta.map(d => {
-                    const isSelected = blockDate === d.dateStr
-                    return (
-                      <button
-                        key={d.dateStr}
-                        type="button"
-                        onClick={() => {
-                          setBlockDate(d.dateStr)
-                          setShowMonthJumper(false)
-                        }}
-                        className={`min-h-[58px] rounded-xl border px-0.5 py-1.5 flex flex-col items-center justify-between transition cursor-pointer ${
-                          isSelected
-                            ? 'bg-[#D8B25A] text-[#0B0C10] border-[#D8B25A] shadow-md'
-                            : d.isToday
-                              ? 'bg-white/[0.06] text-white border-[#D8B25A]/65 hover:border-[#D8B25A]'
-                              : d.isOpen
-                                ? 'bg-white/[0.03] text-white border-white/[0.08] hover:bg-white/[0.06]'
-                                : 'bg-white/[0.03] text-[#667085] border-white/[0.06] opacity-60'
-                        }`}
-                      >
-                        <span className={`text-[10px] font-bold uppercase leading-none ${isSelected ? 'text-[#0B0C10]/75' : 'text-[#8B93A7]'}`}>
-                          {d.label}
-                        </span>
-                        <span className={`text-sm font-bold tabular-nums leading-none ${isSelected ? 'text-[#0B0C10]' : d.isToday ? 'text-[#F4D584]' : ''}`}>
-                          {d.dayNum}
-                        </span>
-                        <div className="flex items-center justify-center gap-0.5 h-1.5">
-                          {d.hasAppt && (
-                            <span className={`w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-[#0B0C10]' : 'bg-[#D8B25A]'}`} />
-                          )}
-                          {d.hasBlock && (
-                            <span className={`w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-rose-900' : 'bg-rose-400'}`} />
-                          )}
-                        </div>
-                      </button>
-                    )
-                  })}
-                </div>
-
-                {showMonthJumper && (
-                  <div className="pt-1">
-                    <MiniMonthPickerB2B
-                      selectedDate={blockDate}
-                      onSelectDate={(ds) => {
-                        setBlockDate(ds)
-                        setShowMonthJumper(false)
-                      }}
-                      workingHours={workingHours}
-                      maxAdvanceBookingDays={365}
-                      allowClosedDays
-                    />
-                  </div>
-                )}
+          {/* Google Calendar Mobile Week Strip */}
+          <div className="glass-card rounded-2xl p-3 sm:p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => shiftBlockWeek(-1)}
+                  aria-label="Semana anterior"
+                  className="w-8 h-8 rounded-xl btn-glass text-[#C7CFDF] hover:text-white flex items-center justify-center shrink-0 cursor-pointer"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowMonthJumper(v => !v)}
+                  className="px-2.5 py-1.5 rounded-xl hover:bg-white/[0.06] text-xs sm:text-sm font-bold text-white flex items-center gap-1.5 truncate cursor-pointer"
+                >
+                  <span className="truncate">{formatMonthTitleES(blockDate)}</span>
+                  <Calendar className="w-3.5 h-3.5 text-[#D8B25A] shrink-0" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => shiftBlockWeek(1)}
+                  aria-label="Semana siguiente"
+                  className="w-8 h-8 rounded-xl btn-glass text-[#C7CFDF] hover:text-white flex items-center justify-center shrink-0 cursor-pointer"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
               </div>
 
-              {/* Vertical Google Calendar Touch Timeline */}
-              <DayHoursBlockGrid
-                dateStr={blockDate}
+              <button
+                type="button"
+                onClick={() => {
+                  setBlockDate(getTodayStr())
+                  setShowMonthJumper(false)
+                }}
+                className="px-2.5 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] font-semibold text-[#E8C875] shrink-0 cursor-pointer"
+              >
+                Hoy
+              </button>
+            </div>
+
+            <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
+              {blockWeekMeta.map(d => {
+                const isSelected = blockDate === d.dateStr
+                return (
+                  <button
+                    key={d.dateStr}
+                    type="button"
+                    onClick={() => {
+                      setBlockDate(d.dateStr)
+                      setShowMonthJumper(false)
+                    }}
+                    className={`min-h-[58px] rounded-xl border px-0.5 py-1.5 flex flex-col items-center justify-between transition cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#D8B25A] text-[#0B0C10] border-[#D8B25A] shadow-md'
+                        : d.isToday
+                          ? 'bg-white/[0.06] text-white border-[#D8B25A]/65 hover:border-[#D8B25A]'
+                          : d.isOpen
+                            ? 'bg-white/[0.03] text-white border-white/[0.08] hover:bg-white/[0.06]'
+                            : 'bg-white/[0.03] text-[#667085] border-white/[0.06] opacity-60'
+                    }`}
+                  >
+                    <span className={`text-[10px] font-bold uppercase leading-none ${isSelected ? 'text-[#0B0C10]/75' : 'text-[#8B93A7]'}`}>
+                      {d.label}
+                    </span>
+                    <span className={`text-sm font-bold tabular-nums leading-none ${isSelected ? 'text-[#0B0C10]' : d.isToday ? 'text-[#F4D584]' : ''}`}>
+                      {d.dayNum}
+                    </span>
+                    <div className="flex items-center justify-center gap-0.5 h-1.5">
+                      {d.hasAppt && (
+                        <span className={`w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-[#0B0C10]' : 'bg-[#D8B25A]'}`} />
+                      )}
+                      {d.hasBlock && (
+                        <span className={`w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-rose-900' : 'bg-rose-400'}`} />
+                      )}
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
+
+            {showMonthJumper && (
+              <div className="pt-1">
+                <MiniMonthPickerB2B
+                  selectedDate={blockDate}
+                  onSelectDate={(ds) => {
+                    setBlockDate(ds)
+                    setShowMonthJumper(false)
+                  }}
+                  workingHours={workingHours}
+                  maxAdvanceBookingDays={365}
+                  allowClosedDays
+                />
+              </div>
+            )}
+          </div>
+
+          <DayHoursBlockGrid
+            dateStr={blockDate}
+            workingHours={workingHours}
+            appointments={appointments}
+            blockedSlots={blockedSlots}
+            staff={staff}
+            selectedSpecialistId={blockSpecialistId || 'all'}
+            venueNoun={personality.venueNoun}
+            saving={saving}
+            onBlockRanges={payload => handleBlockHourRanges(blockDate, payload)}
+            onBlockFullDay={handleBlockFullDay}
+            onDeleteBlock={async id => (guardDemo() ? false : deleteBlockedSlot(id))}
+            onOpenAllBlocksTab={() => setSubTab('calendario')}
+          />
+        </div>
+      )}
+
+      {/* SUBTAB 3: CALENDARIO (Vista mensual/semanal + bloqueo de varios días + lista activa) */}
+      {subTab === 'calendario' && (
+        <div className="space-y-3.5">
+          <AgendaCalendar
+            appointments={specialistAppointments}
+            blockedSlots={filteredBlockedSlots}
+            workingHours={workingHours}
+            selectedDate={selectedDate}
+            viewMode={calendarViewMode}
+            dateScope={dateScope}
+            onSelectDate={(ds) => { setSelectedDate(ds); setBlockDate(ds) }}
+            onViewModeChange={setCalendarViewMode}
+            onScopeChange={setDateScope}
+          />
+
+          <div className="glass-subcard rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-white">
+              {formatReadableDateES(selectedDate)}
+            </p>
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => { setBlockDate(selectedDate); setSubTab('horarios') }}
+                className="px-3 py-1.5 rounded-xl btn-gold text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Clock className="w-3.5 h-3.5" />
+                <span>Ver horarios de este día</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setDateScope('dia'); setSubTab('citas') }}
+                className="px-3 py-1.5 rounded-xl btn-glass text-[#E8C875] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Ver citas de este día</span>
+              </button>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowMultiDayBlock(v => !v)}
+            className="w-full py-2.5 px-4 rounded-xl btn-glass text-xs font-semibold text-[#C7CFDF] hover:text-white flex items-center justify-between cursor-pointer"
+          >
+            <span>Cerrar varios días (vacaciones o descanso)</span>
+            <span className="text-[#D8B25A]">{showMultiDayBlock ? 'Ocultar' : 'Abrir'}</span>
+          </button>
+
+          {showMultiDayBlock && (
+            <div className="space-y-2.5">
+              {staff.length > 1 && (
+                <div className="scrollbar-none flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setBlockSpecialistId('')}
+                    className={`px-3 py-1.5 rounded-full text-[11px] font-semibold border whitespace-nowrap shrink-0 transition cursor-pointer ${
+                      blockSpecialistId === ''
+                        ? 'bg-[#D8B25A]/20 text-[#F4D584] border-[#D8B25A]/55'
+                        : 'bg-white/[0.04] text-[#C7CFDF] border-white/10 hover:border-white/25'
+                    }`}
+                  >
+                    Todo el {personality.venueNoun}
+                  </button>
+                  {staff.map(sp => (
+                    <button
+                      key={sp.id}
+                      type="button"
+                      onClick={() => setBlockSpecialistId(sp.id)}
+                      className={`px-3 py-1.5 rounded-full text-[11px] font-semibold border whitespace-nowrap shrink-0 transition cursor-pointer ${
+                        blockSpecialistId === sp.id
+                          ? 'bg-[#D8B25A]/20 text-[#F4D584] border-[#D8B25A]/55'
+                          : 'bg-white/[0.04] text-[#C7CFDF] border-white/10 hover:border-white/25'
+                      }`}
+                    >
+                      Solo {sp.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <MultiDayBlockCalendar
                 workingHours={workingHours}
                 appointments={appointments}
                 blockedSlots={blockedSlots}
-                staff={staff}
                 selectedSpecialistId={blockSpecialistId || 'all'}
-                venueNoun={personality.venueNoun}
                 saving={saving}
-                onBlockRanges={payload => handleBlockHourRanges(blockDate, payload)}
-                onBlockFullDay={handleBlockFullDay}
+                onBlockDays={handleBlockMultipleDays}
                 onDeleteBlock={async id => (guardDemo() ? false : deleteBlockedSlot(id))}
               />
-            </>
-          ) : (
-            <MultiDayBlockCalendar
-              workingHours={workingHours}
-              appointments={appointments}
-              blockedSlots={blockedSlots}
-              selectedSpecialistId={blockSpecialistId || 'all'}
-              saving={saving}
-              onBlockDays={handleBlockMultipleDays}
-              onDeleteBlock={async id => (guardDemo() ? false : deleteBlockedSlot(id))}
-            />
+            </div>
           )}
 
           {/* Compact Active Blocks List */}
@@ -1609,6 +1832,74 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
               </div>
             ))
           )}
+        </div>
+      )}
+
+      {receiptPreview && (
+        <div
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setReceiptPreview(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Comprobante de transferencia"
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            className="w-full max-w-xl glass-card rounded-2xl p-4 sm:p-5 space-y-3 shadow-2xl border border-white/15"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-white truncate">{receiptPreview.title}</p>
+                {receiptPreview.subtitle && (
+                  <p className="text-xs text-[#9AA3B8] mt-0.5 tabular-nums">{receiptPreview.subtitle}</p>
+                )}
+              </div>
+              <button
+                type="button"
+                aria-label="Cerrar comprobante"
+                onClick={() => setReceiptPreview(null)}
+                className="p-1.5 rounded-lg btn-glass text-[#C7CFDF] hover:text-white shrink-0 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="rounded-xl bg-black/50 border border-white/10 p-2 flex items-center justify-center min-h-[180px]">
+              {isImageReceipt(receiptPreview.url) ? (
+                <img
+                  src={receiptPreview.url}
+                  alt={receiptPreview.title}
+                  className="max-h-[75vh] w-auto object-contain rounded-xl"
+                />
+              ) : (
+                <div className="py-8 px-4 text-center space-y-3">
+                  <FileText className="w-10 h-10 text-[#D8B25A] mx-auto" />
+                  <p className="text-xs text-[#C7CFDF]">
+                    Este comprobante está en formato PDF. Ábrelo en una nueva pestaña para revisarlo completo.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between gap-2 flex-wrap pt-1">
+              <a
+                href={receiptPreview.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-4 py-2 rounded-xl btn-gold text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>Abrir en nueva pestaña</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => setReceiptPreview(null)}
+                className="px-4 py-2 rounded-xl btn-glass text-[#C7CFDF] hover:text-white text-xs font-semibold cursor-pointer"
+              >
+                Cerrar
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

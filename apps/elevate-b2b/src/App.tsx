@@ -1,12 +1,13 @@
-import React, { useState, useEffect, Suspense, lazy } from 'react'
+import React, { useState, useEffect, Suspense } from 'react'
 import './index.css'
 import { LoginPage } from './pages/LoginPage'
 import { StaffMobilePortal, readStoredStaffSession } from './components/StaffMobilePortal'
 import { supabase } from './lib/supabase'
+import { lazyWithRetry } from './lib/chunkRecovery'
 import { translateUserError, consumeAuthUrlError } from './lib/uiUtils'
 
-const CockpitPage = lazy(() => import('./pages/CockpitPage').then(m => ({ default: m.CockpitPage })))
-const LegalPage = lazy(() => import('./pages/LegalPage').then(m => ({ default: m.LegalPage })))
+const CockpitPage = lazyWithRetry(() => import('./pages/CockpitPage').then(m => ({ default: m.CockpitPage })))
+const LegalPage = lazyWithRetry(() => import('./pages/LegalPage').then(m => ({ default: m.LegalPage })))
 
 import type { LegalDocB2B } from './lib/legalConstants'
 

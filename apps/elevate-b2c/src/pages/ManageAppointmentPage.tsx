@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import {
   Calendar, Clock, MapPin, User, CheckCircle2, XCircle,
-  Loader2, ArrowLeft, RefreshCw, AlertTriangle, Upload,
+  Loader2, ArrowLeft, AlertTriangle, Upload,
   Landmark, Copy, Banknote, Star, ExternalLink
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
@@ -12,6 +12,7 @@ import { BookingCalendar } from '../components/BookingCalendar'
 import { downloadAppointmentICS } from '../lib/calendarIcs'
 import { compressReceiptImageIfNeeded } from '../lib/imageCompress'
 import { subscribeClientWebPush } from '../lib/pushSubscription'
+import { reportPaymentError } from '../lib/elevateTelemetry'
 import { useAvailability, getDaySchedule } from '../hooks/useAvailability'
 import { translateUserError } from '../lib/uiUtils'
 import type { WorkingHours } from '../types'
@@ -314,6 +315,15 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
       setActionMsg('Comprobante enviado correctamente. El negocio lo validará en breve.')
       await loadAppointment()
     } catch (err: any) {
+      reportPaymentError({
+        stage: 'spei_receipt_attach',
+        paymentMethod: 'spei_direct',
+        amount: Number(appt.deposit_paid_amount || appt.total_price || 0),
+        businessId: appt.business_id,
+        businessName: appt.business_name,
+        appointmentId: appt.id,
+        errorMessage: err?.message || 'Error subiendo comprobante SPEI',
+      })
       setErrorMsg(translateUserError(err?.message, 'No pudimos subir el comprobante.'))
     } finally {
       setUploadingSpei(false)
@@ -407,6 +417,15 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
       setActionMsg(`Comprobante enviado por $${Number(appt.remaining_balance).toLocaleString()} MXN. ${appt.business_name} lo confirmará en segundos.`)
       await loadAppointment(true)
     } catch (err: any) {
+      reportPaymentError({
+        stage: 'final_spei_receipt_submit',
+        paymentMethod: 'spei_direct',
+        amount: Number(appt.remaining_balance || 0),
+        businessId: appt.business_id,
+        businessName: appt.business_name,
+        appointmentId: appt.id,
+        errorMessage: err?.message || 'Error subiendo comprobante final SPEI',
+      })
       setErrorMsg(translateUserError(err?.message, 'No pudimos subir tu comprobante de liquidación.'))
     } finally {
       setFinalBusy(false)
@@ -511,9 +530,6 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
               <ElevateLogo variant="light" size="sm" showTagline tagline="TU CITA" />
             )}
           </div>
-          <button onClick={() => loadAppointment()} className="p-2 rounded-xl hover:bg-[#0A1628]/[0.05] text-[#5C6D85] cursor-pointer" title="Actualizar">
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          </button>
         </div>
       </header>
 
@@ -1216,23 +1232,47 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                     No hay espacios disponibles en esta fecha. Prueba otro día.
                   </p>
                 ) : (
-                  <div className="grid grid-cols-4 gap-2">
-                    {timeSlots.map(s => (
-                      <button
-                        key={s.time}
-                        disabled={!s.available}
-                        onClick={() => s.available && setNewTime(s.time)}
-                        className={`py-2 rounded-xl text-xs font-semibold border ${
-                          !s.available
-                            ? 'bg-slate-100 text-slate-300 border-transparent line-through cursor-not-allowed'
-                            : newTime === s.time
-                              ? 'bg-[#0A1628] text-white border-[#0A1628]'
-                              : 'bg-white/80 text-[#0A1628] border-[#0A1628]/10 cursor-pointer'
-                        }`}
-                      >
-                        {s.time}
-                      </button>
-                    ))}
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-4 gap-2">
+                      {timeSlots.map(s => (
+                        <button
+                          key={s.time}
+                          disabled={!s.available}
+                          onClick={() => s.available && setNewTime(s.time)}
+                          className={`py-2 px-1 rounded-xl text-xs font-semibold border flex flex-col items-center tabular-nums ${
+                            !s.available
+                              ? 'bg-slate-100 text-slate-300 border-transparent line-through cursor-not-allowed'
+                              : newTime === s.time
+                                ? 'bg-[#0A1628] text-white border-[#0A1628] cursor-pointer'
+                                : 'bg-white/80 text-[#0A1628] border-[#0A1628]/10 cursor-pointer'
+                          }`}
+                        >
+                          <span>{s.time}</span>
+                          {!s.available && s.reason && (
+                            <span className="text-[8px] font-medium no-underline uppercase opacity-80">
+                              {s.reason === 'sin_tiempo'
+                                ? 'No cabe'
+                                : s.reason === 'bloqueado'
+                                  ? 'Bloq.'
+                                  : s.reason === 'ocupado'
+                                    ? 'Ocup.'
+                                    : 'Pas.'}
+                            </span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                    {timeSlots.some(s => s.reason === 'sin_tiempo') && (() => {
+                      const mins = Math.max(15, appt.duration_minutes || 45)
+                      const h = Math.floor(mins / 60)
+                      const m = mins % 60
+                      const durLabel = h > 0 ? (m > 0 ? `${h}h ${m}m` : `${h}h`) : `${mins} min`
+                      return (
+                        <p className="text-[11px] text-[#5C6D85] text-center leading-snug px-1">
+                          Tu servicio dura <strong className="text-[#0A1628]">{durLabel}</strong>: los horarios «No cabe» terminarían después de un horario ocupado o bloqueado.
+                        </p>
+                      )
+                    })()}
                   </div>
                 )}
 

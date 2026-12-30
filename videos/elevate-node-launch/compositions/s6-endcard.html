@@ -46,13 +46,8 @@
       gap: 32px;
       padding: 80px;
     }
-    #s6-emblem {
-      width: 240px;
-      height: auto;
-      display: block;
-    }
     #s6-wordmark {
-      width: 520px;
+      width: 600px;
       height: auto;
       display: block;
     }
@@ -82,7 +77,6 @@
     </div>
 
     <div id="s6-end" class="clip" data-start="2.65" data-duration="5.35" data-hold="true" data-layout-allow-overlap>
-      <img id="s6-emblem" src="assets/elevate-node-emblem.png" alt="Elevate Node Emblem" />
       <img id="s6-wordmark" src="assets/elevate-node-logo.png" alt="Elevate Node" />
       <p id="s6-tagline">Agenda inteligente · SPEI directo · 24/7</p>
       <div id="s6-cta" data-var-text="ctaUrl">elevate-b2c.vercel.app</div>
@@ -94,11 +88,10 @@
     tl.fromTo("#s6-claim-text", { opacity: 0, y: 24, scale: 0.97 }, { opacity: 1, y: 0, scale: 1, duration: 0.48, ease: "expo.out" }, 0.12);
     tl.fromTo("#s6-claim", { opacity: 1 }, { opacity: 0, duration: 0.28, ease: "power3.in" }, 2.58);
 
-    // Official Brand Lockup lands and holds cleanly for 4+ seconds
-    tl.fromTo("#s6-emblem", { opacity: 0, scale: 0.84, y: 20 }, { opacity: 1, scale: 1, y: 0, duration: 0.5, ease: "expo.out" }, 2.8);
-    tl.fromTo("#s6-wordmark", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.45, ease: "power4.out" }, 3.12);
-    tl.fromTo("#s6-tagline", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.38, ease: "power4.out" }, 3.45);
-    tl.fromTo("#s6-cta", { opacity: 0, scale: 0.92, y: 14 }, { opacity: 1, scale: 1, y: 0, duration: 0.44, ease: "back.out(1.35)" }, 3.75);
+    // Official Brand Lockup lands cleanly (logo already contains the emblem + wordmark)
+    tl.fromTo("#s6-wordmark", { opacity: 0, scale: 0.88, y: 20 }, { opacity: 1, scale: 1, y: 0, duration: 0.52, ease: "expo.out" }, 2.8);
+    tl.fromTo("#s6-tagline", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.38, ease: "power4.out" }, 3.22);
+    tl.fromTo("#s6-cta", { opacity: 0, scale: 0.92, y: 14 }, { opacity: 1, scale: 1, y: 0, duration: 0.44, ease: "back.out(1.35)" }, 3.55);
     window.__timelines["s6-endcard"] = tl;
   </script>
 </template>

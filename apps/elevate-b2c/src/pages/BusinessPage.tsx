@@ -4,7 +4,7 @@ import {
   Loader2, Crown, BellRing, CreditCard, Store, AlertTriangle, Copy,
   Lock, ShieldCheck, Tag, Landmark, Upload, CheckCircle2, Info,
   Download, Settings2, LayoutGrid, List, Maximize2, Images, Users,
-  SlidersHorizontal
+  SlidersHorizontal, RotateCcw
 } from 'lucide-react'
 import { ElevateLogo } from '../components/ElevateLogo'
 import { CategoryIcon } from '../components/CategoryIcon'
@@ -20,6 +20,7 @@ import { useIOSInstallState } from '../hooks/useIOSInstallState'
 import { downloadAppointmentICS } from '../lib/calendarIcs'
 import { compressReceiptImageIfNeeded } from '../lib/imageCompress'
 import { subscribeClientWebPush } from '../lib/pushSubscription'
+import { reportPaymentError } from '../lib/elevateTelemetry'
 import { getReadableTextColor, translateUserError } from '../lib/uiUtils'
 import {
   CATEGORIES,
@@ -131,6 +132,8 @@ interface BusinessPageProps {
   userId?: string
   userName: string
   userEmail?: string
+  repeatServiceId?: string | null
+  onRepeatServiceConsumed?: () => void
 }
 
 const EMPTY_PLACEHOLDER_BIZ: Business = {
@@ -185,6 +188,8 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   userId,
   userName,
   userEmail = '',
+  repeatServiceId,
+  onRepeatServiceConsumed,
 }) => {
   const { business: liveBiz, loading: bizLoading } = useLiveBusiness(businessId)
   const biz = liveBiz || EMPTY_PLACEHOLDER_BIZ
@@ -296,7 +301,22 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
     return () => window.clearInterval(timer)
   }, [bannerCount])
 
-  const [homeTab, setHomeTab] = useState<'servicios' | 'promociones'>('servicios')
+  const [homeTab, setHomeTab] = useState<'servicios' | 'promociones'>(() => {
+    try {
+      const saved = sessionStorage.getItem(`elevate_b2c_home_tab_${businessId}`)
+      return saved === 'promociones' ? 'promociones' : 'servicios'
+    } catch {
+      return 'servicios'
+    }
+  })
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(`elevate_b2c_home_tab_${businessId}`, homeTab)
+    } catch {
+      // ignore storage errors
+    }
+  }, [businessId, homeTab])
 
   const [clientName, setClientName] = useState(userName || '')
   const [clientPhone, setClientPhone] = useState(() => {
@@ -384,10 +404,10 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   }, [biz.promotions])
 
   useEffect(() => {
-    if (activePromotions.length === 0 && homeTab === 'promociones') {
+    if (!bizLoading && activePromotions.length === 0 && homeTab === 'promociones') {
       setHomeTab('servicios')
     }
-  }, [activePromotions.length, homeTab])
+  }, [bizLoading, activePromotions.length, homeTab])
 
   const retouchModuleEnabled = biz.enabledModules?.retouchCycles !== false
   const hasAnyRetouches = useMemo(
@@ -432,6 +452,86 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
     setBookingMode('individual')
     advanceFromService(svc)
   }
+
+  // Deep-link / 1-tap "Repetir servicio" handler (from Mis citas or return-reminder notification)
+  useEffect(() => {
+    if (!repeatServiceId || bizLoading || !UUID_REGEX.test(biz.id) || biz.services.length === 0) return
+    const target = biz.services.find(s => s.id === repeatServiceId)
+    onRepeatServiceConsumed?.()
+    if (!target || !biz.isOpen) return
+    if (target.parentServiceId) {
+      const parent = biz.services.find(s => s.id === target.parentServiceId)
+      openServiceExpress(parent || target)
+    } else if (getRetouchChildren(target.id).length > 0) {
+      openServiceExpress(target)
+    } else {
+      handleBookFromExpress(target)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [repeatServiceId, bizLoading, biz.id, biz.services.length, biz.isOpen])
+
+  // "Tu último servicio" shortcut for signed-in clients (ignores client_hidden_at so follow-up never breaks)
+  const [lastCompletedVisit, setLastCompletedVisit] = useState<{
+    appointmentDate: string
+    serviceId: string
+    serviceName: string
+  } | null>(null)
+
+  useEffect(() => {
+    if (!userId || !UUID_REGEX.test(biz.id)) {
+      setLastCompletedVisit(null)
+      return
+    }
+    let cancelled = false
+    supabase
+      .from('appointments')
+      .select('appointment_date, service_id, services ( name )')
+      .eq('business_id', biz.id)
+      .eq('user_id', userId)
+      .eq('status', 'completada')
+      .order('appointment_date', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (cancelled || error || !data || !data.service_id) {
+          if (!cancelled) setLastCompletedVisit(null)
+          return
+        }
+        setLastCompletedVisit({
+          appointmentDate: data.appointment_date,
+          serviceId: data.service_id,
+          serviceName: (data as any).services?.name || 'Servicio',
+        })
+      })
+    return () => { cancelled = true }
+  }, [userId, biz.id])
+
+  const lastCompletedResolved = useMemo(() => {
+    if (!lastCompletedVisit || biz.services.length === 0) return null
+    const rawSvc = biz.services.find(s => s.id === lastCompletedVisit.serviceId)
+    if (!rawSvc) return null
+    const baseOrTarget = rawSvc.parentServiceId
+      ? (biz.services.find(s => s.id === rawSvc.parentServiceId) || rawSvc)
+      : rawSvc
+    const hasRetouches = getRetouchChildren(baseOrTarget.id).length > 0
+
+    const mxToday = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' })
+    const [y1, m1, d1] = lastCompletedVisit.appointmentDate.split('-').map(Number)
+    const [y2, m2, d2] = mxToday.split('-').map(Number)
+    const daysAgo = Math.max(
+      0,
+      Math.round((Date.UTC(y2, (m2 || 1) - 1, d2 || 1) - Date.UTC(y1, (m1 || 1) - 1, d1 || 1)) / (1000 * 60 * 60 * 24))
+    )
+    const agoLabel = daysAgo === 0 ? 'Hoy' : daysAgo === 1 ? 'Ayer' : `Hace ${daysAgo} días`
+
+    return {
+      service: baseOrTarget,
+      previousName: rawSvc.name || lastCompletedVisit.serviceName,
+      hasRetouches,
+      agoLabel,
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lastCompletedVisit, biz.services])
 
   const startGroupBooking = (preselectedService?: Service) => {
     if (!biz.isOpen) return
@@ -791,7 +891,18 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
         const { error: upErr } = await supabase.storage
           .from('elevate-media')
           .upload(path, speiFile, { contentType: speiFile.type || 'image/jpeg', upsert: false })
-        if (upErr) throw new Error('No se pudo subir el comprobante. Intenta con otra imagen.')
+        if (upErr) {
+          reportPaymentError({
+            stage: 'spei_receipt_upload',
+            paymentMethod: 'spei_direct',
+            amount: speiAmountToPay,
+            businessId: biz.id,
+            businessName: biz.name,
+            errorMessage: upErr.message || 'Storage upload error',
+            errorCode: (upErr as any)?.statusCode ? String((upErr as any).statusCode) : null,
+          })
+          throw new Error('No se pudo subir el comprobante. Intenta con otra imagen.')
+        }
         const { data: pub } = supabase.storage.from('elevate-media').getPublicUrl(path)
         uploadedReceiptUrl = pub.publicUrl
         setSpeiReceiptUrl(uploadedReceiptUrl)
@@ -864,6 +975,14 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
         setStep('step5')
       }
     } catch (err: any) {
+      reportPaymentError({
+        stage: 'spei_booking_submit',
+        paymentMethod: 'spei_direct',
+        amount: speiAmountToPay,
+        businessId: biz.id,
+        businessName: biz.name,
+        errorMessage: err?.message || 'Error apartando cita SPEI',
+      })
       setSlotConflictMsg(translateUserError(err?.message, 'No pudimos apartar tu cita por transferencia.'))
     } finally {
       setSpeiBusy(false)
@@ -1118,11 +1237,16 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
       onUpdateFilters={reviewsHook.updateFilters}
       onSetSort={reviewsHook.setSort}
       onResetFilters={reviewsHook.resetFilters}
+      fallbackRating={biz.rating}
+      fallbackReviewCount={biz.reviewCount}
     />
   )
 
   const effectiveDisplayRating = reviewsHook.summary.totalCount > 0 ? reviewsHook.summary.averageRating : biz.rating
   const effectiveDisplayReviewCount = reviewsHook.summary.totalCount > 0 ? reviewsHook.summary.totalCount : biz.reviewCount
+  const effectiveSatisfactionPct = effectiveDisplayRating > 0
+    ? Math.round((Math.min(5, Math.max(0, effectiveDisplayRating)) / 5) * 100)
+    : null
 
   if (step !== 'home') {
     const eligStatus = eligibility?.status || 'new_client'
@@ -1720,32 +1844,53 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                     )}
                   </div>
                 ) : (
-                  <div className="grid grid-cols-4 gap-2">
-                    {timeSlots.map(slot => {
-                      const active = selectedTime === slot.time
+                  <div className="space-y-2.5">
+                    <div className="grid grid-cols-4 gap-2">
+                      {timeSlots.map(slot => {
+                        const active = selectedTime === slot.time
+                        return (
+                          <button
+                            key={slot.time}
+                            disabled={!slot.available}
+                            onClick={() => slot.available && setSelectedTime(slot.time)}
+                            style={active ? { backgroundColor: primaryCol, color: primaryTextCol, borderColor: primaryCol } : undefined}
+                            className={`py-2.5 px-1 rounded-xl text-xs font-semibold border transition flex flex-col items-center tabular-nums ${
+                              !slot.available
+                                ? 'bg-slate-100 text-slate-300 border-transparent line-through cursor-not-allowed'
+                                : active
+                                  ? 'shadow-sm cursor-pointer'
+                                  : 'bg-white/80 text-[#0A1628] border-[#0A1628]/10 hover:border-[#0A1628]/35 cursor-pointer'
+                            }`}
+                          >
+                            <span>{slot.time}</span>
+                            {!slot.available && slot.reason && (
+                              <span className="text-[8px] font-medium no-underline uppercase opacity-80">
+                                {slot.reason === 'sin_tiempo'
+                                  ? 'No cabe'
+                                  : slot.reason === 'bloqueado'
+                                    ? 'Bloq.'
+                                    : slot.reason === 'ocupado'
+                                      ? 'Ocup.'
+                                      : 'Pas.'}
+                              </span>
+                            )}
+                          </button>
+                        )
+                      })}
+                    </div>
+                    {timeSlots.some(s => s.reason === 'sin_tiempo') && (() => {
+                      const mins = bookingMode === 'group' && !isMultiStaff && groupTotalDuration
+                        ? Math.max(15, groupTotalDuration)
+                        : Math.max(15, selectedService?.durationMinutes || 45)
+                      const h = Math.floor(mins / 60)
+                      const m = mins % 60
+                      const durLabel = h > 0 ? (m > 0 ? `${h}h ${m}m` : `${h}h`) : `${mins} min`
                       return (
-                        <button
-                          key={slot.time}
-                          disabled={!slot.available}
-                          onClick={() => slot.available && setSelectedTime(slot.time)}
-                          style={active ? { backgroundColor: primaryCol, color: primaryTextCol, borderColor: primaryCol } : undefined}
-                          className={`py-2.5 px-1 rounded-xl text-xs font-semibold border transition flex flex-col items-center tabular-nums ${
-                            !slot.available
-                              ? 'bg-slate-100 text-slate-300 border-transparent line-through cursor-not-allowed'
-                              : active
-                                ? 'shadow-sm cursor-pointer'
-                                : 'bg-white/80 text-[#0A1628] border-[#0A1628]/10 hover:border-[#0A1628]/35 cursor-pointer'
-                          }`}
-                        >
-                          <span>{slot.time}</span>
-                          {!slot.available && slot.reason && (
-                            <span className="text-[8px] font-medium no-underline uppercase opacity-80">
-                              {slot.reason === 'bloqueado' ? 'Bloq.' : slot.reason === 'ocupado' ? 'Ocup.' : 'Pas.'}
-                            </span>
-                          )}
-                        </button>
+                        <p className="text-[11px] text-[#5C6D85] text-center leading-snug px-1">
+                          Tu servicio dura <strong className="text-[#0A1628]">{durLabel}</strong>: los horarios «No cabe» terminarían después de un horario ocupado o bloqueado.
+                        </p>
                       )
-                    })}
+                    })()}
                   </div>
                 )}
               </div>
@@ -2408,6 +2553,30 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                 )}
               </div>
 
+              {payMode === 'spei_direct' && !speiReceiptUrl && (confirmedCreditToken || manageToken) && onManageAppointment && (
+                <div className="w-full rounded-2xl bg-amber-50 border border-amber-300 p-4 text-left space-y-2.5">
+                  <div className="flex items-start gap-2.5">
+                    <Upload className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-amber-950">
+                        Falta subir tu captura de transferencia · tienes {speiHoldMinutes} min
+                      </p>
+                      <p className="text-[11px] text-amber-900 mt-0.5 leading-snug">
+                        Sube tu comprobante para que {biz.name} pueda verificar tu depósito y confirmar tu horario definitivamente.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onManageAppointment((confirmedCreditToken || manageToken)!)}
+                    className="w-full py-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer"
+                  >
+                    <Upload className="w-4 h-4" />
+                    <span>Subir captura de transferencia ahora</span>
+                  </button>
+                </div>
+              )}
+
               <div className="w-full glass-card-light rounded-2xl p-4 space-y-3 text-left">
                 {biz.logoUrl && (
                   <div className="flex items-center gap-2.5 pb-2 border-b border-[#0A1628]/8">
@@ -2566,7 +2735,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
               </span>
             )}
           </div>
-          {effectiveDisplayReviewCount > 0 && (
+          {effectiveDisplayReviewCount > 0 && effectiveDisplayRating > 0 && (
             <button
               type="button"
               onClick={() => setReviewsOpen(true)}
@@ -2575,6 +2744,9 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
             >
               <Star className="w-3.5 h-3.5 fill-[#D8B25A] text-[#D8B25A]" />
               <span>{formatRatingComma(effectiveDisplayRating)}</span>
+              {effectiveSatisfactionPct !== null && (
+                <span className="text-[#0A1628]/70 font-semibold">· {effectiveSatisfactionPct}%</span>
+              )}
             </button>
           )}
         </div>
@@ -2690,7 +2862,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
             >
               {biz.bannerUrl && (
                 biz.bannerMediaType === 'video' ? (
-                  <video src={biz.bannerUrl} autoPlay muted loop playsInline className="absolute inset-0 w-full h-full object-cover opacity-55" />
+                  <video src={biz.bannerUrl} autoPlay muted loop playsInline preload="metadata" className="absolute inset-0 w-full h-full object-cover opacity-55" />
                 ) : (
                   <img src={biz.bannerUrl} alt={biz.name} className="absolute inset-0 w-full h-full object-cover opacity-55" />
                 )
@@ -2803,7 +2975,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                   {promo.mediaUrl && (
                     <div className="h-36 w-full overflow-hidden bg-slate-900">
                       {promo.mediaType === 'video' ? (
-                        <video src={promo.mediaUrl} autoPlay muted loop playsInline controls={false} className="w-full h-full object-cover" />
+                        <video src={promo.mediaUrl} autoPlay muted loop playsInline preload="metadata" controls={false} className="w-full h-full object-cover" />
                       ) : (
                         <img src={promo.mediaUrl} alt={promo.title} className="w-full h-full object-cover" />
                       )}
@@ -2844,6 +3016,35 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
         {/* Servicios */}
         {(activePromotions.length === 0 || homeTab === 'servicios') && (
         <section className="glass-card-light rounded-3xl p-5 space-y-3">
+          {lastCompletedResolved && biz.isOpen && (
+            <div className="rounded-2xl bg-gradient-to-r from-[#0A1628]/[0.04] via-[#D8B25A]/[0.10] to-[#0A1628]/[0.03] border border-[#D8B25A]/35 px-3.5 py-3 flex flex-wrap items-center justify-between gap-2.5">
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#9E7312]">
+                  Tu último servicio · {lastCompletedResolved.agoLabel}
+                </p>
+                <p className="text-xs sm:text-sm font-bold text-[#0A1628] truncate">
+                  {lastCompletedResolved.previousName}
+                  <span className="font-semibold text-[#5C6D85] ml-1.5 tabular-nums">
+                    ${lastCompletedResolved.service.price.toLocaleString()}
+                  </span>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (lastCompletedResolved.hasRetouches) {
+                    openServiceExpress(lastCompletedResolved.service)
+                  } else {
+                    handleBookFromExpress(lastCompletedResolved.service)
+                  }
+                }}
+                className="px-3.5 py-2 rounded-xl bg-[#0A1628] hover:opacity-90 text-[#F4D584] text-[11px] font-bold flex items-center gap-1.5 shrink-0 transition cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>{lastCompletedResolved.hasRetouches ? 'Agendar retoque / repetir' : 'Repetir servicio'}</span>
+              </button>
+            </div>
+          )}
           <div className="flex items-center justify-between gap-2">
             <div>
               <h3 className="text-xs font-bold text-[#0A1628] uppercase tracking-wider">Servicios disponibles</h3>
@@ -2933,7 +3134,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                 >
                   {svc.mediaUrl ? (
                     svc.mediaType === 'video' ? (
-                      <video src={svc.mediaUrl} autoPlay muted loop playsInline controls={false} className="w-10 h-10 rounded-xl object-cover shrink-0" />
+                      <video src={svc.mediaUrl} autoPlay muted loop playsInline preload="metadata" controls={false} className="w-10 h-10 rounded-xl object-cover shrink-0" />
                     ) : (
                       <img src={svc.mediaUrl} alt={svc.name} className="w-10 h-10 rounded-xl object-cover shrink-0" />
                     )
@@ -3051,6 +3252,11 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                   <div className="mt-1.5">
                     <PartialStars rating={reviewsHook.summary.averageRating} size="sm" />
                   </div>
+                  {effectiveSatisfactionPct !== null && (
+                    <span className="inline-block mt-2 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 tabular-nums">
+                      {effectiveSatisfactionPct}% de calificación
+                    </span>
+                  )}
                 </div>
                 <div className="flex-1 space-y-1">
                   {([5, 4, 3, 2, 1] as const).map(star => {
@@ -3062,6 +3268,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                         <div className="flex-1 h-1.5 rounded-full bg-[#ECEFF4] overflow-hidden">
                           <div className="h-full rounded-full bg-[#FBBF24]" style={{ width: `${pct}%` }} />
                         </div>
+                        <span className="w-8 text-right text-[10px] font-semibold text-[#5C6D85] tabular-nums">{Math.round(pct)}%</span>
                       </div>
                     )
                   })}
@@ -3098,6 +3305,35 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                 Ver todas las reseñas ({reviewsHook.summary.totalCount})
               </button>
             </>
+          ) : effectiveDisplayRating > 0 && effectiveSatisfactionPct !== null ? (
+            <button
+              type="button"
+              onClick={() => setReviewsOpen(true)}
+              className="w-full p-4 rounded-2xl bg-white/80 hover:bg-white border border-[#0A1628]/10 text-left flex items-center gap-4 transition cursor-pointer"
+            >
+              <div className="shrink-0">
+                <p className="text-3xl font-bold text-[#0A1628] leading-none tabular-nums">
+                  {formatRatingComma(effectiveDisplayRating)}
+                </p>
+                <div className="mt-1.5">
+                  <PartialStars rating={effectiveDisplayRating} size="sm" />
+                </div>
+              </div>
+              <div className="flex-1 min-w-0 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 tabular-nums">
+                    {effectiveSatisfactionPct}% de calificación
+                  </span>
+                  <span className="text-[11px] text-[#5C6D85] tabular-nums">
+                    {effectiveDisplayReviewCount} {effectiveDisplayReviewCount === 1 ? 'referencia' : 'referencias'}
+                  </span>
+                </div>
+                <div className="w-full h-2 rounded-full bg-[#ECEFF4] overflow-hidden">
+                  <div className="h-full rounded-full bg-[#FBBF24]" style={{ width: `${effectiveSatisfactionPct}%` }} />
+                </div>
+                <p className="text-[11px] text-[#5C6D85]">Calificación del estudio · Toca para abrir sección</p>
+              </div>
+            </button>
           ) : (
             <button
               type="button"
@@ -3105,7 +3341,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
               className="w-full py-3 rounded-2xl bg-white/75 hover:bg-white border border-[#0A1628]/10 text-xs font-semibold text-[#5C6D85] flex items-center justify-center gap-2 transition cursor-pointer"
             >
               <Star className="w-4 h-4 text-[#D8B25A]" />
-              <span>Aún sin reseñas públicas · Abrir sección</span>
+              <span>Aún sin reseñas verificadas · Sé el primero en calificar</span>
             </button>
           )}
         </section>
