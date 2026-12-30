@@ -2796,16 +2796,19 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 <div
                   data-preserve-dark
                   style={{ backgroundColor: storefrontPrimaryColor || '#12141A' }}
-                  className="relative h-44 rounded-2xl overflow-hidden border border-white/10 flex flex-col justify-end p-5"
+                  className="relative h-48 rounded-2xl overflow-hidden border border-white/10 flex flex-col justify-end p-5"
                 >
+                  {business?.bannerUrl && business.bannerMediaType !== 'video' && (
+                    <img src={business.bannerUrl} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover scale-110 blur-2xl opacity-45 pointer-events-none" />
+                  )}
                   {business?.bannerUrl && (
                     business.bannerMediaType === 'video' ? (
-                      <video src={business.bannerUrl} autoPlay muted loop playsInline className="absolute inset-0 w-full h-full object-cover opacity-55" />
+                      <video src={business.bannerUrl} autoPlay muted loop playsInline className="absolute inset-0 w-full h-full object-contain object-center opacity-100" />
                     ) : (
-                      <img src={business.bannerUrl} alt="Portada" className="absolute inset-0 w-full h-full object-cover opacity-55" />
+                      <img src={business.bannerUrl} alt="Portada" className="absolute inset-0 w-full h-full object-contain object-center opacity-100" />
                     )
                   )}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent pointer-events-none" />
                   <div className="relative z-10 flex items-end gap-3" data-preserve-dark>
                     {storefrontLogoUrl && (
                       <img src={storefrontLogoUrl} alt="Logo" className="w-11 h-11 rounded-2xl object-cover bg-white/95 p-0.5 shadow-md shrink-0" />
