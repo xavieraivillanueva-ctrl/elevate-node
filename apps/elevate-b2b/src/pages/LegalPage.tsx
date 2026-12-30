@@ -36,7 +36,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({
   }
 
   return (
-    <div className="min-h-screen obsidian-bg flex flex-col text-[#E8EDF5]">
+    <div className="min-h-screen max-w-full overflow-x-hidden obsidian-bg flex flex-col text-[#E8EDF5]">
       <header className="glass-header sticky top-0 z-30 px-4 sm:px-6 py-3.5">
         <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">

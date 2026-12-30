@@ -1649,7 +1649,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     <div className="min-h-screen obsidian-bg flex flex-col md:flex-row overflow-x-hidden">
       {/* ── Sidebar Izquierdo (Desktop) ─────────────────────── */}
       <aside className="hidden md:flex md:flex-col w-60 shrink-0 glass-sidebar sticky top-0 h-screen z-30">
-        <div className="px-4 py-4 border-b border-[#222631] space-y-3">
+        <div className="px-3.5 py-3 border-b border-[#222631] space-y-2">
           {business?.logoUrl ? (
             <div className="flex items-center gap-2.5">
               <img
@@ -1686,10 +1686,10 @@ export const CockpitPage: React.FC<CockpitProps> = ({
           )}
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+        <nav className="flex-1 overflow-y-auto px-2.5 py-2.5 space-y-3">
           {navGroups.map(group => (
-            <div key={group.title} className="space-y-1">
-              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#6B7387] px-3 pb-1">
+            <div key={group.title} className="space-y-0.5">
+              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#6B7387] px-2.5 pb-0.5">
                 {group.title}
               </p>
               {group.items.map(n => {
@@ -1699,7 +1699,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                     key={n.id}
                     type="button"
                     onClick={() => navigateToSection(n.id)}
-                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13px] font-semibold transition cursor-pointer ${
+                    className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl text-[13px] font-semibold transition cursor-pointer ${
                       isActive
                         ? 'bg-[#D8B25A]/15 text-[#E8C875] border border-[#D8B25A]/35 shadow-sm'
                         : 'text-[#8B93A7] hover:text-[#F1F5F9] hover:bg-white/[0.04] border border-transparent'
@@ -1717,11 +1717,11 @@ export const CockpitPage: React.FC<CockpitProps> = ({
           ))}
         </nav>
 
-        <div className="p-3 border-t border-[#222631] space-y-2">
+        <div className="p-2.5 border-t border-[#222631] space-y-1.5">
           <button
             type="button"
             onClick={() => setSupportOpen(true)}
-            className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-[#E8C875] bg-[#D8B25A]/10 hover:bg-[#D8B25A]/20 border border-[#D8B25A]/25 transition cursor-pointer"
+            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-semibold text-[#E8C875] bg-[#D8B25A]/10 hover:bg-[#D8B25A]/20 border border-[#D8B25A]/25 transition cursor-pointer"
           >
             <LifeBuoy className="w-4 h-4" />
             <span>Soporte Elevate Node</span>
@@ -1729,7 +1729,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
           <button
             type="button"
             onClick={handleLogoutSafe}
-            className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-[#8B93A7] hover:text-rose-300 hover:bg-rose-500/10 transition cursor-pointer"
+            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-semibold text-[#8B93A7] hover:text-rose-300 hover:bg-rose-500/10 transition cursor-pointer"
           >
             <LogOut className="w-4 h-4" />
             <span>Cerrar sesión</span>
@@ -1979,7 +1979,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
         {/* ── AGENDA ──────────────────────────────────────────── */}
         {section === 'agenda' && (
-          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-8 overflow-auto">
+          <main className="flex-1 p-4 md:p-6 pb-32 md:pb-8 overflow-auto">
             <Suspense fallback={<div className="py-12 text-center text-xs text-[#8B93A7]">Cargando agenda...</div>}>
               <AgendaSection
                 businessId={business?.id}
@@ -2004,7 +2004,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
         {/* ── CLIENTES ────────────────────────────────────────── */}
         {section === 'clientas' && (
-          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-8 overflow-auto">
+          <main className="flex-1 p-4 md:p-6 pb-32 md:pb-8 overflow-auto">
             <Suspense fallback={<div className="py-12 text-center text-xs text-[#8B93A7]">Cargando directorio...</div>}>
               <ClientsSection
                 clients={clients}
@@ -2029,7 +2029,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
         {/* ── INICIO / MÉTRICAS AL SOCIO ──────────────────────── */}
         {section === 'cockpit' && (
-          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-8 overflow-auto space-y-5">
+          <main className="flex-1 p-4 md:p-6 pb-32 md:pb-8 overflow-auto space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
@@ -2473,7 +2473,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
         {/* ── PÁGINA PÚBLICA (antes Escaparate) ────────────────── */}
         {section === 'escaparate' && (
-          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-8 overflow-auto space-y-5">
+          <main className="flex-1 p-4 md:p-6 pb-32 md:pb-8 overflow-auto space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2">
@@ -3166,7 +3166,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
         {/* ── CATÁLOGO DE SERVICIOS (Tarjetas de 2 niveles sin solapamientos) ─────── */}
         {section === 'servicios' && (
-          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-8 overflow-auto space-y-5">
+          <main className="flex-1 p-4 md:p-6 pb-32 md:pb-8 overflow-auto space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-lg font-bold text-white">Catálogo de servicios</h2>
@@ -4252,7 +4252,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
         {/* ── EQUIPO ──────────────────────────────────────────── */}
         {section === 'staff' && (
-          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-8 overflow-auto space-y-5">
+          <main className="flex-1 p-4 md:p-6 pb-32 md:pb-8 overflow-auto space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-lg font-bold text-white">Equipo de {personality.staffPlural.toLowerCase()}</h2>
@@ -4570,7 +4570,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
         {/* ── FINANZAS Y CONTABILIDAD ─────────────────────────── */}
         {section === 'contabilidad' && (
-          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-8 overflow-auto">
+          <main className="flex-1 p-4 md:p-6 pb-32 md:pb-8 overflow-auto">
             <Suspense fallback={<div className="py-12 text-center text-xs text-[#8B93A7]">Cargando contabilidad y reportes...</div>}>
               <FinanceAccountingSection
                 business={business}
@@ -4589,7 +4589,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
         {/* ── INVENTARIO ──────────────────────────────────────── */}
         {section === 'inventario' && (
-          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-8 overflow-auto">
+          <main className="flex-1 p-4 md:p-6 pb-32 md:pb-8 overflow-auto">
             <Suspense fallback={<div className="py-12 text-center text-xs text-[#8B93A7]">Cargando inventario...</div>}>
               <InventorySection
                 items={inventoryItems}
@@ -4614,7 +4614,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
         {/* ── CUMPLIMIENTO SANITARIO (COFEPRIS / RPBI - PLAN PRO) ── */}
         {section === 'cumplimiento' && business?.modulesEnabled?.compliance_checklists === true && (
-          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-8 overflow-auto">
+          <main className="flex-1 p-4 md:p-6 pb-32 md:pb-8 overflow-auto">
             <Suspense fallback={<div className="py-12 text-center text-xs text-[#8B93A7]">Cargando bitácoras sanitarias...</div>}>
               <ComplianceSection
                 businessId={business?.id}
@@ -4629,7 +4629,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
         {/* ── SUCURSALES ──────────────────────────────────────── */}
         {section === 'sucursales' && (
-          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-8 overflow-auto">
+          <main className="flex-1 p-4 md:p-6 pb-32 md:pb-8 overflow-auto">
             <Suspense fallback={<div className="py-12 text-center text-xs text-[#8B93A7]">Cargando sucursales...</div>}>
               <BranchesSection
                 activeBusinessId={business?.id || ''}
@@ -4649,7 +4649,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
         {/* ── MI PERFIL ───────────────────────────────────────── */}
         {section === 'perfil' && (
-          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-8 overflow-auto">
+          <main className="flex-1 p-4 md:p-6 pb-32 md:pb-8 overflow-auto">
             <Suspense fallback={<div className="py-12 text-center text-xs text-[#8B93A7]">Cargando perfil...</div>}>
               <PartnerProfileSection
                 partnerName={partnerName}
@@ -4668,7 +4668,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
         {/* ── AJUSTES ─────────────────────────────────────────── */}
         {section === 'ajustes' && (
-          <main className="flex-1 p-4 md:p-6 pb-24 md:pb-8 overflow-auto space-y-5">
+          <main className="flex-1 p-4 md:p-6 pb-32 md:pb-8 overflow-auto space-y-5">
             <h2 className="text-lg font-bold text-white">Ajustes del negocio</h2>
 
             {/* Apariencia del panel B2B (10 diseños compactos) */}

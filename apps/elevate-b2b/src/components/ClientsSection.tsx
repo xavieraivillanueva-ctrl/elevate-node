@@ -272,7 +272,7 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
       </div>
 
       {/* Buscador + Filtros */}
-      <div className="flex flex-col sm:flex-row gap-2.5">
+      <div className="flex flex-col lg:flex-row gap-2.5">
         <div className="flex-1 flex items-center gap-2 glass-input rounded-xl px-3.5 py-2.5">
           <Search className="w-4 h-4 text-[#8B93A7]" />
           <input
@@ -349,31 +349,40 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
             Nueva ficha de {personality.clientSingular.toLowerCase()}
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <input
-              type="text"
-              required
-              placeholder="Nombre completo *"
-              value={newName}
-              onChange={e => setNewName(e.target.value)}
-              className="glass-input rounded-xl px-3 py-2 text-xs"
-            />
-            <input
-              type="tel"
-              required
-              placeholder="Teléfono celular (10 dígitos) *"
-              value={newPhone}
-              onChange={e => setNewPhone(e.target.value)}
-              className="glass-input rounded-xl px-3 py-2 text-xs"
-            />
-            <input
-              type="number"
-              min={1}
-              placeholder="Recordatorio de visita (días)"
-              value={newCycle}
-              onChange={e => setNewCycle(e.target.value)}
-              className="glass-input rounded-xl px-3 py-2 text-xs"
-              title="Frecuencia sugerida de regreso en días"
-            />
+            <label className="space-y-1 block">
+              <span className="text-[11px] font-semibold text-[#B8C7DC] block">Nombre completo *</span>
+              <input
+                type="text"
+                required
+                placeholder="ej. Sofía Ramírez"
+                value={newName}
+                onChange={e => setNewName(e.target.value)}
+                className="w-full glass-input rounded-xl px-3 py-2 text-xs"
+              />
+            </label>
+            <label className="space-y-1 block">
+              <span className="text-[11px] font-semibold text-[#B8C7DC] block">Teléfono celular (10 dígitos) *</span>
+              <input
+                type="tel"
+                required
+                placeholder="ej. 81 1234 5678"
+                value={newPhone}
+                onChange={e => setNewPhone(e.target.value)}
+                className="w-full glass-input rounded-xl px-3 py-2 text-xs"
+              />
+            </label>
+            <label className="space-y-1 block">
+              <span className="text-[11px] font-semibold text-[#B8C7DC] block">Recordatorio de visita (días)</span>
+              <input
+                type="number"
+                min={1}
+                placeholder="ej. 21"
+                value={newCycle}
+                onChange={e => setNewCycle(e.target.value)}
+                className="w-full glass-input rounded-xl px-3 py-2 text-xs"
+                title="Frecuencia sugerida de regreso en días"
+              />
+            </label>
           </div>
           {showFrequentToggle && (
             <label className="flex items-start gap-2 text-xs text-emerald-300 font-medium cursor-pointer">

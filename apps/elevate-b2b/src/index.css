@@ -347,6 +347,10 @@ h1, h2, h3, h4, .font-display { font-family: 'Plus Jakarta Sans', 'Inter', syste
   --b2b-shadow-card:     0 14px 32px -18px rgba(13, 148, 136, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.95);
 }
 
+html, body {
+  max-width: 100%;
+  overflow-x: clip;
+}
 body {
   background-color: var(--b2b-bg);
   color: var(--b2b-text);

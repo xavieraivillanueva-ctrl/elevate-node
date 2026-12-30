@@ -42,6 +42,25 @@ function readInitialSectionFromUrl(): Section {
   return 'cockpit'
 }
 
+const DEMO_STORAGE_KEY = 'elevate_b2b_demo_mode'
+
+function readStoredDemoMode(): boolean {
+  try {
+    return sessionStorage.getItem(DEMO_STORAGE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function writeStoredDemoMode(enabled: boolean) {
+  try {
+    if (enabled) sessionStorage.setItem(DEMO_STORAGE_KEY, '1')
+    else sessionStorage.removeItem(DEMO_STORAGE_KEY)
+  } catch {
+    // ignore
+  }
+}
+
 export default function App() {
   const [legalDoc, setLegalDoc] = useState<LegalDocB2B | null>(() => getLegalDocFromUrl())
   const [isOnline, setIsOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine))
@@ -89,7 +108,7 @@ export default function App() {
     return { active: false, staffId: null, businessId: null, qrToken: null }
   })
   const [session, setSession] = useState<any>(null)
-  const [isDemoMode, setIsDemoMode] = useState(false)
+  const [isDemoMode, setIsDemoMode] = useState<boolean>(() => readStoredDemoMode())
   const [loading, setLoading] = useState(true)
   const [recoveryMode, setRecoveryMode] = useState(false)
   const [newPassword, setNewPassword] = useState('')
@@ -120,6 +139,7 @@ export default function App() {
       setSession(freshSession)
       if (freshSession) {
         setIsDemoMode(false)
+        writeStoredDemoMode(false)
         setAuthUrlError('')
       }
       setLoading(false)
@@ -142,6 +162,7 @@ export default function App() {
       setSession(session)
       if (session) {
         setIsDemoMode(false)
+        writeStoredDemoMode(false)
         setAuthUrlError('')
         try {
           if (window.location.hash.includes('access_token=') || window.location.hash.includes('type=')) {
@@ -274,10 +295,12 @@ export default function App() {
         initialError={authUrlError}
         onDemoLogin={() => {
           setInitialSection('cockpit')
+          writeStoredDemoMode(true)
           setIsDemoMode(true)
         }}
         onAuthSuccess={(targetSection) => {
           if (targetSection) setInitialSection(targetSection)
+          writeStoredDemoMode(false)
           setIsDemoMode(false)
         }}
       />
@@ -318,6 +341,7 @@ export default function App() {
           initialSection={initialSection}
           isDemoMode={isDemoMode && !session}
           onLogout={async () => {
+            writeStoredDemoMode(false)
             setIsDemoMode(false)
             setInitialSection('cockpit')
             if (session) {

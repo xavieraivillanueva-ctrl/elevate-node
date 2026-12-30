@@ -49,7 +49,7 @@ const MEXICAN_BANKS: Array<{ name: string; clabeCode?: string }> = [
   { name: 'BanCoppel', clabeCode: '137' },
   { name: 'Inbursa', clabeCode: '036' },
   { name: 'Nu México', clabeCode: '638' },
-  { name: 'Mercado Pago W', clabeCode: '722' },
+  { name: 'Mercado Pago Wallet', clabeCode: '722' },
   { name: 'Spin by OXXO', clabeCode: '728' },
   { name: 'Hey Banco / BanRegio', clabeCode: '058' },
   { name: 'Klar', clabeCode: '661' },

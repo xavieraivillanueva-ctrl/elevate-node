@@ -126,13 +126,24 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
-    setLoading(true)
     setErrorMsg('')
     setSuccessMsg('')
 
+    const cleanEmail = email.trim()
+    if (!cleanEmail || !cleanEmail.includes('@') || !cleanEmail.includes('.')) {
+      setErrorMsg('Ingresa un correo electrónico válido.')
+      return
+    }
+    if (!password) {
+      setErrorMsg('Ingresa tu contraseña para continuar.')
+      return
+    }
+
+    setLoading(true)
+
     try {
       const { data, error } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
+        email: cleanEmail,
         password,
       })
 
@@ -153,15 +164,16 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
 
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!email.trim()) {
-      setErrorMsg('Ingresa tu correo electrónico para enviarte el enlace.')
+    const cleanEmail = email.trim()
+    if (!cleanEmail || !cleanEmail.includes('@') || !cleanEmail.includes('.')) {
+      setErrorMsg('Ingresa un correo electrónico válido para enviarte el enlace.')
       return
     }
     setLoading(true)
     setErrorMsg('')
     setSuccessMsg('')
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
         redirectTo: window.location.origin,
       })
       if (error) {
@@ -178,24 +190,33 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
 
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault()
-    setLoading(true)
     setErrorMsg('')
     setSuccessMsg('')
 
-    if (!businessName.trim()) {
-      setErrorMsg('Ingresa el nombre comercial de tu negocio.')
-      setLoading(false)
+    if (businessName.trim().length < 2) {
+      setErrorMsg('Ingresa el nombre comercial de tu negocio (mínimo 2 caracteres).')
+      return
+    }
+
+    const cleanEmail = email.trim()
+    if (!cleanEmail || !cleanEmail.includes('@') || !cleanEmail.includes('.')) {
+      setErrorMsg('Ingresa un correo electrónico válido.')
+      return
+    }
+
+    if (password.length < 6) {
+      setErrorMsg('La contraseña debe tener al menos 6 caracteres.')
       return
     }
 
     if (!acceptedLegal) {
       setErrorMsg('Debes aceptar el Contrato SaaS B2B, Anexo DPA y Aviso de Privacidad para continuar.')
-      setLoading(false)
       return
     }
 
+    setLoading(true)
+
     try {
-      const cleanEmail = email.trim()
       const { data, error } = await supabase.auth.signUp({
         email: cleanEmail,
         password,
@@ -253,33 +274,45 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
         <div className={`w-full ${mode === 'register' ? 'max-w-2xl' : 'max-w-md'} glass-card rounded-3xl p-6 sm:p-8 transition-all duration-300`}>
           {/* Mode Tabs (FX-08 Sliding Pill) */}
           <div className="relative grid grid-cols-2 bg-white/[0.04] p-1 rounded-2xl border border-white/[0.08] mb-6">
-            <div
-              aria-hidden="true"
-              className="absolute top-1 bottom-1 left-1 rounded-xl bg-[#D8B25A] shadow-[0_6px_20px_rgba(216,178,90,0.28)] transition-transform duration-300"
-              style={{
-                width: 'calc(50% - 4px)',
-                transform: `translateX(${mode === 'register' ? '100%' : '0%'})`,
-                transitionTimingFunction: 'cubic-bezier(0.34, 1.35, 0.64, 1)',
-              }}
-            />
+            {mode !== 'recovery' && (
+              <div
+                aria-hidden="true"
+                className="absolute top-1 bottom-1 left-1 rounded-xl bg-[#D8B25A] shadow-[0_6px_20px_rgba(216,178,90,0.28)] transition-transform duration-300"
+                style={{
+                  width: 'calc(50% - 4px)',
+                  transform: `translateX(${mode === 'register' ? '100%' : '0%'})`,
+                  transitionTimingFunction: 'cubic-bezier(0.34, 1.35, 0.64, 1)',
+                }}
+              />
+            )}
             <button
               type="button"
-              onClick={() => { setMode('login'); setErrorMsg(''); setSuccessMsg('') }}
+              onClick={() => {
+                if (mode !== 'login') setPassword('')
+                setMode('login')
+                setErrorMsg('')
+                setSuccessMsg('')
+              }}
               className={`relative z-10 py-2.5 rounded-xl text-xs font-bold tracking-wide transition-colors cursor-pointer ${
                 mode === 'login'
                   ? 'text-[#0B0C10]'
-                  : 'text-[#9AA3B8] hover:text-white'
+                  : 'text-[#C8D6E8] hover:text-white'
               }`}
             >
               Iniciar sesión
             </button>
             <button
               type="button"
-              onClick={() => { setMode('register'); setErrorMsg(''); setSuccessMsg('') }}
+              onClick={() => {
+                if (mode !== 'register') setPassword('')
+                setMode('register')
+                setErrorMsg('')
+                setSuccessMsg('')
+              }}
               className={`relative z-10 py-2.5 rounded-xl text-xs font-bold tracking-wide transition-colors cursor-pointer ${
                 mode === 'register'
                   ? 'text-[#0B0C10]'
-                  : 'text-[#9AA3B8] hover:text-white'
+                  : 'text-[#C8D6E8] hover:text-white'
               }`}
             >
               Registrar negocio
@@ -293,7 +326,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
                 <img
                   src={partnerBiz.logoUrl}
                   alt={partnerBiz.name}
-                  className="w-12 h-12 rounded-xl object-cover border border-[#D8B25A]/45 shrink-0 bg-[#0B0C10]"
+                  className="w-12 h-12 rounded-xl object-cover border border-[#D8B25A]/45 shrink-0 bg-white p-0.5"
                 />
               ) : (
                 <div className="w-12 h-12 rounded-xl bg-[#D8B25A]/20 border border-[#D8B25A]/40 flex items-center justify-center shrink-0">
@@ -379,7 +412,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
 
           {/* LOGIN */}
           {mode === 'login' && (
-            <form onSubmit={handleLogin} className="space-y-4">
+            <form onSubmit={handleLogin} noValidate className="space-y-4">
               <div>
                 <label htmlFor="b2b-login-email" className="text-xs font-semibold text-[#B8C7DC] mb-1.5 block">
                   Correo electrónico
@@ -444,7 +477,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
 
               <button
                 type="submit"
-                disabled={loading || !email || !password}
+                disabled={loading}
                 className="w-full py-3.5 rounded-xl text-sm flex items-center justify-center gap-2 btn-gold mt-2 disabled:opacity-50 cursor-pointer"
               >
                 {loading ? (
@@ -495,7 +528,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
 
           {/* RECOVERY */}
           {mode === 'recovery' && (
-            <form onSubmit={handleResetPassword} className="space-y-4">
+            <form onSubmit={handleResetPassword} noValidate className="space-y-4">
               <div>
                 <label htmlFor="b2b-recovery-email" className="text-xs font-semibold text-[#B8C7DC] mb-1.5 block">
                   Correo de tu cuenta
@@ -518,7 +551,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
 
               <button
                 type="submit"
-                disabled={loading || !email}
+                disabled={loading}
                 className="w-full py-3.5 rounded-xl text-sm flex items-center justify-center gap-2 btn-gold disabled:opacity-50 cursor-pointer"
               >
                 {loading ? 'Enviando enlace...' : 'Enviar enlace de recuperación'}
@@ -536,7 +569,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
 
           {/* REGISTER */}
           {mode === 'register' && (
-            <form onSubmit={handleSignUp} className="space-y-5">
+            <form onSubmit={handleSignUp} noValidate className="space-y-5">
               <div>
                 <label htmlFor="b2b-register-biz" className="text-xs font-semibold text-[#B8C7DC] mb-1.5 block">
                   Nombre comercial del negocio
@@ -682,7 +715,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
 
               <button
                 type="submit"
-                disabled={loading || !businessName || !email || !password || !acceptedLegal}
+                disabled={loading}
                 className="w-full py-3.5 rounded-xl text-sm flex items-center justify-center gap-2 btn-gold disabled:opacity-50 cursor-pointer"
               >
                 {loading ? (
