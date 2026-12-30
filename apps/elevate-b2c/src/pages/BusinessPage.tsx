@@ -297,15 +297,20 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   })
   const [selectedTime, setSelectedTime] = useState<string | null>(null)
   const [bannerIdx, setBannerIdx] = useState(0)
+  const [carouselPaused, setCarouselPaused] = useState(false)
   const [zoomBanner, setZoomBanner] = useState<{ url: string; title: string; subtitle?: string; isVideo?: boolean } | null>(null)
   const bannerScrollRef = useRef<HTMLDivElement>(null)
-  const bannerPausedRef = useRef(false)
-  const bannerCount = biz.banners.length
+  const heroTotalSlides = 1 + biz.banners.length
+
+  useEffect(() => {
+    setBannerIdx(0)
+    const el = bannerScrollRef.current
+    if (el) el.scrollTo({ left: 0, behavior: 'auto' })
+  }, [biz.id])
 
   const goToBanner = (nextIdx: number) => {
-    const total = biz.banners.length
-    if (total === 0) return
-    const wrapped = ((nextIdx % total) + total) % total
+    if (heroTotalSlides <= 0) return
+    const wrapped = ((nextIdx % heroTotalSlides) + heroTotalSlides) % heroTotalSlides
     setBannerIdx(wrapped)
     const el = bannerScrollRef.current
     if (el && el.clientWidth > 0) {
@@ -314,20 +319,13 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   }
 
   useEffect(() => {
-    if (bannerCount <= 1) return
-    const timer = window.setInterval(() => {
-      if (bannerPausedRef.current) return
-      setBannerIdx(prev => {
-        const next = (prev + 1) % bannerCount
-        const el = bannerScrollRef.current
-        if (el && el.clientWidth > 0) {
-          el.scrollTo({ left: next * el.clientWidth, behavior: 'smooth' })
-        }
-        return next
-      })
-    }, 4500)
-    return () => window.clearInterval(timer)
-  }, [bannerCount])
+    if (step !== 'home' || heroTotalSlides <= 1 || showWelcomeSplash || Boolean(zoomBanner) || carouselPaused) return
+    const delayMs = bannerIdx === 0 ? 10000 : 3000
+    const timer = window.setTimeout(() => {
+      goToBanner(bannerIdx + 1)
+    }, delayMs)
+    return () => window.clearTimeout(timer)
+  }, [step, heroTotalSlides, bannerIdx, showWelcomeSplash, zoomBanner, carouselPaused])
 
   const [homeTab, setHomeTab] = useState<'servicios' | 'promociones'>(() => {
     try {
@@ -3223,197 +3221,229 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
       </header>
 
       <main className="flex-1 max-w-3xl mx-auto w-full px-4 sm:px-6 pt-4 pb-32 space-y-5">
-        {/* Encabezado / Portada Principal (SIEMPRE visible y 100% nítida) */}
-        <section className="cinema-hero-stage overflow-hidden">
+        {/* Carrusel Unificado: Portada Principal (10s) → Flyers (3s c/u) → Portada (10s) */}
+        <section className="cinema-hero-stage overflow-hidden bg-white/95">
           <div
-            className="relative h-56 sm:h-72 flex flex-col justify-end p-5 sm:p-6"
-            style={{ backgroundColor: primaryCol, color: primaryTextCol }}
+            className="relative group"
+            onMouseEnter={() => setCarouselPaused(true)}
+            onMouseLeave={() => setCarouselPaused(false)}
+            onTouchStart={() => setCarouselPaused(true)}
+            onTouchEnd={() => setCarouselPaused(false)}
           >
-            {biz.bannerUrl && (
-              biz.bannerMediaType === 'video' ? (
-                <video
-                  src={biz.bannerUrl}
-                  autoPlay
-                  muted
-                  loop
-                  playsInline
-                  preload="metadata"
-                  className="absolute inset-0 w-full h-full object-cover object-center opacity-100"
-                />
-              ) : (
-                <img
-                  src={biz.bannerUrl}
-                  alt={biz.name}
-                  className="absolute inset-0 w-full h-full object-cover object-center opacity-100"
-                />
-              )
-            )}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent pointer-events-none" />
-            <div className="relative z-10 flex items-end gap-3.5">
-              {biz.logoUrl ? (
-                <img src={biz.logoUrl} alt={biz.name} className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl object-cover bg-white/95 p-0.5 shadow-md shrink-0" />
-              ) : (
-                <div
-                  className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center shadow-md shrink-0"
-                  style={{ backgroundColor: accentCol, color: accentTextCol }}
-                >
-                  <CategoryIcon iconKey={catInfo?.iconKey || 'store'} className="w-5 h-5" />
-                </div>
-              )}
-              <div className="min-w-0">
-                <h1 className="text-white font-bold text-xl sm:text-2xl leading-tight truncate drop-shadow-sm">{biz.name}</h1>
-                <p className="text-white/90 text-xs sm:text-sm mt-0.5 truncate drop-shadow-sm">{catInfo?.label || 'Reservas en línea'}</p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Carrusel de Avisos / Flyers (100% nítido, sin traslucidez ni recorte) */}
-        {biz.banners.length > 0 && (
-          <section className="glass-card-light rounded-3xl overflow-hidden border border-[#0A1628]/10 shadow-sm">
             <div
-              className="relative group"
-              onMouseEnter={() => { bannerPausedRef.current = true }}
-              onMouseLeave={() => { bannerPausedRef.current = false }}
-              onTouchStart={() => { bannerPausedRef.current = true }}
-              onTouchEnd={() => { bannerPausedRef.current = false }}
+              ref={bannerScrollRef}
+              onScroll={e => {
+                const el = e.currentTarget
+                if (el.clientWidth > 0) {
+                  const nextIdx = Math.min(
+                    heroTotalSlides - 1,
+                    Math.max(0, Math.round(el.scrollLeft / el.clientWidth))
+                  )
+                  setBannerIdx(prev => (prev === nextIdx ? prev : nextIdx))
+                }
+              }}
+              className="flex overflow-x-auto scrollbar-none snap-x snap-mandatory scroll-smooth"
             >
+              {/* Slide 0: Portada Principal */}
               <div
-                ref={bannerScrollRef}
-                onScroll={e => {
-                  const el = e.currentTarget
-                  if (el.clientWidth > 0) {
-                    setBannerIdx(Math.round(el.scrollLeft / el.clientWidth))
-                  }
-                }}
-                className="flex overflow-x-auto scrollbar-none snap-x snap-mandatory scroll-smooth"
+                className="snap-start shrink-0 w-full relative h-[300px] sm:h-[380px] flex flex-col justify-end p-5 sm:p-6 overflow-hidden"
+                style={{ backgroundColor: primaryCol, color: primaryTextCol }}
               >
-                {biz.banners.map((banner) => {
-                  const mediaUrl = banner.imageUrl || biz.bannerUrl
-                  const isVideo = banner.mediaType === 'video' || (!banner.imageUrl && biz.bannerMediaType === 'video')
-                  const hasFooterText = Boolean(banner.tag || banner.title || banner.subtitle || banner.price)
-                  return (
-                    <div key={banner.id} className="snap-start shrink-0 w-full flex flex-col">
-                      {mediaUrl && (
-                        <div
-                          className="relative w-full h-[300px] sm:h-[380px] overflow-hidden flex items-center justify-center cursor-zoom-in"
-                          style={{ backgroundColor: primaryCol }}
-                          onClick={() => setZoomBanner({
+                {biz.bannerUrl && (
+                  biz.bannerMediaType === 'video' ? (
+                    <video
+                      src={biz.bannerUrl}
+                      autoPlay
+                      muted
+                      loop
+                      playsInline
+                      preload="metadata"
+                      className="absolute inset-0 w-full h-full object-cover object-center opacity-100"
+                    />
+                  ) : (
+                    <img
+                      src={biz.bannerUrl}
+                      alt={biz.name}
+                      className="absolute inset-0 w-full h-full object-cover object-center opacity-100"
+                    />
+                  )
+                )}
+                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent pointer-events-none" />
+                <div className="relative z-10 flex items-end gap-3.5">
+                  {biz.logoUrl ? (
+                    <img src={biz.logoUrl} alt={biz.name} className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl object-cover bg-white/95 p-0.5 shadow-md shrink-0" />
+                  ) : (
+                    <div
+                      className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center shadow-md shrink-0"
+                      style={{ backgroundColor: accentCol, color: accentTextCol }}
+                    >
+                      <CategoryIcon iconKey={catInfo?.iconKey || 'store'} className="w-5 h-5" />
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <h1 className="text-white font-bold text-xl sm:text-2xl leading-tight truncate drop-shadow-sm">{biz.name}</h1>
+                    <p className="text-white/90 text-xs sm:text-sm mt-0.5 truncate drop-shadow-sm">{catInfo?.label || 'Reservas en línea'}</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Slides 1..N: Flyers del Carrusel */}
+              {biz.banners.map((banner) => {
+                const mediaUrl = banner.imageUrl || biz.bannerUrl
+                const isVideo = banner.mediaType === 'video' || (!banner.imageUrl && biz.bannerMediaType === 'video')
+                return (
+                  <div
+                    key={banner.id}
+                    className="snap-start shrink-0 w-full relative h-[300px] sm:h-[380px] overflow-hidden flex items-center justify-center cursor-zoom-in"
+                    style={{ backgroundColor: primaryCol }}
+                    onClick={() => {
+                      if (!mediaUrl) return
+                      setZoomBanner({
+                        url: mediaUrl,
+                        title: banner.title || biz.name,
+                        subtitle: banner.subtitle || undefined,
+                        isVideo,
+                      })
+                    }}
+                  >
+                    {mediaUrl && !isVideo && (
+                      <img
+                        src={mediaUrl}
+                        alt=""
+                        aria-hidden="true"
+                        className="absolute inset-0 w-full h-full object-cover scale-110 blur-2xl opacity-45 pointer-events-none"
+                      />
+                    )}
+                    {mediaUrl && (
+                      isVideo ? (
+                        <video
+                          src={mediaUrl}
+                          autoPlay
+                          muted
+                          loop
+                          playsInline
+                          controls={false}
+                          className="relative z-10 w-full h-full object-contain opacity-100"
+                        />
+                      ) : (
+                        <img
+                          src={mediaUrl}
+                          alt={banner.title || biz.name}
+                          className="relative z-10 w-full h-full object-contain opacity-100"
+                        />
+                      )
+                    )}
+                    {mediaUrl && (
+                      <button
+                        type="button"
+                        aria-label="Ampliar aviso"
+                        onClick={e => {
+                          e.stopPropagation()
+                          setZoomBanner({
                             url: mediaUrl,
                             title: banner.title || biz.name,
                             subtitle: banner.subtitle || undefined,
                             isVideo,
-                          })}
+                          })
+                        }}
+                        className="absolute top-3 right-3 z-20 w-8 h-8 rounded-full bg-black/45 hover:bg-black/70 backdrop-blur-md text-white flex items-center justify-center transition cursor-pointer"
+                      >
+                        <Maximize2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+
+            {heroTotalSlides > 1 && (
+              <>
+                <button
+                  type="button"
+                  aria-label="Slide anterior"
+                  onClick={() => goToBanner(bannerIdx - 1)}
+                  className="absolute left-2.5 top-[150px] sm:top-[190px] -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-black/45 hover:bg-black/70 backdrop-blur-md text-white flex items-center justify-center transition cursor-pointer"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Siguiente slide"
+                  onClick={() => goToBanner(bannerIdx + 1)}
+                  className="absolute right-2.5 top-[150px] sm:top-[190px] -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-black/45 hover:bg-black/70 backdrop-blur-md text-white flex items-center justify-center transition cursor-pointer"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+
+                {/* Barra sutil de progreso (10s portada / 3s cada flyer) */}
+                <div className="h-[2.5px] w-full bg-[#0A1628]/8 overflow-hidden">
+                  {step === 'home' && !showWelcomeSplash && !zoomBanner && !carouselPaused ? (
+                    <div
+                      key={`hero-prog-${bannerIdx}-${heroTotalSlides}`}
+                      className="h-full"
+                      style={{
+                        background: `linear-gradient(90deg, ${primaryCol}, ${accentCol})`,
+                        animation: `splashBarFill ${bannerIdx === 0 ? 10 : 3}s linear forwards`,
+                      }}
+                    />
+                  ) : (
+                    <div
+                      className="h-full w-full opacity-40"
+                      style={{ backgroundColor: accentCol }}
+                    />
+                  )}
+                </div>
+
+                {/* Pie limpio para el flyer activo (sin tapar la imagen) */}
+                {bannerIdx > 0 && (() => {
+                  const activeFlyer = biz.banners[bannerIdx - 1]
+                  if (!activeFlyer || !(activeFlyer.tag || activeFlyer.title || activeFlyer.subtitle || activeFlyer.price)) {
+                    return null
+                  }
+                  return (
+                    <div className="px-4 py-3 sm:px-5 sm:py-3.5 bg-white/95 border-b border-[#0A1628]/6">
+                      {activeFlyer.tag && (
+                        <span
+                          className="inline-block px-2.5 py-0.5 text-[10px] font-bold rounded-full mb-1.5"
+                          style={{ backgroundColor: accentCol, color: accentTextCol }}
                         >
-                          {!isVideo && (
-                            <img
-                              src={mediaUrl}
-                              alt=""
-                              aria-hidden="true"
-                              className="absolute inset-0 w-full h-full object-cover scale-110 blur-2xl opacity-45 pointer-events-none"
-                            />
-                          )}
-                          {isVideo ? (
-                            <video
-                              src={mediaUrl}
-                              autoPlay
-                              muted
-                              loop
-                              playsInline
-                              controls={false}
-                              className="relative z-10 w-full h-full object-contain opacity-100"
-                            />
-                          ) : (
-                            <img
-                              src={mediaUrl}
-                              alt={banner.title || biz.name}
-                              className="relative z-10 w-full h-full object-contain opacity-100"
-                            />
-                          )}
-                          <button
-                            type="button"
-                            aria-label="Ampliar aviso"
-                            onClick={e => {
-                              e.stopPropagation()
-                              setZoomBanner({
-                                url: mediaUrl,
-                                title: banner.title || biz.name,
-                                subtitle: banner.subtitle || undefined,
-                                isVideo,
-                              })
-                            }}
-                            className="absolute top-3 right-3 z-20 w-8 h-8 rounded-full bg-black/45 hover:bg-black/70 backdrop-blur-md text-white flex items-center justify-center transition cursor-pointer"
-                          >
-                            <Maximize2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
+                          {activeFlyer.tag}
+                        </span>
                       )}
-                      {hasFooterText && (
-                        <div className="px-4 py-3 sm:px-5 sm:py-3.5 bg-white/95 border-t border-[#0A1628]/8">
-                          {banner.tag && (
-                            <span
-                              className="inline-block px-2.5 py-0.5 text-[10px] font-bold rounded-full mb-1.5"
-                              style={{ backgroundColor: accentCol, color: accentTextCol }}
-                            >
-                              {banner.tag}
-                            </span>
-                          )}
-                          {banner.title && (
-                            <h2 className="text-[#0A1628] font-bold text-base leading-snug whitespace-pre-line">{banner.title}</h2>
-                          )}
-                          {banner.subtitle && (
-                            <p className="text-[#5C6D85] text-xs mt-0.5 leading-relaxed">{banner.subtitle}</p>
-                          )}
-                          {banner.price && (
-                            <p className="font-bold text-sm mt-1 tabular-nums text-[#0A1628]">
-                              {banner.price}
-                            </p>
-                          )}
-                        </div>
+                      {activeFlyer.title && (
+                        <h2 className="text-[#0A1628] font-bold text-base leading-snug whitespace-pre-line">{activeFlyer.title}</h2>
+                      )}
+                      {activeFlyer.subtitle && (
+                        <p className="text-[#5C6D85] text-xs mt-0.5 leading-relaxed">{activeFlyer.subtitle}</p>
+                      )}
+                      {activeFlyer.price && (
+                        <p className="font-bold text-sm mt-1 tabular-nums text-[#0A1628]">
+                          {activeFlyer.price}
+                        </p>
                       )}
                     </div>
                   )
-                })}
-              </div>
+                })()}
 
-              {biz.banners.length > 1 && (
-                <>
-                  <button
-                    type="button"
-                    aria-label="Aviso anterior"
-                    onClick={() => goToBanner(bannerIdx - 1)}
-                    className="absolute left-2.5 top-[150px] sm:top-[190px] -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-black/45 hover:bg-black/70 backdrop-blur-md text-white flex items-center justify-center transition cursor-pointer"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Siguiente aviso"
-                    onClick={() => goToBanner(bannerIdx + 1)}
-                    className="absolute right-2.5 top-[150px] sm:top-[190px] -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-black/45 hover:bg-black/70 backdrop-blur-md text-white flex items-center justify-center transition cursor-pointer"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                  <div className="flex justify-center gap-1.5 py-2.5 bg-white/95 border-t border-[#0A1628]/5">
-                    {biz.banners.map((b, i) => (
-                      <button
-                        key={b.id || i}
-                        type="button"
-                        aria-label={`Ver aviso ${i + 1}`}
-                        onClick={() => goToBanner(i)}
-                        className="h-1.5 rounded-full transition-all cursor-pointer"
-                        style={{
-                          width: i === bannerIdx ? 20 : 6,
-                          backgroundColor: i === bannerIdx ? primaryCol : '#CBD5E1',
-                        }}
-                      />
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
-          </section>
-        )}
+                <div className="flex justify-center gap-1.5 py-2.5 bg-white/95">
+                  {Array.from({ length: heroTotalSlides }).map((_, i) => (
+                    <button
+                      key={i === 0 ? 'hero-cover-dot' : (biz.banners[i - 1]?.id || `banner-dot-${i}`)}
+                      type="button"
+                      aria-label={i === 0 ? 'Ver portada principal' : `Ver aviso ${i}`}
+                      onClick={() => goToBanner(i)}
+                      className="h-1.5 rounded-full transition-all cursor-pointer"
+                      style={{
+                        width: i === bannerIdx ? 22 : 6,
+                        backgroundColor: i === bannerIdx ? primaryCol : '#CBD5E1',
+                      }}
+                    />
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        </section>
 
         {/* Lightbox para ver flyers del carrusel en pantalla completa */}
         {zoomBanner && (
