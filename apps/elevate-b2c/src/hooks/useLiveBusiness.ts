@@ -129,6 +129,19 @@ export function useLiveBusiness(identifier: string = 'dary-lashes') {
           mediaType: (p.media_type || 'image') as 'image' | 'video',
           validUntil: p.valid_until || null,
           requiresIdVerification: Boolean(p.requires_id_verification),
+          promoType: (p.promo_type || 'discount') as any,
+          rulesConfig: (p.rules_config && typeof p.rules_config === 'object') ? {
+            requiredReferrals: p.rules_config.required_referrals ?? p.rules_config.requiredReferrals,
+            requiredVisits: p.rules_config.required_visits ?? p.rules_config.requiredVisits,
+            rewardType: p.rules_config.reward_type ?? p.rules_config.rewardType,
+            rewardValue: p.rules_config.reward_value ?? p.rules_config.rewardValue,
+            rewardServiceIds: p.rules_config.reward_service_ids ?? p.rules_config.rewardServiceIds,
+            rewardServiceNames: p.rules_config.reward_service_names ?? p.rules_config.rewardServiceNames,
+            rewardExpiryDays: p.rules_config.reward_expiry_days ?? p.rules_config.rewardExpiryDays,
+            friendBenefitLabel: p.rules_config.friend_benefit_label ?? p.rules_config.friendBenefitLabel,
+            discountPercent: p.rules_config.discount_percent ?? p.rules_config.discountPercent,
+            discountFixed: p.rules_config.discount_fixed ?? p.rules_config.discountFixed,
+          } : {},
           isActive: Boolean(p.is_active),
           sortOrder: Number(p.sort_order ?? 0),
           createdAt: p.created_at,
@@ -156,6 +169,7 @@ export function useLiveBusiness(identifier: string = 'dary-lashes') {
           price: b.price || '',
           imageUrl: b.imageUrl || theme.banner_url,
           mediaType: (b.mediaType || (b.imageUrl ? 'image' : theme.banner_media_type) || 'image') as 'image' | 'video',
+          linkedPromotionId: b.linkedPromotionId || b.linked_promotion_id || null,
         }))
 
         const fullBusiness: Business = {

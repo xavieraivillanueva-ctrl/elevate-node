@@ -16,6 +16,7 @@ import { BookingModeSelector } from '../components/BookingModeSelector'
 import { GroupBookingBuilder } from '../components/GroupBookingBuilder'
 import { ReviewsModal, PartialStars } from '../components/ReviewsModal'
 import { StudioWelcomeSplash } from '../components/StudioWelcomeSplash'
+import { PromoActionModal, type PromoRewardItem } from '../components/PromoActionModal'
 import { useBusinessReviews, formatRatingComma, formatRelativeDateEs, getAuthorInitials } from '../hooks/useBusinessReviews'
 import { useIOSInstallState } from '../hooks/useIOSInstallState'
 import { downloadAppointmentICS } from '../lib/calendarIcs'
@@ -28,11 +29,12 @@ import {
   type Business,
   type GroupBookingGuestInput,
   type PaymentCaptureMode,
+  type Promotion,
   type Service,
   type ServiceEligibility,
   type StaffMember,
 } from '../types'
-import { useBooking, type PromoVerificationPayload } from '../hooks/useBooking'
+import { useBooking, type PromoApplicationPayload, type PromoVerificationPayload } from '../hooks/useBooking'
 import { useLiveBusiness } from '../hooks/useLiveBusiness'
 import { useAvailability, getDaySchedule, registerWaitlist } from '../hooks/useAvailability'
 import { supabase, supabaseUrl, supabaseAnonKey } from '../lib/supabase'
@@ -298,7 +300,30 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   const [selectedTime, setSelectedTime] = useState<string | null>(null)
   const [bannerIdx, setBannerIdx] = useState(0)
   const [carouselPaused, setCarouselPaused] = useState(false)
-  const [zoomBanner, setZoomBanner] = useState<{ url: string; title: string; subtitle?: string; isVideo?: boolean } | null>(null)
+  const [zoomBanner, setZoomBanner] = useState<{
+    url: string
+    title: string
+    subtitle?: string
+    isVideo?: boolean
+    banner?: (typeof biz.banners)[number]
+  } | null>(null)
+  const [promoActionModal, setPromoActionModal] = useState<{
+    open: boolean
+    mode: 'referral' | 'loyalty'
+    promotion?: Promotion | null
+  } | null>(null)
+  const [availableRewards, setAvailableRewards] = useState<PromoRewardItem[]>([])
+  const [loyaltyProgress, setLoyaltyProgress] = useState<Array<{
+    promotion_id: string
+    title: string
+    required_visits: number
+    completed_visits: number
+    cycle_progress: number
+  }>>([])
+  const [selectedRewardId, setSelectedRewardId] = useState<string | null>(null)
+  const [selectedDirectPromoId, setSelectedDirectPromoId] = useState<string | null>(null)
+  const [referralCodeInput, setReferralCodeInput] = useState('')
+  const [claimedReferrerBanner, setClaimedReferrerBanner] = useState<string | null>(null)
   const bannerScrollRef = useRef<HTMLDivElement>(null)
   const heroTotalSlides = 1 + biz.banners.length
 
@@ -646,6 +671,133 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   }, [bizLoading, activePromotions.length, homeTab])
 
   const retouchModuleEnabled = biz.enabledModules?.retouchCycles !== false
+
+  // Load client promo wallet (available rewards, loyalty stamps, pending referral)
+  useEffect(() => {
+    if (!userId || !biz.id || !UUID_REGEX.test(biz.id)) return
+    let cancelled = false
+    supabase
+      .rpc('get_client_promo_wallet', {
+        p_business_id: biz.id,
+        p_client_phone: clientPhone.replace(/\D/g, '').slice(-10) || null,
+      })
+      .then(({ data, error }) => {
+        if (cancelled || error || !data?.ok) return
+        setAvailableRewards(Array.isArray(data.available_rewards) ? data.available_rewards : [])
+        setLoyaltyProgress(Array.isArray(data.loyalty_progress) ? data.loyalty_progress : [])
+        if (data.pending_referral?.code) {
+          setReferralCodeInput(prev => prev || String(data.pending_referral.code))
+          setClaimedReferrerBanner(
+            `Recomendada por ${data.pending_referral.referrer_name || 'tu amiga'} · Al completar tu cita sumas a su promoción.`
+          )
+        }
+      })
+    return () => { cancelled = true }
+  }, [userId, biz.id, clientPhone, step])
+
+  // Auto-claim ?ref=CODIGO saved before login redirect
+  useEffect(() => {
+    if (!userId || !biz.id || !UUID_REGEX.test(biz.id)) return
+    let pendingRef = ''
+    try {
+      pendingRef = (localStorage.getItem('elevate_b2c_pending_ref_code') || '').trim().toUpperCase()
+    } catch {
+      return
+    }
+    if (!pendingRef) return
+    supabase
+      .rpc('claim_referral_code', {
+        p_business_id: biz.id,
+        p_code: pendingRef,
+        p_client_phone: clientPhone.replace(/\D/g, '').slice(-10) || null,
+        p_client_name: (userName || clientName || '').trim() || null,
+      })
+      .then(({ data, error }) => {
+        try { localStorage.removeItem('elevate_b2c_pending_ref_code') } catch {}
+        if (!error && data?.ok) {
+          setReferralCodeInput(String(data.code || pendingRef))
+          const benefit = data.friend_benefit_label ? ` (${data.friend_benefit_label})` : ''
+          setClaimedReferrerBanner(
+            `Recomendada por ${data.referrer_name || 'tu amiga'}${benefit} · Al completar tu cita sumas a su promoción.`
+          )
+        }
+      })
+  }, [userId, biz.id, clientPhone, userName, clientName])
+
+  const buildPromoApplicationPayload = (): PromoApplicationPayload | undefined => {
+    const cleanRef = referralCodeInput.trim().toUpperCase() || null
+    const rewardId = selectedRewardId || null
+    const promotionId = !rewardId ? (selectedDirectPromoId || null) : null
+    if (!cleanRef && !rewardId && !promotionId) return undefined
+    return {
+      referralCode: cleanRef,
+      rewardId,
+      promotionId,
+    }
+  }
+
+  const handleActivatePromo = (promo: Promotion) => {
+    const pType = promo.promoType || 'discount'
+    const text = `${promo.title} ${promo.description || ''}`
+    if (pType === 'referral' || /recomend|referid|amiga|invita|trae/i.test(text)) {
+      setPromoActionModal({ open: true, mode: 'referral', promotion: promo })
+      return
+    }
+    if (pType === 'loyalty') {
+      setPromoActionModal({ open: true, mode: 'loyalty', promotion: promo })
+      return
+    }
+    if (!biz.isOpen) return
+    if (pType === 'birthday' || promo.requiresIdVerification || /cumple|birthday|ine/i.test(text)) {
+      setSelectedPromoIdKey(`promo:${promo.id}`)
+      setSelectedDirectPromoId(null)
+    } else {
+      setSelectedDirectPromoId(promo.id)
+    }
+    setStep('mode')
+  }
+
+  const handleActivateCarouselBanner = (banner: (typeof biz.banners)[number], bannerIdxOffset: number) => {
+    // 1. Explicit link configured by partner in B2B
+    if (banner.linkedPromotionId) {
+      const explicit = activePromotions.find(p => p.id === banner.linkedPromotionId)
+      if (explicit) {
+        handleActivatePromo(explicit)
+        return
+      }
+    }
+    // 2. Smart keyword auto-detection fallback
+    const hay = `${banner.title || ''} ${banner.subtitle || ''} ${banner.tag || ''}`
+    if (/recomend|referid|amiga|invita|trae/i.test(hay)) {
+      const matched = activePromotions.find(p => p.promoType === 'referral' || /recomend|referid|amiga/i.test(p.title))
+      setPromoActionModal({ open: true, mode: 'referral', promotion: matched || null })
+      return
+    }
+    if (/lealtad|sellos|frecuente/i.test(hay)) {
+      const matched = activePromotions.find(p => p.promoType === 'loyalty')
+      if (matched) {
+        setPromoActionModal({ open: true, mode: 'loyalty', promotion: matched })
+        return
+      }
+    }
+    if (/cumple|birthday|ine/i.test(hay)) {
+      if (!biz.isOpen) return
+      const matchedPromo = activePromotions.find(p => p.promoType === 'birthday' || p.requiresIdVerification || /cumple|birthday/i.test(p.title))
+      setSelectedPromoIdKey(matchedPromo ? `promo:${matchedPromo.id}` : `banner:${bannerIdxOffset}`)
+      setSelectedDirectPromoId(null)
+      setStep('mode')
+      return
+    }
+    // 3. Any matching active promo or jump straight to Promociones tab / booking
+    if (activePromotions.length > 0) {
+      setHomeTab('promociones')
+      window.setTimeout(() => {
+        document.getElementById('b2c-promociones-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }, 60)
+    } else if (biz.isOpen) {
+      setStep('mode')
+    }
+  }
 
   const idVerificationPromos = useMemo(() => {
     const items: Array<{ key: string; promotionId: string | null; label: string; subtitle: string }> = []
@@ -1007,6 +1159,8 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
     setUploadedPromoIdPath(null)
     setPromoIdError(null)
     setUploadingPromoId(false)
+    setSelectedRewardId(null)
+    setSelectedDirectPromoId(null)
     resetBooking2()
   }
 
@@ -1091,6 +1245,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
 
     const promoRes = await resolvePromoVerificationPayload()
     if (!promoRes.ok) return
+    const promoApp = buildPromoApplicationPayload()
 
     if (bookingMode === 'group') {
       const res = await insertGroupAppointment({
@@ -1103,6 +1258,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
         paymentMode: 'venue',
         guests: groupGuests,
         promoVerification: promoRes.payload,
+        promoApplication: promoApp,
       })
       if (res) {
         setConfirmedMethodLabel(`Cita de grupo (${res.groupSize}) · Pago al asistir`)
@@ -1128,6 +1284,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
       remainingBalance: selectedService!.price,
       paymentStatus: 'en_local',
       promoVerification: promoRes.payload,
+      promoApplication: promoApp,
     })
     if (token) {
       setConfirmedMethodLabel('Pago al asistir')
@@ -1188,6 +1345,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
 
       const promoRes = await resolvePromoVerificationPayload()
       if (!promoRes.ok) return
+      const promoApp = buildPromoApplicationPayload()
 
       if (bookingMode === 'group') {
         const res = await insertGroupAppointment({
@@ -1202,6 +1360,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
           speiOption: effectiveSpeiPlan,
           speiReceiptUrl: uploadedReceiptUrl,
           promoVerification: promoRes.payload,
+          promoApplication: promoApp,
         })
         if (res) {
           setConfirmedMethodLabel(
@@ -1239,6 +1398,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
         speiReceiptUrl: uploadedReceiptUrl,
         speiHoldExpiresAt: holdExpires,
         promoVerification: promoRes.payload,
+        promoApplication: promoApp,
       })
 
       if (token) {
@@ -2365,6 +2525,80 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                 </div>
               )}
 
+              {/* Premios desbloqueados y código de referida */}
+              {(availableRewards.length > 0 || claimedReferrerBanner || activePromotions.some(p => p.promoType === 'referral')) && (
+                <div className="glass-card-light rounded-2xl p-4 space-y-2.5 border border-[#D8B25A]/30">
+                  {availableRewards.length > 0 && (
+                    <div className="space-y-2">
+                      <p className="text-xs font-bold text-emerald-800 flex items-center gap-1.5">
+                        <Gift className="w-4 h-4 text-emerald-600" />
+                        <span>¡Tienes {availableRewards.length} premio{availableRewards.length === 1 ? '' : 's'} disponible{availableRewards.length === 1 ? '' : 's'}!</span>
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedRewardId(null)}
+                          className={`px-3 py-1.5 rounded-full text-[11px] font-bold border cursor-pointer ${
+                            !selectedRewardId
+                              ? 'bg-[#0A1628] text-white border-[#0A1628]'
+                              : 'bg-white text-[#5C6D85] border-[#0A1628]/15'
+                          }`}
+                        >
+                          Sin premio
+                        </button>
+                        {availableRewards.map(rw => (
+                          <button
+                            key={rw.id}
+                            type="button"
+                            onClick={() => setSelectedRewardId(rw.id)}
+                            className={`px-3 py-1.5 rounded-full text-[11px] font-bold border cursor-pointer ${
+                              selectedRewardId === rw.id
+                                ? 'bg-emerald-600 text-white border-emerald-600'
+                                : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                            }`}
+                          >
+                            {rw.reward_title}
+                            {rw.reward_type === 'free_service'
+                              ? ' (Gratis)'
+                              : rw.reward_type === 'percent'
+                                ? ` (-${rw.reward_value}%)`
+                                : ` (-$${rw.reward_value})`}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {claimedReferrerBanner && (
+                    <div className="px-3 py-2 rounded-xl bg-fuchsia-50 border border-fuchsia-200 text-[11px] font-semibold text-fuchsia-900">
+                      {claimedReferrerBanner}
+                    </div>
+                  )}
+
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={referralCodeInput}
+                      onChange={e => setReferralCodeInput(e.target.value.toUpperCase())}
+                      placeholder="¿Te recomendó una amiga? Código (ej. DARY-8K2P)"
+                      className="flex-1 glass-input-light rounded-xl px-3 py-2 text-xs text-[#0A1628] font-mono uppercase outline-none"
+                    />
+                    {referralCodeInput.trim() && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReferralCodeInput('')
+                          setClaimedReferrerBanner(null)
+                        }}
+                        className="px-2.5 py-2 rounded-xl text-[11px] font-semibold text-[#5C6D85] hover:text-[#0A1628] cursor-pointer"
+                      >
+                        Quitar
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {/* Promoción de cumpleaños / con validación privada de identificación */}
               {idVerificationPromos.length > 0 && (
                 <div className="glass-card-light rounded-2xl p-4 space-y-3 border border-[#D8B25A]/35">
@@ -2830,6 +3064,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                         stripeSessionId: paymentIntentId,
                         manageToken: pendingManageToken,
                         promoVerification: promoRes.ok ? promoRes.payload : undefined,
+                        promoApplication: buildPromoApplicationPayload(),
                       })
                       if (token) {
                         setConfirmedMethodLabel(
@@ -3287,24 +3522,16 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                 </div>
               </div>
 
-              {/* Slides 1..N: Flyers del Carrusel */}
-              {biz.banners.map((banner) => {
+              {/* Slides 1..N: Flyers del Carrusel (clic para hacer válida la promoción) */}
+              {biz.banners.map((banner, bIdx) => {
                 const mediaUrl = banner.imageUrl || biz.bannerUrl
                 const isVideo = banner.mediaType === 'video' || (!banner.imageUrl && biz.bannerMediaType === 'video')
                 return (
                   <div
                     key={banner.id}
-                    className="snap-start shrink-0 w-full relative h-[300px] sm:h-[380px] overflow-hidden flex items-center justify-center cursor-zoom-in"
+                    className="snap-start shrink-0 w-full relative h-[300px] sm:h-[380px] overflow-hidden flex items-center justify-center cursor-pointer"
                     style={{ backgroundColor: primaryCol }}
-                    onClick={() => {
-                      if (!mediaUrl) return
-                      setZoomBanner({
-                        url: mediaUrl,
-                        title: banner.title || biz.name,
-                        subtitle: banner.subtitle || undefined,
-                        isVideo,
-                      })
-                    }}
+                    onClick={() => handleActivateCarouselBanner(banner, bIdx)}
                   >
                     {mediaUrl && !isVideo && (
                       <img
@@ -3344,6 +3571,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                             title: banner.title || biz.name,
                             subtitle: banner.subtitle || undefined,
                             isVideo,
+                            banner,
                           })
                         }}
                         className="absolute top-3 right-3 z-20 w-8 h-8 rounded-full bg-black/45 hover:bg-black/70 backdrop-blur-md text-white flex items-center justify-center transition cursor-pointer"
@@ -3421,6 +3649,14 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                           {activeFlyer.price}
                         </p>
                       )}
+                      <button
+                        type="button"
+                        onClick={() => handleActivateCarouselBanner(activeFlyer, bannerIdx - 1)}
+                        className="mt-2.5 w-full py-2 px-3 rounded-xl bg-[#0A1628] hover:opacity-95 text-[#F4D584] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition"
+                      >
+                        <Gift className="w-3.5 h-3.5" />
+                        <span>Hacer válida esta promoción →</span>
+                      </button>
                     </div>
                   )
                 })()}
@@ -3480,6 +3716,20 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                   {zoomBanner.title && <p className="text-white font-bold text-base">{zoomBanner.title}</p>}
                   {zoomBanner.subtitle && <p className="text-white/80 text-xs mt-0.5">{zoomBanner.subtitle}</p>}
                 </div>
+              )}
+              {zoomBanner.banner && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const b = zoomBanner.banner!
+                    setZoomBanner(null)
+                    handleActivateCarouselBanner(b, Math.max(0, biz.banners.indexOf(b)))
+                  }}
+                  className="px-5 py-2.5 rounded-xl bg-[#D8B25A] hover:bg-[#E5C470] text-[#0A1628] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Gift className="w-4 h-4" />
+                  <span>Hacer válida esta promoción →</span>
+                </button>
               )}
             </div>
           </div>
@@ -3585,7 +3835,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
 
         {/* Pestaña dedicada: Promociones activas */}
         {activePromotions.length > 0 && homeTab === 'promociones' && (
-          <section className="glass-card-light rounded-3xl p-5 space-y-3">
+          <section id="b2c-promociones-section" className="glass-card-light rounded-3xl p-5 space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-bold text-[#0A1628] uppercase tracking-wider flex items-center gap-1.5">
                 <Tag className="w-3.5 h-3.5 text-[#C89624]" />
@@ -3597,14 +3847,8 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
               {activePromotions.map(promo => (
                 <div
                   key={promo.id}
-                  onClick={() => {
-                    if (!biz.isOpen) return
-                    if (idVerificationPromos.some(p => p.key === `promo:${promo.id}`)) {
-                      setSelectedPromoIdKey(`promo:${promo.id}`)
-                    }
-                    setStep('mode')
-                  }}
-                  className={`rounded-2xl border border-[#0A1628]/10 bg-white/85 overflow-hidden transition shadow-sm ${biz.isOpen ? 'cursor-pointer hover:border-[#0A1628]/30' : 'opacity-70 cursor-not-allowed'}`}
+                  onClick={() => handleActivatePromo(promo)}
+                  className={`rounded-2xl border border-[#0A1628]/10 bg-white/85 overflow-hidden transition shadow-sm ${biz.isOpen || promo.promoType === 'referral' || promo.promoType === 'loyalty' ? 'cursor-pointer hover:border-[#0A1628]/30' : 'opacity-70 cursor-not-allowed'}`}
                 >
                   {promo.mediaUrl && (
                     <div className="h-36 w-full overflow-hidden bg-slate-900">
@@ -4030,6 +4274,29 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
       </main>
       {expressModalEl}
       {reviewsModalEl}
+      {promoActionModal?.open && (
+        <PromoActionModal
+          open={promoActionModal.open}
+          mode={promoActionModal.mode}
+          businessId={biz.id}
+          businessSlug={biz.slug}
+          businessName={biz.name}
+          promotion={promoActionModal.promotion}
+          loyaltyCompletedVisits={loyaltyProgress[0]?.completed_visits || 0}
+          loyaltyRequiredVisits={loyaltyProgress[0]?.required_visits || promoActionModal.promotion?.rulesConfig?.requiredVisits || 5}
+          userId={userId}
+          onClose={() => setPromoActionModal(null)}
+          onUseReward={rwId => {
+            if (rwId) setSelectedRewardId(rwId)
+            setPromoActionModal(null)
+            if (biz.isOpen) setStep('mode')
+          }}
+          onBookNow={() => {
+            setPromoActionModal(null)
+            if (biz.isOpen) setStep('mode')
+          }}
+        />
+      )}
       {showWelcomeSplash && !bizLoading && biz.name && (
         <StudioWelcomeSplash
           slug={biz.slug}

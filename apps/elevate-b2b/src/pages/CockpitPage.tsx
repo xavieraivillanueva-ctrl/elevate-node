@@ -285,6 +285,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   const [newBannerSubtitle, setNewBannerSubtitle] = useState('')
   const [newBannerTag, setNewBannerTag] = useState('')
   const [newBannerPrice, setNewBannerPrice] = useState('')
+  const [newBannerLinkedPromoId, setNewBannerLinkedPromoId] = useState('')
   const [newBannerMediaUrl, setNewBannerMediaUrl] = useState('')
   const [newBannerMediaType, setNewBannerMediaType] = useState<MediaType>('image')
   const newBannerFileRef = useRef<HTMLInputElement>(null)
@@ -401,6 +402,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   const [editBannerSubtitle, setEditBannerSubtitle] = useState('')
   const [editBannerTag, setEditBannerTag] = useState('')
   const [editBannerPrice, setEditBannerPrice] = useState('')
+  const [editBannerLinkedPromoId, setEditBannerLinkedPromoId] = useState('')
   const [selectedSvcCategoryFilter, setSelectedSvcCategoryFilter] = useState<string>('all')
   const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null)
   const [tempCategory, setTempCategory] = useState<string>('')
@@ -570,6 +572,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
       imageUrl: newBannerMediaUrl || undefined,
       mediaType: newBannerMediaType,
       bgStyle: 'gold',
+      linkedPromotionId: newBannerLinkedPromoId || null,
     }
     const next = [...storefrontBanners, newB]
     setStorefrontBanners(next)
@@ -577,6 +580,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     setNewBannerSubtitle('')
     setNewBannerTag('')
     setNewBannerPrice('')
+    setNewBannerLinkedPromoId('')
     setNewBannerMediaUrl('')
     setNewBannerMediaType('image')
     setShowAddBanner(false)
@@ -591,6 +595,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     setEditBannerSubtitle(b.subtitle || '')
     setEditBannerTag(b.tag || '')
     setEditBannerPrice(b.price || '')
+    setEditBannerLinkedPromoId(b.linkedPromotionId || '')
   }
 
   const handleSaveEditBanner = async () => {
@@ -604,6 +609,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             subtitle: editBannerSubtitle.trim(),
             tag: editBannerTag.trim() || undefined,
             price: editBannerPrice.trim() || undefined,
+            linkedPromotionId: editBannerLinkedPromoId || null,
           }
         : b
     )
@@ -2803,6 +2809,19 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                         className="w-full glass-input rounded-lg px-3 py-2 text-xs"
                       />
                     </div>
+                    <div className="sm:col-span-2">
+                      <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">Al tocar este aviso en la portada, abrir promoción:</label>
+                      <select
+                        value={newBannerLinkedPromoId}
+                        onChange={e => setNewBannerLinkedPromoId(e.target.value)}
+                        className="w-full glass-input rounded-lg px-3 py-2 text-xs"
+                      >
+                        <option value="">Detección automática (recomendado)</option>
+                        {promotions.map(pr => (
+                          <option key={pr.id} value={pr.id}>{pr.title}</option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-3 pt-1">
                     <input
@@ -2883,6 +2902,19 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                               onChange={e => setEditBannerPrice(e.target.value)}
                               className="glass-input rounded-lg px-2.5 py-1.5 text-xs"
                             />
+                            <div className="sm:col-span-2">
+                              <label className="text-[10px] font-medium text-[#9AA3B8] block mb-1">Al tocar este aviso, abrir promoción:</label>
+                              <select
+                                value={editBannerLinkedPromoId}
+                                onChange={e => setEditBannerLinkedPromoId(e.target.value)}
+                                className="w-full glass-input rounded-lg px-2.5 py-1.5 text-xs"
+                              >
+                                <option value="">Detección automática (recomendado)</option>
+                                {promotions.map(pr => (
+                                  <option key={pr.id} value={pr.id}>{pr.title}</option>
+                                ))}
+                              </select>
+                            </div>
                           </div>
                           <div className="flex items-center justify-end gap-1.5">
                             <button
@@ -3005,6 +3037,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 <Suspense fallback={<div className="p-6 text-center text-xs text-[#8B93A7]">Cargando promociones...</div>}>
                   <PromotionsSection
                     businessId={business?.id}
+                    services={dbServices.map(s => ({ id: s.id, name: s.name, price: s.price }))}
                     personality={personality}
                     isDemoMode={isDemoMode}
                     onPromotionsChanged={() => void refetchPromotions()}

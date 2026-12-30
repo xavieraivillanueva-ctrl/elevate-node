@@ -65,6 +65,8 @@ export interface B2BAppointment {
   promoIdDocumentPath?: string | null
   promoVerificationStatus: 'none' | 'pending' | 'verified' | 'rejected'
   promoVerifiedAt?: string | null
+  promoDiscountAmount?: number
+  referralCodeUsed?: string | null
   paymentStatus: ExtendedPaymentStatus
   status: B2BAppointmentStatus
   createdAt: string
@@ -110,6 +112,7 @@ export function useManageAgenda(businessId?: string) {
             final_payment_status, final_payment_method, final_spei_receipt_url, final_amount_paid,
             noshow_auto_captured_at, is_walk_in,
             promotion_id, promo_label, promo_id_document_path, promo_verification_status, promo_verified_at,
+            promo_discount_amount, referral_code_used,
             payment_status, status, created_at,
             services ( name, duration_minutes, buffer_minutes ),
             staff_specialists ( name )
@@ -186,6 +189,8 @@ export function useManageAgenda(businessId?: string) {
           promoIdDocumentPath: a.promo_id_document_path || null,
           promoVerificationStatus: (a.promo_verification_status || 'none') as 'none' | 'pending' | 'verified' | 'rejected',
           promoVerifiedAt: a.promo_verified_at || null,
+          promoDiscountAmount: Number(a.promo_discount_amount || 0),
+          referralCodeUsed: a.referral_code_used || null,
           paymentStatus: (a.payment_status || 'pendiente') as ExtendedPaymentStatus,
           status: (a.status || 'confirmada') as B2BAppointmentStatus,
           createdAt: a.created_at,

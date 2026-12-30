@@ -15,6 +15,7 @@ export interface PromoBanner {
   imageUrl?: string
   mediaType?: MediaType
   bgStyle?: 'gold' | 'navy' | 'teal'
+  linkedPromotionId?: string | null
 }
 
 export interface BusinessConfig {

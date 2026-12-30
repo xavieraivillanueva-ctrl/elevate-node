@@ -290,6 +290,21 @@ export const DEFAULT_WORKING_HOURS: WorkingHours = {
   sun: { active: false, start: '10:00', end: '15:00' },
 };
 
+export type PromoType = 'discount' | 'referral' | 'birthday' | 'loyalty' | 'first_visit';
+
+export interface PromoRulesConfig {
+  requiredReferrals?: number;
+  requiredVisits?: number;
+  rewardType?: 'free_service' | 'percent' | 'fixed';
+  rewardValue?: number;
+  rewardServiceIds?: string[];
+  rewardServiceNames?: string[];
+  rewardExpiryDays?: number | null;
+  friendBenefitLabel?: string;
+  discountPercent?: number;
+  discountFixed?: number;
+}
+
 export interface Promotion {
   id: string;
   businessId: string;
@@ -301,6 +316,8 @@ export interface Promotion {
   mediaType: MediaType;
   validUntil?: string | null;
   requiresIdVerification?: boolean;
+  promoType?: PromoType;
+  rulesConfig?: PromoRulesConfig;
   isActive: boolean;
   sortOrder: number;
   createdAt?: string;
@@ -382,6 +399,7 @@ export interface Banner {
   imageUrl?: string;
   mediaType?: MediaType;
   bgStyle: 'gold' | 'navy' | 'teal';
+  linkedPromotionId?: string | null;
 }
 
 export interface ServiceMediaItem {

@@ -4,15 +4,30 @@ import { useManagePromotions } from '../hooks/useManagePromotions'
 import { useStorageUpload } from '../hooks/useStorageUpload'
 import { isVideoFile } from '../lib/mediaUtils'
 import { ImageCropEditorModal } from './ImageCropEditorModal'
-import type { MediaType } from '../types'
+import type { MediaType, PromoRulesConfig, PromoType } from '../types'
 import type { VerticalPersonality } from '../data/verticalPersonalities'
 
 interface PromotionsSectionProps {
   businessId?: string
+  services?: Array<{ id: string; name: string; price: number }>
   personality: VerticalPersonality
   isDemoMode?: boolean
   onPromotionsChanged?: () => void
 }
+
+const PROMO_TEMPLATES: Array<{
+  id: PromoType
+  emoji: string
+  label: string
+  shortDesc: string
+  badgeCls: string
+}> = [
+  { id: 'referral',    emoji: '🤝', label: 'Trae amigas y gana',    shortDesc: 'Link/código único para compartir en WhatsApp', badgeCls: 'bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-400/35' },
+  { id: 'birthday',    emoji: '🎂', label: 'Cumpleañeras (INE)',     shortDesc: 'Pide foto privada de identificación oficial', badgeCls: 'bg-sky-500/15 text-sky-300 border-sky-400/35' },
+  { id: 'loyalty',     emoji: '⭐', label: 'Tarjeta de lealtad',     shortDesc: 'Suma sellos automáticos por cada visita',     badgeCls: 'bg-amber-500/15 text-amber-300 border-amber-400/35' },
+  { id: 'first_visit', emoji: '👋', label: '1ra visita (Nuevas)',    shortDesc: 'Descuento exclusivo para clientas nuevas',    badgeCls: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35' },
+  { id: 'discount',    emoji: '🏷️', label: 'Precio especial',        shortDesc: 'Descuento directo o paquete con vigencia',    badgeCls: 'bg-[#D8B25A]/15 text-[#F4D584] border-[#D8B25A]/35' },
+]
 
 type DurationPreset = '7d' | '15d' | '30d' | 'custom' | 'none'
 
@@ -33,6 +48,7 @@ function getTodayMxIso(): string {
 
 export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
   businessId,
+  services = [],
   personality,
   isDemoMode = false,
   onPromotionsChanged,
@@ -43,6 +59,7 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
 
   const [showForm, setShowForm] = useState(false)
   const [editingPromoId, setEditingPromoId] = useState<string | null>(null)
+  const [promoType, setPromoType] = useState<PromoType>('referral')
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [promoPrice, setPromoPrice] = useState('')
@@ -50,7 +67,15 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
   const [durationPreset, setDurationPreset] = useState<DurationPreset>('15d')
   const [validUntil, setValidUntil] = useState(() => addDaysIso(15))
   const [requiresIdVerification, setRequiresIdVerification] = useState(false)
-  const [idFlagTouched, setIdFlagTouched] = useState(false)
+  const [requiredReferrals, setRequiredReferrals] = useState(3)
+  const [requiredVisits, setRequiredVisits] = useState(5)
+  const [rewardType, setRewardType] = useState<'free_service' | 'percent' | 'fixed'>('free_service')
+  const [rewardValue, setRewardValue] = useState('100')
+  const [rewardServiceId, setRewardServiceId] = useState('')
+  const [rewardExpiryDays, setRewardExpiryDays] = useState('60')
+  const [friendBenefitLabel, setFriendBenefitLabel] = useState('')
+  const [discountPercent, setDiscountPercent] = useState('')
+  const [discountFixed, setDiscountFixed] = useState('')
   const [mediaUrl, setMediaUrl] = useState('')
   const [mediaType, setMediaType] = useState<MediaType>('image')
   const [demoNotice, setDemoNotice] = useState<string | null>(null)
@@ -58,8 +83,42 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
   const fileRef = useRef<HTMLInputElement>(null)
   const todayMx = useMemo(() => getTodayMxIso(), [])
 
+  const applyTemplateDefaults = (nextType: PromoType) => {
+    setPromoType(nextType)
+    if (nextType === 'birthday') {
+      setRequiresIdVerification(true)
+      if (!title.trim()) setTitle('Promoción de cumpleaños')
+      if (!discountLabel.trim()) setDiscountLabel('Presenta tu INE')
+    } else if (nextType === 'referral') {
+      setRequiresIdVerification(false)
+      setRequiredReferrals(prev => prev || 3)
+      setRewardType('free_service')
+      setRewardValue('100')
+      setRewardExpiryDays('60')
+      if (!title.trim()) setTitle('Tus recomendadas valen · 3 amigas = Retoque gratis')
+      if (!discountLabel.trim()) setDiscountLabel('3 referidas = Gratis')
+      setDurationPreset('none')
+      setValidUntil('')
+    } else if (nextType === 'loyalty') {
+      setRequiresIdVerification(false)
+      setRequiredVisits(prev => prev || 5)
+      setRewardType('free_service')
+      setRewardValue('100')
+      if (!title.trim()) setTitle('Tarjeta de lealtad · 5 visitas = Premio')
+      if (!discountLabel.trim()) setDiscountLabel('5 sellos')
+      setDurationPreset('none')
+      setValidUntil('')
+    } else if (nextType === 'first_visit') {
+      setRequiresIdVerification(false)
+      if (!discountLabel.trim()) setDiscountLabel('1ra visita')
+    } else {
+      setRequiresIdVerification(false)
+    }
+  }
+
   const resetForm = () => {
     setEditingPromoId(null)
+    setPromoType('referral')
     setTitle('')
     setDescription('')
     setPromoPrice('')
@@ -67,7 +126,15 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
     setDurationPreset('15d')
     setValidUntil(addDaysIso(15))
     setRequiresIdVerification(false)
-    setIdFlagTouched(false)
+    setRequiredReferrals(3)
+    setRequiredVisits(5)
+    setRewardType('free_service')
+    setRewardValue('100')
+    setRewardServiceId('')
+    setRewardExpiryDays('60')
+    setFriendBenefitLabel('')
+    setDiscountPercent('')
+    setDiscountFixed('')
     setMediaUrl('')
     setMediaType('image')
     setShowForm(false)
@@ -75,7 +142,9 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
 
   const startEdit = (p: (typeof promotions)[number]) => {
     if (guardDemo()) return
+    const rc = p.rulesConfig || {}
     setEditingPromoId(p.id)
+    setPromoType((p.promoType || 'discount') as PromoType)
     setTitle(p.title)
     setDescription(p.description || '')
     setPromoPrice(p.promoPrice !== null && p.promoPrice !== undefined ? String(p.promoPrice) : '')
@@ -90,7 +159,15 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
     setMediaUrl(p.mediaUrl || '')
     setMediaType(p.mediaType || 'image')
     setRequiresIdVerification(Boolean(p.requiresIdVerification))
-    setIdFlagTouched(true)
+    setRequiredReferrals(Number(rc.requiredReferrals || 3))
+    setRequiredVisits(Number(rc.requiredVisits || 5))
+    setRewardType(rc.rewardType || 'free_service')
+    setRewardValue(String(rc.rewardValue ?? 100))
+    setRewardServiceId(rc.rewardServiceIds?.[0] || '')
+    setRewardExpiryDays(String(rc.rewardExpiryDays ?? 60))
+    setFriendBenefitLabel(rc.friendBenefitLabel || '')
+    setDiscountPercent(rc.discountPercent !== undefined ? String(rc.discountPercent) : '')
+    setDiscountFixed(rc.discountFixed !== undefined ? String(rc.discountFixed) : '')
     setShowForm(true)
   }
 
@@ -133,6 +210,32 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
     e.preventDefault()
     if (guardDemo() || !title.trim()) return
     const parsedPrice = promoPrice.trim() !== '' ? Number(promoPrice) : null
+    const selectedSvc = services.find(s => s.id === rewardServiceId)
+    const rulesConfig: PromoRulesConfig = {}
+    if (promoType === 'referral') {
+      rulesConfig.requiredReferrals = Math.max(1, Number(requiredReferrals) || 3)
+      rulesConfig.rewardType = rewardType
+      rulesConfig.rewardValue = rewardType === 'free_service' ? 100 : Math.max(1, Number(rewardValue) || 100)
+      rulesConfig.rewardExpiryDays = Math.max(7, Number(rewardExpiryDays) || 60)
+      if (selectedSvc) {
+        rulesConfig.rewardServiceIds = [selectedSvc.id]
+        rulesConfig.rewardServiceNames = [selectedSvc.name]
+      }
+      if (friendBenefitLabel.trim()) rulesConfig.friendBenefitLabel = friendBenefitLabel.trim()
+    } else if (promoType === 'loyalty') {
+      rulesConfig.requiredVisits = Math.max(2, Number(requiredVisits) || 5)
+      rulesConfig.rewardType = rewardType
+      rulesConfig.rewardValue = rewardType === 'free_service' ? 100 : Math.max(1, Number(rewardValue) || 100)
+      rulesConfig.rewardExpiryDays = Math.max(7, Number(rewardExpiryDays) || 60)
+      if (selectedSvc) {
+        rulesConfig.rewardServiceIds = [selectedSvc.id]
+        rulesConfig.rewardServiceNames = [selectedSvc.name]
+      }
+    } else if (promoType === 'first_visit' || promoType === 'discount') {
+      if (discountPercent.trim() !== '') rulesConfig.discountPercent = Math.min(100, Math.max(1, Number(discountPercent)))
+      if (discountFixed.trim() !== '') rulesConfig.discountFixed = Math.max(1, Number(discountFixed))
+    }
+
     const ok = editingPromoId
       ? await updatePromotion(editingPromoId, {
           title,
@@ -142,7 +245,9 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
           mediaUrl: mediaUrl || null,
           mediaType,
           validUntil: validUntil || null,
-          requiresIdVerification,
+          requiresIdVerification: promoType === 'birthday' ? true : requiresIdVerification,
+          promoType,
+          rulesConfig,
         })
       : await createPromotion({
           title,
@@ -152,7 +257,9 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
           mediaUrl: mediaUrl || undefined,
           mediaType,
           validUntil: validUntil || null,
-          requiresIdVerification,
+          requiresIdVerification: promoType === 'birthday' ? true : requiresIdVerification,
+          promoType,
+          rulesConfig,
         })
     if (ok) {
       resetForm()
@@ -200,7 +307,7 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
         <form onSubmit={handleSubmit} className="glass-subcard rounded-2xl p-4 space-y-3 border border-[#D8B25A]/30">
           <div className="flex items-center justify-between gap-2">
             <h4 className="text-xs font-bold text-[#E8C875]">
-              {editingPromoId ? 'Editar promoción' : 'Nueva promoción'}
+              {editingPromoId ? 'Editar promoción' : 'Elige una plantilla inteligente'}
             </h4>
             <button
               type="button"
@@ -211,6 +318,174 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
+
+          {/* Selector de 5 plantillas */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            {PROMO_TEMPLATES.map(tpl => {
+              const active = promoType === tpl.id
+              return (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  onClick={() => applyTemplateDefaults(tpl.id)}
+                  className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
+                    active
+                      ? 'bg-[#D8B25A]/15 border-[#D8B25A] text-white'
+                      : 'bg-white/[0.03] border-white/10 text-[#C7CFDF] hover:border-white/25'
+                  }`}
+                >
+                  <p className="text-xs font-bold flex items-center gap-1.5">
+                    <span>{tpl.emoji}</span>
+                    <span className="truncate">{tpl.label}</span>
+                  </p>
+                  <p className="text-[10px] text-[#8B93A7] mt-0.5 leading-snug">{tpl.shortDesc}</p>
+                </button>
+              )
+            })}
+          </div>
+
+          {/* Configuración automática según plantilla */}
+          {(promoType === 'referral' || promoType === 'loyalty') && (
+            <div className="rounded-xl bg-white/[0.03] border border-[#D8B25A]/25 p-3 space-y-2.5">
+              <p className="text-[11px] font-bold text-[#F4D584]">
+                {promoType === 'referral'
+                  ? 'Regla automática de referidas (solo cuenta cuando la amiga completa su cita)'
+                  : 'Regla automática de tarjeta de lealtad (se sella al marcar la cita como completada)'}
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {promoType === 'referral' ? (
+                  <div>
+                    <label className="text-[10px] text-[#9AA3B8] block mb-1">Amigas nuevas requeridas</label>
+                    <select
+                      value={requiredReferrals}
+                      onChange={e => setRequiredReferrals(Number(e.target.value))}
+                      className="w-full glass-input rounded-lg px-2.5 py-2 text-xs"
+                    >
+                      {[1, 2, 3, 4, 5].map(n => (
+                        <option key={n} value={n}>{n} {n === 1 ? 'clienta nueva' : 'clientas nuevas'}</option>
+                      ))}
+                    </select>
+                  </div>
+                ) : (
+                  <div>
+                    <label className="text-[10px] text-[#9AA3B8] block mb-1">Visitas para desbloquear premio</label>
+                    <select
+                      value={requiredVisits}
+                      onChange={e => setRequiredVisits(Number(e.target.value))}
+                      className="w-full glass-input rounded-lg px-2.5 py-2 text-xs"
+                    >
+                      {[3, 4, 5, 6, 8, 10].map(n => (
+                        <option key={n} value={n}>{n} visitas completadas</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <div>
+                  <label className="text-[10px] text-[#9AA3B8] block mb-1">Premio automático</label>
+                  <select
+                    value={rewardType}
+                    onChange={e => setRewardType(e.target.value as 'free_service' | 'percent' | 'fixed')}
+                    className="w-full glass-input rounded-lg px-2.5 py-2 text-xs"
+                  >
+                    <option value="free_service">Servicio gratis (100%)</option>
+                    <option value="percent">% de descuento</option>
+                    <option value="fixed">$ MXN de descuento</option>
+                  </select>
+                </div>
+
+                {rewardType !== 'free_service' && (
+                  <div>
+                    <label className="text-[10px] text-[#9AA3B8] block mb-1">
+                      {rewardType === 'percent' ? 'Porcentaje (%)' : 'Monto ($ MXN)'}
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={rewardType === 'percent' ? 100 : undefined}
+                      value={rewardValue}
+                      onChange={e => setRewardValue(e.target.value)}
+                      className="w-full glass-input rounded-lg px-2.5 py-2 text-xs"
+                    />
+                  </div>
+                )}
+
+                {services.length > 0 && (
+                  <div>
+                    <label className="text-[10px] text-[#9AA3B8] block mb-1">Aplica en servicio (opcional)</label>
+                    <select
+                      value={rewardServiceId}
+                      onChange={e => setRewardServiceId(e.target.value)}
+                      className="w-full glass-input rounded-lg px-2.5 py-2 text-xs"
+                    >
+                      <option value="">Cualquier servicio</option>
+                      {services.map(s => (
+                        <option key={s.id} value={s.id}>{s.name} (${s.price})</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <div>
+                  <label className="text-[10px] text-[#9AA3B8] block mb-1">Días para canjear premio</label>
+                  <input
+                    type="number"
+                    min={7}
+                    value={rewardExpiryDays}
+                    onChange={e => setRewardExpiryDays(e.target.value)}
+                    className="w-full glass-input rounded-lg px-2.5 py-2 text-xs"
+                  />
+                </div>
+
+                {promoType === 'referral' && (
+                  <div>
+                    <label className="text-[10px] text-[#9AA3B8] block mb-1">Beneficio extra para la amiga (opcional)</label>
+                    <input
+                      type="text"
+                      placeholder="Ej. $50 OFF en su 1ra visita"
+                      value={friendBenefitLabel}
+                      onChange={e => setFriendBenefitLabel(e.target.value)}
+                      className="w-full glass-input rounded-lg px-2.5 py-2 text-xs"
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {(promoType === 'first_visit' || promoType === 'discount') && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 rounded-xl bg-white/[0.03] border border-white/10 p-3">
+              <div>
+                <label className="text-[10px] text-[#9AA3B8] block mb-1">% de descuento automático (opcional)</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  placeholder="Ej. 15"
+                  value={discountPercent}
+                  onChange={e => {
+                    setDiscountPercent(e.target.value)
+                    if (e.target.value) setDiscountFixed('')
+                  }}
+                  className="w-full glass-input rounded-lg px-2.5 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] text-[#9AA3B8] block mb-1">$ MXN de descuento (opcional)</label>
+                <input
+                  type="number"
+                  min={1}
+                  placeholder="Ej. 100"
+                  value={discountFixed}
+                  onChange={e => {
+                    setDiscountFixed(e.target.value)
+                    if (e.target.value) setDiscountPercent('')
+                  }}
+                  className="w-full glass-input rounded-lg px-2.5 py-2 text-xs"
+                />
+              </div>
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <input
               type="text"
@@ -293,11 +568,9 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
           <label className="flex items-start gap-2.5 glass-subcard rounded-xl px-3.5 py-2.5 cursor-pointer">
             <input
               type="checkbox"
-              checked={requiresIdVerification}
-              onChange={e => {
-                setIdFlagTouched(true)
-                setRequiresIdVerification(e.target.checked)
-              }}
+              checked={requiresIdVerification || promoType === 'birthday'}
+              disabled={promoType === 'birthday'}
+              onChange={e => setRequiresIdVerification(e.target.checked)}
               className="mt-0.5 w-4 h-4 accent-[#D8B25A] shrink-0"
             />
             <span className="text-xs text-white font-semibold leading-snug">
@@ -397,6 +670,15 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <p className="text-xs font-bold text-white truncate">{p.title}</p>
+                  {(() => {
+                    const tpl = PROMO_TEMPLATES.find(t => t.id === (p.promoType || 'discount'))
+                    if (!tpl) return null
+                    return (
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${tpl.badgeCls}`}>
+                        {tpl.emoji} {tpl.label}
+                      </span>
+                    )
+                  })()}
                   {p.discountLabel && (
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#D8B25A] text-[#0B0C10]">
                       {p.discountLabel}

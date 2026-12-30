@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '../lib/supabase'
-import type { MediaType, Promotion } from '../types'
+import type { MediaType, PromoRulesConfig, PromoType, Promotion } from '../types'
 import { DEMO_PROMOTIONS } from '../data/demoSandbox'
 import { translateUserError } from '../lib/uiUtils'
 
@@ -46,6 +46,19 @@ export function useManagePromotions(businessId?: string) {
           mediaType: (p.media_type || 'image') as MediaType,
           validUntil: p.valid_until || null,
           requiresIdVerification: Boolean(p.requires_id_verification),
+          promoType: (p.promo_type || 'discount') as PromoType,
+          rulesConfig: (p.rules_config && typeof p.rules_config === 'object') ? {
+            requiredReferrals: p.rules_config.required_referrals ?? p.rules_config.requiredReferrals,
+            requiredVisits: p.rules_config.required_visits ?? p.rules_config.requiredVisits,
+            rewardType: p.rules_config.reward_type ?? p.rules_config.rewardType,
+            rewardValue: p.rules_config.reward_value ?? p.rules_config.rewardValue,
+            rewardServiceIds: p.rules_config.reward_service_ids ?? p.rules_config.rewardServiceIds,
+            rewardServiceNames: p.rules_config.reward_service_names ?? p.rules_config.rewardServiceNames,
+            rewardExpiryDays: p.rules_config.reward_expiry_days ?? p.rules_config.rewardExpiryDays,
+            friendBenefitLabel: p.rules_config.friend_benefit_label ?? p.rules_config.friendBenefitLabel,
+            discountPercent: p.rules_config.discount_percent ?? p.rules_config.discountPercent,
+            discountFixed: p.rules_config.discount_fixed ?? p.rules_config.discountFixed,
+          } : {},
           isActive: Boolean(p.is_active),
           sortOrder: Number(p.sort_order ?? 0),
           createdAt: p.created_at,
@@ -89,11 +102,26 @@ export function useManagePromotions(businessId?: string) {
     mediaType?: MediaType
     validUntil?: string | null
     requiresIdVerification?: boolean
+    promoType?: PromoType
+    rulesConfig?: PromoRulesConfig
   }) => {
     if (!businessId || !UUID_REGEX.test(businessId)) return false
     setSaving(true)
     setError(null)
     try {
+      const rules = payload.rulesConfig || {}
+      const dbRules: Record<string, any> = {}
+      if (rules.requiredReferrals !== undefined) dbRules.required_referrals = Number(rules.requiredReferrals)
+      if (rules.requiredVisits !== undefined) dbRules.required_visits = Number(rules.requiredVisits)
+      if (rules.rewardType !== undefined) dbRules.reward_type = rules.rewardType
+      if (rules.rewardValue !== undefined) dbRules.reward_value = Number(rules.rewardValue)
+      if (rules.rewardServiceIds && rules.rewardServiceIds.length > 0) dbRules.reward_service_ids = rules.rewardServiceIds
+      if (rules.rewardServiceNames && rules.rewardServiceNames.length > 0) dbRules.reward_service_names = rules.rewardServiceNames
+      if (rules.rewardExpiryDays !== undefined && rules.rewardExpiryDays !== null) dbRules.reward_expiry_days = Number(rules.rewardExpiryDays)
+      if (rules.friendBenefitLabel?.trim()) dbRules.friend_benefit_label = rules.friendBenefitLabel.trim()
+      if (rules.discountPercent !== undefined && rules.discountPercent !== null) dbRules.discount_percent = Number(rules.discountPercent)
+      if (rules.discountFixed !== undefined && rules.discountFixed !== null) dbRules.discount_fixed = Number(rules.discountFixed)
+
       const { data, error: err } = await supabase
         .from('promotions')
         .insert({
@@ -105,7 +133,9 @@ export function useManagePromotions(businessId?: string) {
           media_url: payload.mediaUrl || null,
           media_type: payload.mediaType || 'image',
           valid_until: payload.validUntil || null,
-          requires_id_verification: Boolean(payload.requiresIdVerification),
+          requires_id_verification: Boolean(payload.requiresIdVerification || payload.promoType === 'birthday'),
+          promo_type: payload.promoType || 'discount',
+          rules_config: dbRules,
           is_active: true,
         })
         .select('*')
@@ -133,6 +163,8 @@ export function useManagePromotions(businessId?: string) {
       mediaType?: MediaType
       validUntil?: string | null
       requiresIdVerification?: boolean
+      promoType?: PromoType
+      rulesConfig?: PromoRulesConfig
     }
   ) => {
     const cleanTitle = payload.title.trim()
@@ -152,6 +184,24 @@ export function useManagePromotions(businessId?: string) {
       }
       if (payload.requiresIdVerification !== undefined) {
         updates.requires_id_verification = Boolean(payload.requiresIdVerification)
+      }
+      if (payload.promoType !== undefined) {
+        updates.promo_type = payload.promoType
+      }
+      if (payload.rulesConfig !== undefined) {
+        const rules = payload.rulesConfig
+        const dbRules: Record<string, any> = {}
+        if (rules.requiredReferrals !== undefined) dbRules.required_referrals = Number(rules.requiredReferrals)
+        if (rules.requiredVisits !== undefined) dbRules.required_visits = Number(rules.requiredVisits)
+        if (rules.rewardType !== undefined) dbRules.reward_type = rules.rewardType
+        if (rules.rewardValue !== undefined) dbRules.reward_value = Number(rules.rewardValue)
+        if (rules.rewardServiceIds && rules.rewardServiceIds.length > 0) dbRules.reward_service_ids = rules.rewardServiceIds
+        if (rules.rewardServiceNames && rules.rewardServiceNames.length > 0) dbRules.reward_service_names = rules.rewardServiceNames
+        if (rules.rewardExpiryDays !== undefined && rules.rewardExpiryDays !== null) dbRules.reward_expiry_days = Number(rules.rewardExpiryDays)
+        if (rules.friendBenefitLabel?.trim()) dbRules.friend_benefit_label = rules.friendBenefitLabel.trim()
+        if (rules.discountPercent !== undefined && rules.discountPercent !== null) dbRules.discount_percent = Number(rules.discountPercent)
+        if (rules.discountFixed !== undefined && rules.discountFixed !== null) dbRules.discount_fixed = Number(rules.discountFixed)
+        updates.rules_config = dbRules
       }
       if (payload.mediaUrl !== undefined) {
         updates.media_url = payload.mediaUrl || null

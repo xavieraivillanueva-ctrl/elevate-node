@@ -76,6 +76,17 @@ function getLegalDocFromUrl(): LegalDoc | null {
 const RESERVED_PATHS = ['login', 'lobby', 'citas', 'perfil', 'ajustes', 'alertas', 'privacidad', 'terminos', 'legal']
 const NAV_STATE_KEY = 'elevate_b2c_nav_state'
 const PENDING_BIZ_KEY = 'elevate_b2c_pending_biz'
+const PENDING_REF_CODE_KEY = 'elevate_b2c_pending_ref_code'
+
+// Capture ?ref=CODIGO immediately so it survives Google/email login redirects
+try {
+  const refParam = new URLSearchParams(window.location.search).get('ref')
+  if (refParam && /^[a-zA-Z0-9-]{4,24}$/.test(refParam.trim())) {
+    localStorage.setItem(PENDING_REF_CODE_KEY, refParam.trim().toUpperCase())
+  }
+} catch {
+  // ignore storage/URL errors
+}
 
 function readPendingBiz(): string | null {
   try {

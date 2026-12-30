@@ -18,6 +18,12 @@ export interface PromoVerificationPayload {
   idDocumentPath: string
 }
 
+export interface PromoApplicationPayload {
+  referralCode?: string | null
+  rewardId?: string | null
+  promotionId?: string | null
+}
+
 export interface BookingPayload {
   businessId: string
   businessSlug: string
@@ -44,6 +50,7 @@ export interface BookingPayload {
   stripeSessionId?: string | null
   manageToken?: string
   promoVerification?: PromoVerificationPayload | null
+  promoApplication?: PromoApplicationPayload | null
 }
 
 export type BookingState = 'idle' | 'loading' | 'success' | 'error'
@@ -131,6 +138,18 @@ export function useBooking() {
         p_promotion_id: payload.promoVerification.promotionId || null,
       })
     }
+    if (
+      finalApptId &&
+      payload.promoApplication &&
+      (payload.promoApplication.referralCode || payload.promoApplication.rewardId || payload.promoApplication.promotionId)
+    ) {
+      await supabase.rpc('apply_appointment_promo_or_referral', {
+        p_appointment_id: finalApptId,
+        p_referral_code: payload.promoApplication.referralCode || null,
+        p_reward_id: payload.promoApplication.rewardId || null,
+        p_promotion_id: payload.promoApplication.promotionId || null,
+      })
+    }
     setAppointmentId(finalApptId || `cita-${Date.now()}`)
     setManageToken(finalToken)
     setAppointmentFolio((rpcRes.appointment_folio as string) || null)
@@ -151,6 +170,7 @@ export function useBooking() {
     speiOption?: SpeiPaymentOption
     speiReceiptUrl?: string | null
     promoVerification?: PromoVerificationPayload | null
+    promoApplication?: PromoApplicationPayload | null
   }): Promise<GroupBookingResult | null> => {
     setState('loading')
     setError(null)
@@ -224,6 +244,17 @@ export function useBooking() {
           p_promo_label: payload.promoVerification.promoLabel,
           p_id_document_path: payload.promoVerification.idDocumentPath,
           p_promotion_id: payload.promoVerification.promotionId || null,
+        })
+      }
+      if (
+        payload.promoApplication &&
+        (payload.promoApplication.referralCode || payload.promoApplication.rewardId || payload.promoApplication.promotionId)
+      ) {
+        await supabase.rpc('apply_appointment_promo_or_referral', {
+          p_appointment_id: mapped.appointments[0].appointmentId,
+          p_referral_code: payload.promoApplication.referralCode || null,
+          p_reward_id: payload.promoApplication.rewardId || null,
+          p_promotion_id: payload.promoApplication.promotionId || null,
         })
       }
       setAppointmentId(mapped.appointments[0].appointmentId)

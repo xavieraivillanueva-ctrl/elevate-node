@@ -1117,6 +1117,22 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                       <span className="flex items-center gap-1.5 text-[#8B93A7]"><Phone className="w-3.5 h-3.5 text-[#8B93A7]" /> {appt.clientPhone}</span>
                     </div>
 
+                    {(appt.referralCodeUsed || Number(appt.promoDiscountAmount || 0) > 0) && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {appt.referralCodeUsed && (
+                          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-fuchsia-500/15 text-fuchsia-200 border border-fuchsia-400/35 inline-flex items-center gap-1">
+                            <Gift className="w-3 h-3" />
+                            <span>Referida: {appt.referralCodeUsed}</span>
+                          </span>
+                        )}
+                        {Number(appt.promoDiscountAmount || 0) > 0 && (
+                          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-200 border border-emerald-400/35 tabular-nums">
+                            Descuento promo: -${Number(appt.promoDiscountAmount).toLocaleString('es-MX')} MXN
+                          </span>
+                        )}
+                      </div>
+                    )}
+
                     {/* Validación de Transferencia Inicial */}
                     {appt.paymentStatus === 'pending_spei' && appt.status === 'confirmada' && (
                       <div className="rounded-xl bg-amber-500/10 border border-amber-400/35 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
