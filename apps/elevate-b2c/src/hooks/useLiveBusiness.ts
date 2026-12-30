@@ -20,7 +20,7 @@ export function useLiveBusiness(identifier: string = 'dary-lashes') {
         const PUBLIC_BUSINESS_COLS =
           'id, name, slug, type, subtitle, address, city, latitude, longitude, maps_url, location_verified, archived_at, ' +
           'enabled_modules, modules_enabled, ui_labels, schedule, is_open, platform_suspended, theme_config, working_hours, ' +
-          'allow_pay_at_venue, deposit_type, deposit_value, cancellation_window_hours, ' +
+          'allow_pay_at_venue, deposit_type, deposit_value, deposit_new_clients_only, cancellation_window_hours, ' +
           'booking_fee_amount, booking_fee_payer, min_advance_booking_hours, max_advance_booking_days, ' +
           'noshow_grace_minutes, card_enabled, spei_hold_minutes, spei_enabled, ' +
           'spei_bank_name, spei_clabe, spei_beneficiary'
@@ -193,6 +193,7 @@ export function useLiveBusiness(identifier: string = 'dary-lashes') {
           allowPayAtVenue: bizData.allow_pay_at_venue !== false,
           depositType: (bizData.deposit_type || 'none') as 'none' | 'fixed' | 'percent',
           depositValue: Number(bizData.deposit_value || 0),
+          depositNewClientsOnly: Boolean(bizData.deposit_new_clients_only),
           cancellationWindowHours: Number(bizData.cancellation_window_hours ?? 24),
           bookingFeeAmount: Number(bizData.booking_fee_amount ?? 0),
           bookingFeePayer: (bizData.booking_fee_payer || 'client') as 'client' | 'business',

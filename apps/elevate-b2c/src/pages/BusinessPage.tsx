@@ -325,6 +325,8 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   const [clientEmail, setClientEmail] = useState(userEmail || '')
   const [eligibility, setEligibility] = useState<ServiceEligibility | null>(null)
   const [checkingElig, setCheckingElig] = useState(false)
+  const [step4ExistingClient, setStep4ExistingClient] = useState(false)
+  const [checkingStep4Client, setCheckingStep4Client] = useState(false)
   const [claimExistingSet, setClaimExistingSet] = useState(false)
   const [slotConflictMsg, setSlotConflictMsg] = useState<string | null>(null)
   const [copiedClabe, setCopiedClabe] = useState(false)
@@ -352,6 +354,22 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   const hasRequiredDeposit = Boolean(
     biz.depositType && biz.depositType !== 'none' && Number(biz.depositValue || 0) > 0
   )
+  const isSelectedServiceRetouch = bookingMode === 'individual' && (
+    selectedService?.serviceKind === 'retouch_2w' || selectedService?.serviceKind === 'retouch_3w'
+  )
+  const isVerifiedExistingClient = step4ExistingClient || Boolean(
+    eligibility && (
+      eligibility.is_existing_client ||
+      eligibility.status === 'eligible_retouch' ||
+      eligibility.status === 'renewal_required'
+    )
+  )
+  const canBookWithoutDeposit = Boolean(
+    biz.depositNewClientsOnly && (isSelectedServiceRetouch || isVerifiedExistingClient)
+  )
+  const allowVenueForThisBooking = canBookWithoutDeposit || (allowVenue && !hasRequiredDeposit)
+  const depositMandatoryForThisBooking = hasRequiredDeposit && !canBookWithoutDeposit
+
   const [payMode, setPayMode] = useState<PayMode>(() => {
     if (hasRequiredDeposit || !allowVenue) {
       if (cardEnabled) return 'stripe'
@@ -362,8 +380,46 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   })
 
   useEffect(() => {
+    const clean = clientPhone.replace(/\D/g, '')
+    if (!biz.depositNewClientsOnly || !UUID_REGEX.test(biz.id) || clean.length < 10) {
+      setStep4ExistingClient(false)
+      setCheckingStep4Client(false)
+      return
+    }
+    let cancelled = false
+    setCheckingStep4Client(true)
+    supabase
+      .rpc('get_client_service_eligibility', {
+        p_business_id: biz.id,
+        p_client_phone: clean.slice(-10),
+        p_base_service_id: selectedService?.parentServiceId || selectedService?.id || null,
+      })
+      .then(({ data, error }) => {
+        if (cancelled) return
+        if (!error && data) {
+          const el = data as ServiceEligibility
+          setStep4ExistingClient(Boolean(
+            el.is_existing_client ||
+            el.status === 'eligible_retouch' ||
+            el.status === 'renewal_required'
+          ))
+        } else {
+          setStep4ExistingClient(false)
+        }
+        setCheckingStep4Client(false)
+      })
+    return () => { cancelled = true }
+  }, [biz.depositNewClientsOnly, biz.id, clientPhone, selectedService?.id, selectedService?.parentServiceId])
+
+  useEffect(() => {
     const effectiveCardEnabled = cardEnabled && bookingMode === 'individual'
-    if (hasRequiredDeposit || !allowVenue) {
+    if (canBookWithoutDeposit) {
+      setPayMode(prev => {
+        if (prev === 'spei_direct' && speiEnabled) return 'spei_direct'
+        if (prev === 'stripe' && effectiveCardEnabled) return 'stripe'
+        return 'venue'
+      })
+    } else if (depositMandatoryForThisBooking || !allowVenueForThisBooking) {
       setPayMode(prev => {
         if (prev === 'spei_direct' && speiEnabled) return 'spei_direct'
         if (effectiveCardEnabled) return 'stripe'
@@ -373,7 +429,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
     } else {
       setPayMode('venue')
     }
-  }, [hasRequiredDeposit, allowVenue, cardEnabled, speiEnabled, bookingMode])
+  }, [canBookWithoutDeposit, depositMandatoryForThisBooking, allowVenueForThisBooking, cardEnabled, speiEnabled, bookingMode])
 
   useEffect(() => {
     if (!speiFile || !speiFile.type.startsWith('image/')) {
@@ -909,7 +965,8 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
       }
 
       try {
-        localStorage.setItem('elevate_b2c_phone', clientPhone.trim())
+        const cleanDigits = clientPhone.replace(/\D/g, '')
+        localStorage.setItem('elevate_b2c_phone', cleanDigits.length >= 10 ? cleanDigits.slice(-10) : cleanDigits)
       } catch {
         // ignore storage errors
       }
@@ -2024,6 +2081,16 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                   required
                   className="w-full glass-input-light rounded-xl px-4 py-3 text-sm text-[#0A1628] placeholder:text-[#8E9DB3] outline-none"
                 />
+                {clientPhone.length > 0 && clientPhone.replace(/\D/g, '').length < 10 && (
+                  <p className="text-[11px] font-semibold text-amber-700 -mt-1.5 px-1">
+                    Faltan {10 - clientPhone.replace(/\D/g, '').length} dígito(s) para completar tu número de 10 dígitos.
+                  </p>
+                )}
+                {biz.depositNewClientsOnly && checkingStep4Client && (
+                  <p className="text-[11px] font-medium text-[#5C6D85] -mt-1 px-1 flex items-center gap-1.5">
+                    <Loader2 className="w-3 h-3 animate-spin" /> Verificando tu historial de clienta...
+                  </p>
+                )}
                 <label htmlFor="b2c-client-email" className="sr-only">Correo electrónico</label>
                 <input
                   id="b2c-client-email"
@@ -2037,7 +2104,48 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                 />
               </div>
 
-              {!cardEnabled && speiEnabled && !allowVenue ? (
+              {biz.depositNewClientsOnly && hasRequiredDeposit && (
+                <div className={`rounded-2xl p-3.5 text-xs flex items-start gap-2.5 border ${
+                  canBookWithoutDeposit
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                    : 'bg-amber-50/90 border-amber-200 text-amber-950'
+                }`}>
+                  {canBookWithoutDeposit ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  ) : (
+                    <Info className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                  )}
+                  <div className="space-y-0.5 leading-snug">
+                    {isSelectedServiceRetouch ? (
+                      <>
+                        <p className="font-bold">Retoque detectado · Puedes agendar sin anticipo</p>
+                        <p className="text-[11px] opacity-90">
+                          Elige <strong>Pago al asistir</strong> ($0 hoy) o adelanta por transferencia SPEI si lo prefieres.
+                        </p>
+                      </>
+                    ) : isVerifiedExistingClient ? (
+                      <>
+                        <p className="font-bold">Clienta frecuente verificada · Sin anticipo obligatorio</p>
+                        <p className="text-[11px] opacity-90">
+                          Por ser clienta registrada puedes agendar tu renovación o servicio pagando al asistir, o adelantar por SPEI.
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <p className="font-bold">
+                          Clienta nueva · Anticipo obligatorio (${depositAmount.toLocaleString()} MXN)
+                        </p>
+                        <p className="text-[11px] opacity-90">
+                          Para tu primera aplicación o renovación se solicita anticipo por SPEI. En tus retoques podrás agendar sin anticipo.
+                          {clientPhone.replace(/\D/g, '').length < 10 && ' ¿Ya nos visitaste antes? Ingresa tu celular de 10 dígitos arriba para validar tu beneficio.'}
+                        </p>
+                      </>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {!cardEnabled && speiEnabled && !allowVenueForThisBooking ? (
                 <div className="flex items-center justify-between gap-2 px-4 py-3 rounded-2xl border border-[#0A1628]/15 bg-white/80">
                   <div className="flex items-center gap-2.5">
                     <Landmark className="w-4 h-4 shrink-0" style={{ color: accentCol }} />
@@ -2056,9 +2164,9 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                 </div>
               ) : (
                 <div className={`grid gap-2.5 ${
-                  [cardEnabled && bookingMode === 'individual', speiEnabled, allowVenue && !hasRequiredDeposit].filter(Boolean).length === 3
+                  [cardEnabled && bookingMode === 'individual', speiEnabled, allowVenueForThisBooking].filter(Boolean).length === 3
                     ? 'grid-cols-3'
-                    : [cardEnabled && bookingMode === 'individual', speiEnabled, allowVenue && !hasRequiredDeposit].filter(Boolean).length === 2
+                    : [cardEnabled && bookingMode === 'individual', speiEnabled, allowVenueForThisBooking].filter(Boolean).length === 2
                       ? 'grid-cols-2'
                       : 'grid-cols-1'
                 }`}>
@@ -2097,12 +2205,14 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                       <Landmark className="w-4 h-4" style={{ color: payMode === 'spei_direct' ? accentOnPrimary : accentCol }} />
                       <span className="text-xs font-bold leading-tight">Transferencia SPEI</span>
                       <span className="text-[10px] opacity-80 tabular-nums">
-                        {canSplitSpeiDeposit ? `Desde $${depositAmount.toLocaleString()} · $0 comisión` : 'Total · Sin comisiones'}
+                        {canBookWithoutDeposit
+                          ? 'Opcional · Adelantar hoy'
+                          : (canSplitSpeiDeposit ? `Desde $${depositAmount.toLocaleString()} · $0 comisión` : 'Total · Sin comisiones')}
                       </span>
                     </button>
                   )}
 
-                  {allowVenue && !hasRequiredDeposit && (
+                  {allowVenueForThisBooking && (
                     <button
                       type="button"
                       onClick={() => setPayMode('venue')}
@@ -2115,7 +2225,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                     >
                       <Store className="w-4 h-4" style={{ color: payMode === 'venue' ? accentOnPrimary : accentCol }} />
                       <span className="text-xs font-bold leading-tight">Pago al asistir</span>
-                      <span className="text-[10px] opacity-80">Aparta sin tarjeta</span>
+                      <span className="text-[10px] opacity-80">Sin anticipo hoy</span>
                     </button>
                   )}
                 </div>
@@ -2295,7 +2405,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
 
                   <button
                     type="button"
-                    disabled={speiBusy || bookingState === 'loading' || clientName.trim().length < 2 || clientPhone.replace(/\D/g, '').length < 10}
+                    disabled={speiBusy || bookingState === 'loading'}
                     onClick={handleConfirmSpeiDirect}
                     className="btn-cta w-full py-3.5 rounded-xl text-sm flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
                   >
@@ -2312,11 +2422,11 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                     )}
                   </button>
                 </div>
-              ) : payMode === 'venue' && allowVenue && !hasRequiredDeposit ? (
+              ) : payMode === 'venue' && allowVenueForThisBooking ? (
                 <button
                   type="button"
                   onClick={handleConfirmPayAtVenue}
-                  disabled={bookingState === 'loading' || !clientName.trim() || !clientPhone.trim()}
+                  disabled={bookingState === 'loading'}
                   className="btn-cta w-full py-4 rounded-xl text-sm flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
                 >
                   {bookingState === 'loading' ? (
@@ -2324,7 +2434,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                       <Loader2 className="w-4 h-4 animate-spin" /> Confirmando {bookingMode === 'group' ? 'grupo' : 'cita'}...
                     </>
                   ) : (
-                    <span>Apartar y pagar al asistir (${fullPrice.toLocaleString()} MXN) →</span>
+                    <span>Apartar sin anticipo y pagar al asistir (${fullPrice.toLocaleString()} MXN) →</span>
                   )}
                 </button>
               ) : stripePromise && selectedService ? (

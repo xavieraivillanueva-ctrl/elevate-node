@@ -344,6 +344,7 @@ export interface Business {
   allowPayAtVenue?: boolean;
   depositType?: DepositType;
   depositValue?: number;
+  depositNewClientsOnly?: boolean;
   cancellationWindowHours?: number;
   bookingFeeAmount?: number;
   bookingFeePayer?: 'client' | 'business';

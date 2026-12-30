@@ -56,6 +56,7 @@ export interface BusinessConfig {
   allowPayAtVenue: boolean
   depositType: DepositType
   depositValue: number
+  depositNewClientsOnly?: boolean
   cancellationWindowHours: number
   autoReturnRemindersEnabled?: boolean
   defaultReturnReminderDays?: number | null
@@ -87,7 +88,7 @@ export interface BusinessConfig {
 const B2B_BUSINESS_COLS =
   'id, client_number, name, slug, type, subtitle, address, city, latitude, longitude, maps_url, location_verified, location_verified_at, archived_at, ' +
   'enabled_modules, modules_enabled, ui_labels, plan_tier, plan_upgraded_at, plan_accepted_price_mxn, google_reviews_url, schedule, is_open, platform_suspended, clabe_payout, theme_config, working_hours, ' +
-  'allow_pay_at_venue, deposit_type, deposit_value, cancellation_window_hours, ' +
+  'allow_pay_at_venue, deposit_type, deposit_value, deposit_new_clients_only, cancellation_window_hours, ' +
   'auto_return_reminders_enabled, default_return_reminder_days, ' +
   'booking_fee_amount, booking_fee_payer, maintenance_plan, maintenance_fee_per_booking, ' +
   'monthly_fixed_fee, setup_total_amount, setup_paid_amount, setup_installment_per_booking, ' +
@@ -148,6 +149,7 @@ function mapRowToBusinessConfig(data: any): BusinessConfig {
     allowPayAtVenue: data.allow_pay_at_venue !== false,
     depositType: (data.deposit_type || 'none') as DepositType,
     depositValue: Number(data.deposit_value || 0),
+    depositNewClientsOnly: Boolean(data.deposit_new_clients_only),
     cancellationWindowHours: Number(data.cancellation_window_hours ?? 24),
     autoReturnRemindersEnabled: Boolean(data.auto_return_reminders_enabled),
     defaultReturnReminderDays: data.default_return_reminder_days !== null && data.default_return_reminder_days !== undefined
