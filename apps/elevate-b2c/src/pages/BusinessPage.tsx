@@ -132,6 +132,8 @@ interface BusinessPageProps {
   userId?: string
   userName: string
   userEmail?: string
+  userPhone?: string
+  onPhoneSaved?: (phone: string) => void
   repeatServiceId?: string | null
   onRepeatServiceConsumed?: () => void
 }
@@ -188,6 +190,8 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   userId,
   userName,
   userEmail = '',
+  userPhone = '',
+  onPhoneSaved,
   repeatServiceId,
   onRepeatServiceConsumed,
 }) => {
@@ -320,9 +324,78 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
 
   const [clientName, setClientName] = useState(userName || '')
   const [clientPhone, setClientPhone] = useState(() => {
-    try { return localStorage.getItem('elevate_b2c_phone') || '' } catch { return '' }
+    try { return userPhone || localStorage.getItem('elevate_b2c_phone') || '' } catch { return userPhone || '' }
   })
   const [clientEmail, setClientEmail] = useState(userEmail || '')
+  const [quickPhoneInput, setQuickPhoneInput] = useState('')
+  const [savingQuickPhone, setSavingQuickPhone] = useState(false)
+  const [quickPhoneMsg, setQuickPhoneMsg] = useState<string | null>(null)
+  const lastRegisteredKeyRef = useRef<string>('')
+
+  useEffect(() => {
+    const cleanIncoming = String(userPhone || '').replace(/\D/g, '')
+    if (cleanIncoming.length >= 10) {
+      const norm = cleanIncoming.slice(-10)
+      setClientPhone(prev => (prev.replace(/\D/g, '').length >= 10 ? prev : norm))
+    }
+  }, [userPhone])
+
+  useEffect(() => {
+    if (!userId || !UUID_REGEX.test(biz.id)) return
+    const rawDigits = clientPhone.replace(/\D/g, '')
+    const clean10 = rawDigits.length >= 10 ? rawDigits.slice(-10) : ''
+    const regKey = `${biz.id}:${userId}:${clean10}`
+    if (lastRegisteredKeyRef.current === regKey) return
+    lastRegisteredKeyRef.current = regKey
+    supabase
+      .rpc('register_client_for_business', {
+        p_business_id: biz.id,
+        p_client_name: (userName || clientName || '').trim() || null,
+        p_client_phone: clean10 || null,
+      })
+      .then(({ data, error }) => {
+        if (!error && data && (data as any).ok && (data as any).is_existing_client) {
+          setStep4ExistingClient(true)
+        }
+      })
+  }, [userId, biz.id, userName, clientName, clientPhone])
+
+  const handleSaveQuickPhone = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const raw = quickPhoneInput.replace(/\D/g, '')
+    const clean10 = raw.length >= 10 ? raw.slice(-10) : raw
+    if (clean10.length !== 10) {
+      setQuickPhoneMsg('Ingresa los 10 dígitos de tu WhatsApp.')
+      return
+    }
+    setSavingQuickPhone(true)
+    setQuickPhoneMsg(null)
+    try {
+      setClientPhone(clean10)
+      try { localStorage.setItem('elevate_b2c_phone', clean10) } catch {}
+      onPhoneSaved?.(clean10)
+      if (userId) {
+        await supabase.auth.updateUser({ data: { phone: clean10 } }).catch(() => {})
+        if (UUID_REGEX.test(biz.id)) {
+          lastRegisteredKeyRef.current = `${biz.id}:${userId}:${clean10}`
+          const { data } = await supabase.rpc('register_client_for_business', {
+            p_business_id: biz.id,
+            p_client_name: (userName || clientName || '').trim() || null,
+            p_client_phone: clean10,
+          })
+          if (data && (data as any).ok && (data as any).is_existing_client) {
+            setStep4ExistingClient(true)
+          }
+        }
+      }
+      setQuickPhoneInput('')
+      setQuickPhoneMsg('WhatsApp guardado. Ya quedaste vinculada al estudio.')
+    } catch {
+      setQuickPhoneMsg('No pudimos guardar tu número, intenta de nuevo.')
+    } finally {
+      setSavingQuickPhone(false)
+    }
+  }
   const [eligibility, setEligibility] = useState<ServiceEligibility | null>(null)
   const [checkingElig, setCheckingElig] = useState(false)
   const [step4ExistingClient, setStep4ExistingClient] = useState(false)
@@ -381,7 +454,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
 
   useEffect(() => {
     const clean = clientPhone.replace(/\D/g, '')
-    if (!biz.depositNewClientsOnly || !UUID_REGEX.test(biz.id) || clean.length < 10) {
+    if (!biz.depositNewClientsOnly || !UUID_REGEX.test(biz.id) || (!userId && clean.length < 10)) {
       setStep4ExistingClient(false)
       setCheckingStep4Client(false)
       return
@@ -391,7 +464,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
     supabase
       .rpc('get_client_service_eligibility', {
         p_business_id: biz.id,
-        p_client_phone: clean.slice(-10),
+        p_client_phone: clean.length >= 10 ? clean.slice(-10) : '',
         p_base_service_id: selectedService?.parentServiceId || selectedService?.id || null,
       })
       .then(({ data, error }) => {
@@ -409,7 +482,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
         setCheckingStep4Client(false)
       })
     return () => { cancelled = true }
-  }, [biz.depositNewClientsOnly, biz.id, clientPhone, selectedService?.id, selectedService?.parentServiceId])
+  }, [biz.depositNewClientsOnly, biz.id, userId, clientPhone, selectedService?.id, selectedService?.parentServiceId])
 
   useEffect(() => {
     const effectiveCardEnabled = cardEnabled && bookingMode === 'individual'
@@ -657,8 +730,8 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
 
   useEffect(() => {
     const clean = clientPhone.replace(/\D/g, '')
-    if (!hasAnyRetouches || !expandedBaseService || clean.length < 10 || !UUID_REGEX.test(biz.id)) {
-      if (clean.length < 10) setEligibility(null)
+    if (!hasAnyRetouches || !expandedBaseService || (!userId && clean.length < 10) || !UUID_REGEX.test(biz.id)) {
+      if (!userId && clean.length < 10) setEligibility(null)
       return
     }
     let cancelled = false
@@ -666,7 +739,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
     supabase
       .rpc('get_client_service_eligibility', {
         p_business_id: biz.id,
-        p_client_phone: clean,
+        p_client_phone: clean.length >= 10 ? clean.slice(-10) : '',
         p_base_service_id: expandedBaseService.id,
       })
       .then(({ data, error }) => {
@@ -680,7 +753,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
         setCheckingElig(false)
       })
     return () => { cancelled = true }
-  }, [hasAnyRetouches, clientPhone, expandedBaseService?.id, biz.id])
+  }, [hasAnyRetouches, userId, clientPhone, expandedBaseService?.id, biz.id])
 
   const groupTotalPrice = useMemo(
     () => groupGuests.reduce((acc, g) => {
@@ -3034,6 +3107,37 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
             </div>
           </div>
         </section>
+
+        {/* Banner compacto para completar WhatsApp si entró con Google sin teléfono */}
+        {userId && clientPhone.replace(/\D/g, '').length < 10 && (
+          <form onSubmit={handleSaveQuickPhone} className="glass-card-light rounded-2xl p-3.5 border border-[#D8B25A]/35 flex flex-col sm:flex-row sm:items-center gap-2.5">
+            <div className="flex-1 min-w-0">
+              <p className="text-xs font-bold text-[#0A1628]">Agrega tu WhatsApp para reconocerte</p>
+              <p className="text-[11px] text-[#5C6D85]">Así el estudio activa tus retoques y beneficios de clienta frecuente.</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="tel"
+                inputMode="numeric"
+                placeholder="10 dígitos"
+                value={quickPhoneInput}
+                onChange={e => setQuickPhoneInput(e.target.value)}
+                className="w-36 glass-input-light rounded-xl px-3 py-2 text-xs text-[#0A1628] outline-none"
+              />
+              <button
+                type="submit"
+                disabled={savingQuickPhone}
+                className="px-3.5 py-2 rounded-xl bg-[#0A1628] text-[#F4D584] text-xs font-bold cursor-pointer disabled:opacity-50 shrink-0"
+              >
+                {savingQuickPhone ? 'Guardando...' : 'Guardar'}
+              </button>
+            </div>
+            {quickPhoneMsg && <p className="text-[11px] font-semibold text-emerald-700 sm:hidden">{quickPhoneMsg}</p>}
+          </form>
+        )}
+        {quickPhoneMsg && (
+          <p className="hidden sm:block text-[11px] font-semibold text-emerald-700 -mt-2 px-2">{quickPhoneMsg}</p>
+        )}
 
         {/* Selector de pestaña: Servicios vs Promociones activas (solo si hay promos vigentes) */}
         {activePromotions.length > 0 && (

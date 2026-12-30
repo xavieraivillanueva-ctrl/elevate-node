@@ -6,6 +6,11 @@ import { translateUserError } from '../lib/uiUtils'
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+export function normalizePhone10(raw?: string | null): string {
+  const d = String(raw || '').replace(/\D/g, '')
+  return d.length >= 10 ? d.slice(-10) : d
+}
+
 export interface ClientVisitItem {
   id: string
   folioNumber?: number
@@ -63,6 +68,7 @@ export function useManageClients(businessId?: string) {
       setClients(
         (data || []).map((c: any) => ({
           id: c.id,
+          userId: c.user_id || null,
           clientNumber: c.client_number !== null && c.client_number !== undefined ? Number(c.client_number) : undefined,
           clientFolio: c.client_number !== null && c.client_number !== undefined ? `CLI-${c.client_number}` : undefined,
           businessId: c.business_id,
@@ -110,6 +116,11 @@ export function useManageClients(businessId?: string) {
     isExistingClient?: boolean
   }) => {
     if (!businessId || !UUID_REGEX.test(businessId)) return false
+    const cleanPhone = normalizePhone10(payload.clientPhone)
+    if (cleanPhone.length !== 10) {
+      setError('Ingresa un teléfono celular válido de 10 dígitos.')
+      return false
+    }
     setSaving(true)
     setError(null)
     try {
@@ -118,7 +129,7 @@ export function useManageClients(businessId?: string) {
         .upsert(
           {
             business_id: businessId,
-            client_phone: payload.clientPhone.trim(),
+            client_phone: cleanPhone,
             client_name: payload.clientName.trim(),
             client_email: payload.clientEmail?.trim() || null,
             technical_notes: payload.technicalNotes ?? '',
@@ -187,15 +198,39 @@ export function useManageClients(businessId?: string) {
     }
   }
 
-  const fetchClientHistory = async (clientPhone: string): Promise<ClientVisitItem[]> => {
+  const toggleFrequentClient = async (clientId: string, isFrequent: boolean) => {
+    setSaving(true)
+    setError(null)
+    try {
+      const { error: err } = await supabase
+        .from('client_profiles')
+        .update({ is_existing_client: isFrequent, updated_at: new Date().toISOString() })
+        .eq('id', clientId)
+      if (err) throw err
+      setClients(prev => prev.map(c => (c.id === clientId ? { ...c, isExistingClient: isFrequent } : c)))
+      return true
+    } catch (err: any) {
+      setError(translateUserError(err?.message, 'No pudimos actualizar el estatus de la clienta.'))
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const fetchClientHistory = async (clientPhone: string, clientUserId?: string | null): Promise<ClientVisitItem[]> => {
     if (!businessId || !UUID_REGEX.test(businessId)) return []
-    const { data, error: err } = await supabase
+    const isPlaceholder = clientPhone.startsWith('cuenta:')
+    let q = supabase
       .from('appointments')
       .select('id, folio_number, appointment_date, time_slot, total_price, status, services(name), staff_specialists(name)')
       .eq('business_id', businessId)
-      .eq('client_phone', clientPhone)
-      .order('appointment_date', { ascending: false })
-      .limit(20)
+    if (isPlaceholder) {
+      if (!clientUserId) return []
+      q = q.eq('user_id', clientUserId)
+    } else {
+      q = q.eq('client_phone', normalizePhone10(clientPhone))
+    }
+    const { data, error: err } = await q.order('appointment_date', { ascending: false }).limit(20)
 
     if (err || !data) return []
     return data.map((a: any) => ({
@@ -219,6 +254,7 @@ export function useManageClients(businessId?: string) {
     refetch: fetchClients,
     upsertClient,
     updateClientNotes,
+    toggleFrequentClient,
     fetchClientHistory,
   }
 }

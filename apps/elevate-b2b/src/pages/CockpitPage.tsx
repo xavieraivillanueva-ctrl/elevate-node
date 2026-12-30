@@ -342,6 +342,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     error: clientsError,
     upsertClient,
     updateClientNotes,
+    toggleFrequentClient,
     fetchClientHistory,
   } = useManageClients(business?.id)
 
@@ -1954,11 +1955,13 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 businessName={business?.name || 'Mi negocio'}
                 businessSlug={business?.slug || ''}
                 personality={personality}
+                depositNewClientsOnly={Boolean(business?.depositNewClientsOnly)}
                 isDemoMode={isDemoMode}
                 initialSelectedPhone={selectedClientPhone}
                 onClearInitialPhone={() => setSelectedClientPhone(null)}
                 onUpsertClient={upsertClient}
                 onUpdateNotes={updateClientNotes}
+                onToggleFrequent={toggleFrequentClient}
                 onFetchHistory={fetchClientHistory}
               />
             </Suspense>

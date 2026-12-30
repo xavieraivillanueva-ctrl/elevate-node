@@ -21,7 +21,7 @@ type LegalDoc = 'privacidad' | 'terminos'
 type View = 'login' | 'lobby' | 'business'
 type BottomTab = 'inicio' | 'citas' | 'alertas' | 'perfil'
 
-interface AuthUser { id?: string; email: string; fullName?: string; avatarUrl?: string; isGuest?: boolean }
+interface AuthUser { id?: string; email: string; fullName?: string; avatarUrl?: string; phone?: string; isGuest?: boolean }
 
 function getManageTokenFromUrl(): string | null {
   try {
@@ -75,6 +75,25 @@ function getLegalDocFromUrl(): LegalDoc | null {
 
 const RESERVED_PATHS = ['login', 'lobby', 'citas', 'perfil', 'ajustes', 'alertas', 'privacidad', 'terminos', 'legal']
 const NAV_STATE_KEY = 'elevate_b2c_nav_state'
+const PENDING_BIZ_KEY = 'elevate_b2c_pending_biz'
+
+function readPendingBiz(): string | null {
+  try {
+    const raw = localStorage.getItem(PENDING_BIZ_KEY)
+    return isValidBizSlug(raw) ? raw.trim() : null
+  } catch {
+    return null
+  }
+}
+
+function savePendingBiz(slug: string | null): void {
+  try {
+    if (slug && isValidBizSlug(slug)) localStorage.setItem(PENDING_BIZ_KEY, slug.trim())
+    else localStorage.removeItem(PENDING_BIZ_KEY)
+  } catch {
+    // ignore storage errors
+  }
+}
 
 interface PersistedNavState {
   view: View
@@ -186,7 +205,9 @@ export default function App() {
     const hasManage = Boolean(getManageTokenFromUrl())
     const persisted = readPersistedNavState()
     const urlBiz = hasLegal ? null : getDirectBusinessFromUrl()
-    const initialBiz = hasLegal || hasManage ? null : (urlBiz || persisted?.selectedBiz || null)
+    if (urlBiz) savePendingBiz(urlBiz)
+    const pendingBiz = hasLegal || hasManage ? null : readPendingBiz()
+    const initialBiz = hasLegal || hasManage ? null : (urlBiz || pendingBiz || persisted?.selectedBiz || null)
     const initialTab: BottomTab = hasExplicitTabInUrl()
       ? getInitialTabFromUrl()
       : (persisted?.tab || 'inicio')
@@ -197,7 +218,7 @@ export default function App() {
       initialBiz,
       initialTab,
       initialView,
-      restoredFromStorage: Boolean(!hasLegal && !hasManage && !urlBiz && persisted?.selectedBiz),
+      restoredFromStorage: Boolean(!hasLegal && !hasManage && !urlBiz && (pendingBiz || persisted?.selectedBiz)),
     }
   }
   const initNav = initialNavRef.current
@@ -206,10 +227,10 @@ export default function App() {
   const directBizRef                  = useRef<string | null>(directBiz)
   directBizRef.current                = directBiz
   const [view, setView]               = useState<View>(initNav.initialView)
-  const [user, setUser]               = useState<AuthUser | null>(() => ({ email: '', isGuest: true }))
-  const isGuestRef                    = useRef<boolean>(true)
+  const [user, setUser]               = useState<AuthUser | null>(() => (initNav.initialBiz ? null : { email: '', isGuest: true }))
+  const isGuestRef                    = useRef<boolean>(!initNav.initialBiz)
   isGuestRef.current                  = Boolean(user?.isGuest ?? true)
-  const [loading, setLoading]         = useState(false)
+  const [loading, setLoading]         = useState(Boolean(initNav.initialBiz))
   const [selectedBiz, setSelectedBiz] = useState<string | null>(initNav.initialBiz)
   const selectedBizRef                = useRef<string | null>(selectedBiz)
   selectedBizRef.current              = selectedBiz
@@ -331,25 +352,60 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    const applyAuthenticatedSession = (sessionUser: any) => {
       const currentBiz = selectedBizRef.current || directBizRef.current
-      if (session?.user) {
-        setAuthUrlError('')
-        setUser({
-          id: session.user.id,
-          email: session.user.email || '',
-          fullName: session.user.user_metadata?.full_name || session.user.user_metadata?.name || '',
-          avatarUrl: session.user.user_metadata?.avatar_url || session.user.user_metadata?.picture || '',
-          isGuest: false,
-        })
-        if (!currentBiz) {
-          setView('lobby')
-        } else {
-          setView('business')
+      const pendingBiz = readPendingBiz()
+      const targetBiz = currentBiz || pendingBiz
+      const rawMetaPhone = String(sessionUser?.user_metadata?.phone || '').replace(/\D/g, '')
+      const metaPhone = rawMetaPhone.length >= 10 ? rawMetaPhone.slice(-10) : ''
+
+      setAuthUrlError('')
+      if (metaPhone.length === 10) {
+        setClientPhone(metaPhone)
+        try { localStorage.setItem('elevate_b2c_phone', metaPhone) } catch {}
+      }
+
+      setUser({
+        id: sessionUser.id,
+        email: sessionUser.email || '',
+        fullName: sessionUser.user_metadata?.full_name || sessionUser.user_metadata?.name || '',
+        avatarUrl: sessionUser.user_metadata?.avatar_url || sessionUser.user_metadata?.picture || '',
+        phone: metaPhone || undefined,
+        isGuest: false,
+      })
+
+      if (targetBiz) {
+        savePendingBiz(null)
+        directBizRef.current = targetBiz
+        selectedBizRef.current = targetBiz
+        setDirectBiz(targetBiz)
+        setSelectedBiz(targetBiz)
+        setView('business')
+        try {
+          const targetPath = `/${encodeURIComponent(targetBiz)}`
+          if (window.location.pathname !== targetPath) {
+            window.history.replaceState({ elevateNav: 'business' }, '', buildNavUrl(targetBiz, navSnapshotRef.current.tab))
+          }
+        } catch {
+          // ignore
         }
+      } else {
+        setView(prev => (prev === 'login' ? 'lobby' : prev))
+      }
+    }
+
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      const currentBiz = selectedBizRef.current || directBizRef.current || readPendingBiz()
+      if (session?.user) {
+        applyAuthenticatedSession(session.user)
       } else if (currentBiz) {
-        setUser(prev => prev || { email: '', isGuest: true })
-        setView(prev => (prev === 'login' ? 'login' : 'business'))
+        savePendingBiz(currentBiz)
+        directBizRef.current = currentBiz
+        selectedBizRef.current = currentBiz
+        setDirectBiz(currentBiz)
+        setSelectedBiz(currentBiz)
+        setUser(null)
+        setView('login')
       } else {
         setUser(prev => prev || { email: '', isGuest: true })
         setView(prev => (prev === 'login' ? 'login' : 'lobby'))
@@ -360,12 +416,11 @@ export default function App() {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
-      const currentBiz = selectedBizRef.current || directBizRef.current
+      const currentBiz = selectedBizRef.current || directBizRef.current || readPendingBiz()
       if (event === 'PASSWORD_RECOVERY') {
         setRecoveryMode(true)
       }
       if (session?.user) {
-        setAuthUrlError('')
         try {
           if (window.location.hash.includes('access_token=') || window.location.hash.includes('type=')) {
             window.history.replaceState({}, '', `${window.location.pathname}${window.location.search}`)
@@ -373,17 +428,15 @@ export default function App() {
         } catch {
           // ignore
         }
-        setUser({
-          id: session.user.id,
-          email: session.user.email || '',
-          fullName: session.user.user_metadata?.full_name || session.user.user_metadata?.name || '',
-          avatarUrl: session.user.user_metadata?.avatar_url || session.user.user_metadata?.picture || '',
-          isGuest: false,
-        })
-        setView(prev => (prev === 'login' ? (currentBiz ? 'business' : 'lobby') : prev))
+        applyAuthenticatedSession(session.user)
       } else if (currentBiz) {
-        setUser(prev => prev || { email: '', isGuest: true })
-        setView(prev => (prev === 'login' ? 'login' : 'business'))
+        savePendingBiz(currentBiz)
+        directBizRef.current = currentBiz
+        selectedBizRef.current = currentBiz
+        setDirectBiz(currentBiz)
+        setSelectedBiz(currentBiz)
+        setUser(null)
+        setView('login')
       } else {
         setUser(prev => prev || { email: '', isGuest: true })
         setView(prev => (prev === 'login' ? 'login' : 'lobby'))
@@ -400,6 +453,17 @@ export default function App() {
     setDirectBiz(cleanId)
     setSelectedBiz(cleanId)
     setTab('inicio')
+    if (!user || user.isGuest) {
+      savePendingBiz(cleanId)
+      setUser(null)
+      setView('login')
+      try {
+        window.history.pushState({ elevateNav: 'login' }, '', buildNavUrl(cleanId, 'inicio'))
+      } catch {
+        // ignore
+      }
+      return
+    }
     setView('business')
     savePersistedNavState({ view: 'business', selectedBiz: cleanId, tab: 'inicio', isGuest: Boolean(user?.isGuest) })
     try {
@@ -462,20 +526,17 @@ export default function App() {
   }
 
   const handleRequestLogin = () => {
-    directBizRef.current = null
-    selectedBizRef.current = null
+    const activeBiz = selectedBizRef.current || directBizRef.current
+    if (activeBiz) {
+      savePendingBiz(activeBiz)
+    } else {
+      savePendingBiz(null)
+      try { localStorage.removeItem(NAV_STATE_KEY) } catch {}
+    }
     isGuestRef.current = false
-    setDirectBiz(null)
-    setSelectedBiz(null)
     setUser(null)
     setTab('inicio')
     setView('login')
-    try {
-      localStorage.removeItem(NAV_STATE_KEY)
-      window.history.replaceState({}, '', '/')
-    } catch {
-      // ignore
-    }
   }
 
   const handleUpdateRecoveredPassword = async (e: React.FormEvent) => {
@@ -633,7 +694,15 @@ export default function App() {
     )
   }
 
-  if (view === 'login') return <LoginPage onGuestLogin={handleGuestLogin} initialError={authUrlError} />
+  if (view === 'login') {
+    return (
+      <LoginPage
+        onGuestLogin={handleGuestLogin}
+        initialError={authUrlError}
+        targetBusinessSlug={selectedBiz || directBiz || readPendingBiz()}
+      />
+    )
+  }
 
   const navItems: Array<{ id: BottomTab; label: string; icon: React.ReactNode }> = [
     { id: 'inicio',  label: 'Inicio',  icon: <Home className="w-4 h-4" /> },
@@ -684,6 +753,8 @@ export default function App() {
               userId={user?.isGuest ? undefined : user?.id}
               userName={user?.isGuest ? '' : (user?.fullName || user?.email?.split('@')[0] || '')}
               userEmail={user?.isGuest ? '' : (user?.email || '')}
+              userPhone={user?.isGuest ? clientPhone : (user?.phone || clientPhone)}
+              onPhoneSaved={setClientPhone}
               repeatServiceId={repeatServiceId}
               onRepeatServiceConsumed={handleRepeatServiceConsumed}
             />

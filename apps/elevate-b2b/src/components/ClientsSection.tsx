@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react'
 import {
   Users, Search, BellRing, Save, Plus,
-  Calendar, Clock, FileText, Loader2, X, AlertTriangle, CheckCircle2, Phone, RefreshCw
+  Calendar, Clock, FileText, Loader2, X, AlertTriangle, CheckCircle2, Phone, RefreshCw, Sparkles
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import type { ClientProfile } from '../types'
@@ -12,6 +12,10 @@ import {
   type ClientVisitItem,
 } from '../hooks/useManageClients'
 
+function isPlaceholderPhone(phone?: string | null): boolean {
+  return Boolean(phone && phone.startsWith('cuenta:'))
+}
+
 interface ClientsSectionProps {
   clients: ClientProfile[]
   loading: boolean
@@ -20,6 +24,7 @@ interface ClientsSectionProps {
   businessName: string
   businessSlug: string
   personality: VerticalPersonality
+  depositNewClientsOnly?: boolean
   isDemoMode?: boolean
   initialSelectedPhone?: string | null
   onClearInitialPhone?: () => void
@@ -35,7 +40,8 @@ interface ClientsSectionProps {
     clientId: string,
     updates: { technicalNotes: string; retouchCycleDays: number; clientName?: string; isExistingClient?: boolean }
   ) => Promise<boolean>
-  onFetchHistory: (clientPhone: string) => Promise<ClientVisitItem[]>
+  onToggleFrequent?: (clientId: string, nextValue: boolean) => Promise<boolean>
+  onFetchHistory: (clientPhone: string, clientUserId?: string | null) => Promise<ClientVisitItem[]>
 }
 
 const STATUS_LABELS: Record<string, string> = {
@@ -54,15 +60,18 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
   businessName,
   businessSlug,
   personality,
+  depositNewClientsOnly = false,
   isDemoMode = false,
   initialSelectedPhone,
   onClearInitialPhone,
   onUpsertClient,
   onUpdateNotes,
+  onToggleFrequent,
   onFetchHistory,
 }) => {
   const [search, setSearch] = useState('')
-  const [filterMode, setFilterMode] = useState<'all' | 'followup'>('all')
+  const [filterMode, setFilterMode] = useState<'all' | 'frequent' | 'new' | 'followup'>('all')
+  const [togglingId, setTogglingId] = useState<string | null>(null)
   const [selectedClient, setSelectedClient] = useState<ClientProfile | null>(null)
   const [notesInput, setNotesInput] = useState('')
   const [cycleInput, setCycleInput] = useState('21')
@@ -80,21 +89,39 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
   const [newIsExisting, setNewIsExisting] = useState(true)
 
   const supportsRetouches = personality.supportsRetouches
+  const showFrequentToggle = supportsRetouches || depositNewClientsOnly
+  const frequentClients = useMemo(() => clients.filter(c => Boolean(c.isExistingClient)), [clients])
+  const newClients = useMemo(() => clients.filter(c => !c.isExistingClient), [clients])
   const followupClients = useMemo(() => clients.filter(isClientDueForRetouch), [clients])
 
+  const frequentCheckboxLabel =
+    supportsRetouches && depositNewClientsOnly
+      ? `${personality.clientSingular} frecuente (agenda sin anticipo y con retoques)`
+      : depositNewClientsOnly
+        ? `${personality.clientSingular} frecuente (agenda sin anticipo)`
+        : `${personality.clientSingular} frecuente (habilitar retoques)`
+
   const filtered = useMemo(() => {
-    const base = filterMode === 'followup' ? followupClients : clients
+    const base =
+      filterMode === 'followup'
+        ? followupClients
+        : filterMode === 'frequent'
+          ? frequentClients
+          : filterMode === 'new'
+            ? newClients
+            : clients
     const q = search.trim().toLowerCase()
     if (!q) return base
     return base.filter(
       c =>
         c.clientName.toLowerCase().includes(q) ||
-        c.clientPhone.toLowerCase().includes(q) ||
+        (c.clientEmail || '').toLowerCase().includes(q) ||
+        (!isPlaceholderPhone(c.clientPhone) && c.clientPhone.toLowerCase().includes(q)) ||
         (c.clientFolio || '').toLowerCase().includes(q) ||
         String(c.clientNumber || '').includes(q) ||
         (c.technicalNotes || '').toLowerCase().includes(q)
     )
-  }, [clients, followupClients, filterMode, search])
+  }, [clients, followupClients, frequentClients, newClients, filterMode, search])
 
   const openClientDetail = async (c: ClientProfile) => {
     setSelectedClient(c)
@@ -103,7 +130,7 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
     setExistingClientInput(Boolean(c.isExistingClient))
     setNotesSaved(false)
     setLoadingHistory(true)
-    const items = isDemoMode ? [] : await onFetchHistory(c.clientPhone)
+    const items = isDemoMode ? [] : await onFetchHistory(c.clientPhone, c.userId)
     setHistory(items)
     setLoadingHistory(false)
   }
@@ -166,6 +193,26 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
 
   const [notifToast, setNotifToast] = useState<string | null>(null)
 
+  const handleQuickToggleFrequent = async (client: ClientProfile) => {
+    if (guardDemo() || !onToggleFrequent) return
+    const nextVal = !client.isExistingClient
+    setTogglingId(client.id)
+    const ok = await onToggleFrequent(client.id, nextVal)
+    setTogglingId(null)
+    if (ok) {
+      if (selectedClient?.id === client.id) {
+        setSelectedClient(prev => (prev ? { ...prev, isExistingClient: nextVal } : null))
+        setExistingClientInput(nextVal)
+      }
+      setNotifToast(
+        nextVal
+          ? `${client.clientName} marcada como clienta frecuente${depositNewClientsOnly ? ' (ya agenda sin anticipo)' : ''}.`
+          : `${client.clientName} cambiada a clienta nueva${depositNewClientsOnly ? ' (requiere anticipo)' : ''}.`
+      )
+      setTimeout(() => setNotifToast(null), 3500)
+    }
+  }
+
   const sendInAppFollowup = async (client: ClientProfile) => {
     if (isDemoMode || !client.businessId) {
       setNotifToast('Aviso simulado en modo demostración.')
@@ -181,8 +228,8 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
       p_type: supportsRetouches ? 'retouch_invite' : 'reminder_24h',
       p_title: supportsRetouches ? `Es momento de tu retoque en ${businessName}` : `Te esperamos de vuelta en ${businessName}`,
       p_body: body,
-      p_client_phone: client.clientPhone,
-      p_client_user_id: null,
+      p_client_phone: isPlaceholderPhone(client.clientPhone) ? '' : client.clientPhone,
+      p_client_user_id: client.userId || null,
       p_appointment_id: null,
       p_action_url: businessSlug ? `/?b=${encodeURIComponent(businessSlug)}` : '/?tab=inicio',
     })
@@ -236,22 +283,48 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
             className="bg-transparent text-xs text-white outline-none w-full placeholder:text-[#5B728F]"
           />
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => setFilterMode('all')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+            className={`px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
               filterMode === 'all'
                 ? 'bg-[#D8B25A] text-[#0B0C10] border-[#D8B25A]'
                 : 'glass-subcard text-[#8B93A7] hover:text-white'
             }`}
           >
-            Todos ({clients.length})
+            Todas ({clients.length})
           </button>
+          {showFrequentToggle && (
+            <>
+              <button
+                type="button"
+                onClick={() => setFilterMode('frequent')}
+                className={`px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                  filterMode === 'frequent'
+                    ? 'bg-emerald-500 text-[#0B0C10] border-emerald-400'
+                    : 'glass-subcard text-emerald-300 border-emerald-400/30 hover:text-white'
+                }`}
+              >
+                Frecuentes ({frequentClients.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilterMode('new')}
+                className={`px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                  filterMode === 'new'
+                    ? 'bg-amber-400 text-[#0B0C10] border-amber-300'
+                    : 'glass-subcard text-amber-200 border-amber-400/30 hover:text-white'
+                }`}
+              >
+                Nuevas ({newClients.length})
+              </button>
+            </>
+          )}
           <button
             type="button"
             onClick={() => setFilterMode('followup')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition cursor-pointer ${
+            className={`px-3 py-2 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition cursor-pointer ${
               filterMode === 'followup'
                 ? 'bg-[#D8B25A] text-[#0B0C10] border-[#D8B25A]'
                 : 'glass-subcard text-[#E8C875] border-[#D8B25A]/30'
@@ -302,15 +375,20 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
               title="Frecuencia sugerida de regreso en días"
             />
           </div>
-          {supportsRetouches && (
-            <label className="flex items-center gap-2 text-xs text-emerald-300 font-medium cursor-pointer">
+          {showFrequentToggle && (
+            <label className="flex items-start gap-2 text-xs text-emerald-300 font-medium cursor-pointer">
               <input
                 type="checkbox"
                 checked={newIsExisting}
                 onChange={e => setNewIsExisting(e.target.checked)}
-                className="accent-emerald-400 w-4 h-4"
+                className="accent-emerald-400 w-4 h-4 mt-0.5 shrink-0"
               />
-              <span>Habilitar opciones de retoque al reservar</span>
+              <span>
+                {frequentCheckboxLabel}
+                <span className="block text-[11px] font-normal text-[#8B93A7]">
+                  La app la reconocerá automáticamente por su cuenta o teléfono de 10 dígitos.
+                </span>
+              </span>
             </label>
           )}
           <textarea
@@ -371,10 +449,21 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
                           {c.clientFolio}
                         </span>
                       )}
-                      {supportsRetouches && c.isExistingClient && (
-                        <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">
-                          Retoques activos
+                      {isPlaceholderPhone(c.clientPhone) && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-400/30">
+                          Entró por link
                         </span>
+                      )}
+                      {showFrequentToggle && (
+                        c.isExistingClient ? (
+                          <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">
+                            {depositNewClientsOnly ? 'Clienta frecuente · Sin anticipo' : 'Clienta frecuente · Retoques'}
+                          </span>
+                        ) : depositNewClientsOnly ? (
+                          <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/12 text-amber-200 border border-amber-400/25">
+                            Clienta nueva · Con anticipo
+                          </span>
+                        ) : null
                       )}
                       {needsRenewal ? (
                         <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-500/18 text-rose-300 border border-rose-400/35">
@@ -394,7 +483,11 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
                       </span>
                     </div>
                     <p className="text-xs text-[#8B93A7] mt-1 flex items-center gap-2 flex-wrap">
-                      <span className="inline-flex items-center gap-1"><Phone className="w-3 h-3" /> {c.clientPhone}</span>
+                      {isPlaceholderPhone(c.clientPhone) ? (
+                        <span>{c.clientEmail || 'Cuenta vinculada'}</span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1"><Phone className="w-3 h-3" /> {c.clientPhone}</span>
+                      )}
                       <span>· Frecuencia: {c.retouchCycleDays}d</span>
                       {supportsRetouches && daysSinceFullSet !== null && (
                         <span>· Último set hace {daysSinceFullSet}d</span>
@@ -405,17 +498,41 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
                     )}
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={e => {
-                      e.stopPropagation()
-                      void sendInAppFollowup(c)
-                    }}
-                    className="px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-300 text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer"
-                  >
-                    <BellRing className="w-3.5 h-3.5" />
-                    <span>{supportsRetouches ? 'Invitar a retoque' : 'Enviar aviso'}</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {showFrequentToggle && onToggleFrequent && (
+                      <button
+                        type="button"
+                        disabled={togglingId === c.id}
+                        onClick={e => {
+                          e.stopPropagation()
+                          void handleQuickToggleFrequent(c)
+                        }}
+                        className={`px-3 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition ${
+                          c.isExistingClient
+                            ? 'bg-white/[0.06] hover:bg-white/[0.12] border-white/15 text-[#C7CFDF]'
+                            : 'bg-[#D8B25A]/15 hover:bg-[#D8B25A]/25 border-[#D8B25A]/45 text-[#F4D584]'
+                        }`}
+                      >
+                        {togglingId === c.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Sparkles className="w-3.5 h-3.5" />
+                        )}
+                        <span>{c.isExistingClient ? 'Quitar frecuente' : 'Hacer frecuente'}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={e => {
+                        e.stopPropagation()
+                        void sendInAppFollowup(c)
+                      }}
+                      className="px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-300 text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer"
+                    >
+                      <BellRing className="w-3.5 h-3.5" />
+                      <span>{supportsRetouches ? 'Invitar a retoque' : 'Enviar aviso'}</span>
+                    </button>
+                  </div>
                 </div>
               )
             })
@@ -437,7 +554,13 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
                   )}
                 </div>
                 <p className="text-xs text-[#8B93A7] flex items-center gap-1 mt-0.5">
-                  <Phone className="w-3 h-3" /> {selectedClient.clientPhone}
+                  {isPlaceholderPhone(selectedClient.clientPhone) ? (
+                    <span>{selectedClient.clientEmail || 'Cuenta vinculada (sin WhatsApp aún)'}</span>
+                  ) : (
+                    <>
+                      <Phone className="w-3 h-3" /> {selectedClient.clientPhone}
+                    </>
+                  )}
                 </p>
               </div>
               <button
@@ -479,11 +602,11 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
             })()}
 
             <form onSubmit={handleSaveNotes} className="space-y-3">
-              {supportsRetouches && (
+              {showFrequentToggle && (
                 <label className="flex items-center justify-between gap-3 glass-subcard rounded-xl px-3.5 py-2.5 cursor-pointer">
                   <div>
-                    <p className="text-xs font-bold text-white">{personality.clientSingular} activa (habilitar retoques)</p>
-                    <p className="text-[11px] text-[#8B93A7]">Permite elegir opciones de retoque al reservar</p>
+                    <p className="text-xs font-bold text-white">{frequentCheckboxLabel}</p>
+                    <p className="text-[11px] text-[#8B93A7]">La app la reconoce por su cuenta o teléfono de 10 dígitos al reservar.</p>
                   </div>
                   <input
                     type="checkbox"

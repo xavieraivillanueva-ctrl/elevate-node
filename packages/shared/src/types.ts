@@ -541,6 +541,7 @@ export interface BranchSummary {
 
 export interface ClientProfile {
   id: string;
+  userId?: string | null;
   clientNumber?: number;
   clientFolio?: string;
   businessId: string;

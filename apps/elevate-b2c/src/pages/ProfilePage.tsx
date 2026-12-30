@@ -113,7 +113,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     setSavingProfile(true)
     setProfileSavedMsg(null)
     setProfileErrorMsg(null)
-    const cleanPhone = phone.replace(/\D/g, '')
+    const rawDigits = phone.replace(/\D/g, '')
+    const cleanPhone = rawDigits.length >= 10 ? rawDigits.slice(-10) : rawDigits
     try {
       if (cleanPhone) localStorage.setItem('elevate_b2c_phone', cleanPhone)
       onPhoneSaved?.(cleanPhone)

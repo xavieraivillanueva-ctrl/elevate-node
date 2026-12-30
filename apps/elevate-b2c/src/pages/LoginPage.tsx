@@ -1,32 +1,78 @@
 import React, { useEffect, useState } from 'react'
 import { ElevateLogo } from '../components/ElevateLogo'
-import { Eye, EyeOff, Lock, Mail, ArrowRight, User, Check, Compass } from 'lucide-react'
+import { Eye, EyeOff, Lock, Mail, ArrowRight, User, Check, Compass, Phone } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { translateUserError } from '../lib/uiUtils'
 
 const showDemoMode = import.meta.env.VITE_ENABLE_DEMO_MODE !== 'false'
+const PENDING_BIZ_KEY = 'elevate_b2c_pending_biz'
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 interface LoginPageProps {
   onGuestLogin?: () => void
   initialError?: string
+  targetBusinessSlug?: string | null
 }
 
-export const LoginPage: React.FC<LoginPageProps> = ({ onGuestLogin, initialError = '' }) => {
+interface BizPreview {
+  name: string
+  subtitle?: string | null
+  logoUrl?: string | null
+  primaryColor?: string | null
+  accentColor?: string | null
+}
+
+export const LoginPage: React.FC<LoginPageProps> = ({
+  onGuestLogin,
+  initialError = '',
+  targetBusinessSlug = null,
+}) => {
   const [isRegister, setIsRegister] = useState(false)
   const [isRecovery, setIsRecovery] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [name, setName] = useState('')
+  const [phone, setPhone] = useState('')
   const [showPwd, setShowPwd] = useState(false)
   const [loading, setLoading] = useState(false)
   const [resending, setResending] = useState(false)
   const [pendingConfirmEmail, setPendingConfirmEmail] = useState('')
   const [errorMsg, setErrorMsg] = useState(initialError)
   const [successMsg, setSuccessMsg] = useState('')
+  const [bizPreview, setBizPreview] = useState<BizPreview | null>(null)
 
   useEffect(() => {
     if (initialError) setErrorMsg(initialError)
   }, [initialError])
+
+  useEffect(() => {
+    if (!targetBusinessSlug) {
+      setBizPreview(null)
+      return
+    }
+    try { localStorage.setItem(PENDING_BIZ_KEY, targetBusinessSlug.trim()) } catch {}
+    let cancelled = false
+    const col = UUID_REGEX.test(targetBusinessSlug.trim()) ? 'id' : 'slug'
+    supabase
+      .from('businesses')
+      .select('id, name, subtitle, theme_config')
+      .eq(col, targetBusinessSlug.trim())
+      .is('archived_at', null)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (cancelled || error || !data) return
+        const row = data as any
+        const theme = row.theme_config || {}
+        setBizPreview({
+          name: row.name || '',
+          subtitle: row.subtitle || null,
+          logoUrl: theme.logo_url || null,
+          primaryColor: theme.primary_color || '#0A1628',
+          accentColor: theme.accent_color || '#D8B25A',
+        })
+      })
+    return () => { cancelled = true }
+  }, [targetBusinessSlug])
 
   const handleResendConfirmation = async () => {
     const target = (pendingConfirmEmail || email).trim()
@@ -73,6 +119,17 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onGuestLogin, initialError
 
       if (isRegister) {
         const cleanEmail = email.trim()
+        const rawDigits = phone.replace(/\D/g, '')
+        const clean10 = rawDigits.length >= 10 ? rawDigits.slice(-10) : rawDigits
+        if (clean10.length !== 10) {
+          setErrorMsg('Ingresa tu número de WhatsApp de 10 dígitos para reconocerte como clienta.')
+          setLoading(false)
+          return
+        }
+        try { localStorage.setItem('elevate_b2c_phone', clean10) } catch {}
+        if (targetBusinessSlug) {
+          try { localStorage.setItem(PENDING_BIZ_KEY, targetBusinessSlug.trim()) } catch {}
+        }
         const { data, error } = await supabase.auth.signUp({
           email: cleanEmail,
           password,
@@ -80,6 +137,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onGuestLogin, initialError
             emailRedirectTo: window.location.origin,
             data: {
               full_name: name.trim() || cleanEmail.split('@')[0],
+              phone: clean10,
               role: 'client',
             },
           },
@@ -123,35 +181,78 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onGuestLogin, initialError
         <div className="w-full max-w-md">
           <div className="glass-card-light rounded-3xl p-7 sm:p-8">
             <div className="text-center mb-6">
+              {bizPreview && (
+                <div className="flex flex-col items-center mb-4">
+                  {bizPreview.logoUrl ? (
+                    <img
+                      src={bizPreview.logoUrl}
+                      alt={bizPreview.name}
+                      className="w-16 h-16 rounded-full object-cover border-2 border-[#D8B25A]/50 shadow-md mb-2"
+                    />
+                  ) : (
+                    <div
+                      className="w-14 h-14 rounded-full flex items-center justify-center text-white font-bold text-lg shadow-md mb-2 border-2 border-[#D8B25A]/50"
+                      style={{ backgroundColor: bizPreview.primaryColor || '#0A1628' }}
+                    >
+                      {bizPreview.name.trim().slice(0, 2).toUpperCase()}
+                    </div>
+                  )}
+                </div>
+              )}
               <h1 className="text-2xl font-bold text-[#0A1628] tracking-tight">
-                {isRecovery ? 'Recuperar contraseña' : isRegister ? 'Crear cuenta' : 'Bienvenido'}
+                {isRecovery
+                  ? 'Recuperar contraseña'
+                  : bizPreview
+                    ? (isRegister ? `Crear cuenta en ${bizPreview.name}` : `Entrar a ${bizPreview.name}`)
+                    : (isRegister ? 'Crear cuenta' : 'Bienvenido')}
               </h1>
               <p className="text-sm text-[#5C6D85] mt-1">
                 {isRecovery
                   ? 'Te enviaremos un enlace seguro a tu correo'
-                  : isRegister
-                    ? 'Regístrate para guardar tus citas y preferencias'
-                    : 'Inicia sesión para agendar y consultar tus citas'}
+                  : bizPreview
+                    ? 'Inicia sesión en 1 toque para ver servicios, agendar y activar tus beneficios de clienta.'
+                    : isRegister
+                      ? 'Regístrate para guardar tus citas y preferencias'
+                      : 'Inicia sesión para agendar y consultar tus citas'}
               </p>
             </div>
 
             <form onSubmit={handle} className="space-y-4">
               {isRegister && !isRecovery && (
-                <div>
-                  <label className="text-xs font-semibold text-[#132238] mb-1.5 block">
-                    Nombre completo
-                  </label>
-                  <div className="flex items-center gap-2.5 glass-input-light rounded-xl px-3.5 py-3">
-                    <User className="w-4 h-4 text-[#5C6D85] shrink-0" />
-                    <input
-                      type="text"
-                      placeholder="Tu nombre"
-                      value={name}
-                      onChange={e => setName(e.target.value)}
-                      className="bg-transparent text-sm text-[#0A1628] outline-none w-full placeholder:text-[#8E9DB3]"
-                    />
+                <>
+                  <div>
+                    <label className="text-xs font-semibold text-[#132238] mb-1.5 block">
+                      Nombre completo
+                    </label>
+                    <div className="flex items-center gap-2.5 glass-input-light rounded-xl px-3.5 py-3">
+                      <User className="w-4 h-4 text-[#5C6D85] shrink-0" />
+                      <input
+                        type="text"
+                        placeholder="Tu nombre"
+                        value={name}
+                        onChange={e => setName(e.target.value)}
+                        className="bg-transparent text-sm text-[#0A1628] outline-none w-full placeholder:text-[#8E9DB3]"
+                      />
+                    </div>
                   </div>
-                </div>
+                  <div>
+                    <label className="text-xs font-semibold text-[#132238] mb-1.5 block">
+                      Teléfono WhatsApp (10 dígitos)
+                    </label>
+                    <div className="flex items-center gap-2.5 glass-input-light rounded-xl px-3.5 py-3">
+                      <Phone className="w-4 h-4 text-[#5C6D85] shrink-0" />
+                      <input
+                        type="tel"
+                        inputMode="numeric"
+                        placeholder="Ej. 8112345678"
+                        value={phone}
+                        onChange={e => setPhone(e.target.value)}
+                        required
+                        className="bg-transparent text-sm text-[#0A1628] outline-none w-full placeholder:text-[#8E9DB3]"
+                      />
+                    </div>
+                  </div>
+                </>
               )}
 
               <div>
@@ -274,6 +375,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onGuestLogin, initialError
                     onClick={async () => {
                       setLoading(true)
                       setErrorMsg('')
+                      if (targetBusinessSlug) {
+                        try { localStorage.setItem(PENDING_BIZ_KEY, targetBusinessSlug.trim()) } catch {}
+                      }
                       try {
                         const { error } = await supabase.auth.signInWithOAuth({
                           provider: 'google',
@@ -302,7 +406,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onGuestLogin, initialError
                     <span>{loading ? 'Conectando...' : 'Continuar con Google'}</span>
                   </button>
 
-                  {showDemoMode && (
+                  {showDemoMode && !targetBusinessSlug && (
                     <button
                       type="button"
                       onClick={() => onGuestLogin?.()}
