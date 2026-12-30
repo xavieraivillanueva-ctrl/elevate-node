@@ -142,6 +142,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
   const {
     appointments,
     blockedSlots,
+    extraOpenSlots,
     waitlist,
     loading,
     saving,
@@ -160,6 +161,8 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
     createBlockedSlot,
     createBlockedSlotsBatch,
     deleteBlockedSlot,
+    createExtraOpenSlot,
+    deleteExtraOpenSlot,
     markWaitlistNotified,
     markReminderSent,
   } = useManageAgenda(businessId)
@@ -217,6 +220,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
   const [rescheduleTarget, setRescheduleTarget] = useState<B2BAppointment | null>(null)
   const [reschedDate, setReschedDate] = useState<string>(getTodayStr())
   const [reschedTime, setReschedTime] = useState<string>('')
+  const [allowOutOfHoursResched, setAllowOutOfHoursResched] = useState(false)
   const [reschedSlotsLoading, setReschedSlotsLoading] = useState(false)
   const [reschedBusyIntervals, setReschedBusyIntervals] = useState<Array<{ start: number; end: number }>>([])
   const [receiptPreview, setReceiptPreview] = useState<{ url: string; title: string; subtitle?: string } | null>(null)
@@ -343,12 +347,33 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
   const reschedTimeOptions = useMemo(() => {
     if (!rescheduleTarget || !reschedDate) return []
     const sched = getDaySchedB2B(reschedDate, workingHours)
-    if (!sched.active) return []
-    const startMin = parseHHMM(sched.start)
-    const endMin = parseHHMM(sched.end)
+    const specId = rescheduleTarget.specialistId || null
+    const extraForDay = extraOpenSlots.filter(
+      ex => ex.slotDate === reschedDate && (!ex.specialistId || !specId || ex.specialistId === specId)
+    )
+
+    const rawWindows: Array<{ start: number; end: number }> = []
+    if (allowOutOfHoursResched) {
+      rawWindows.push({ start: 6 * 60, end: 23 * 60 + 30 })
+    } else {
+      if (sched.active) rawWindows.push({ start: parseHHMM(sched.start), end: parseHHMM(sched.end) })
+      for (const ex of extraForDay) {
+        const s = parseHHMM(ex.startTime)
+        const e = parseHHMM(ex.endTime)
+        if (e > s) rawWindows.push({ start: s, end: e })
+      }
+    }
+    if (rawWindows.length === 0) return []
+    rawWindows.sort((a, b) => a.start - b.start)
+    const mergedWindows: Array<{ start: number; end: number }> = []
+    for (const w of rawWindows) {
+      const prev = mergedWindows[mergedWindows.length - 1]
+      if (prev && w.start <= prev.end) prev.end = Math.max(prev.end, w.end)
+      else mergedWindows.push({ ...w })
+    }
+
     const dayStartMs = new Date(`${reschedDate}T00:00:00-06:00`).getTime()
     const dayEndMs = new Date(`${reschedDate}T23:59:59.999-06:00`).getTime()
-    const specId = rescheduleTarget.specialistId || null
 
     const blockIntervals: Array<{ start: number; end: number }> = []
     for (const b of blockedSlots) {
@@ -368,26 +393,31 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
     const isToday = reschedDate === getTodayStr()
     const nowMin = now.getHours() * 60 + now.getMinutes()
     const out: Array<{ time: string; available: boolean; reason?: string }> = []
-    for (let t = startMin; t + dur <= endMin; t += 30) {
-      const timeStr = formatHHMM(t)
-      const isCurrent = reschedDate === rescheduleTarget.appointmentDate && timeStr === rescheduleTarget.timeSlot.slice(0, 5)
-      const overlapsBusy = reschedBusyIntervals.some(iv => t < iv.end && iv.start < t + totalBlock)
-      const overlapsBlock = blockIntervals.some(iv => t < iv.end && iv.start < t + dur)
-      const isPast = isToday && t <= nowMin
-      if (isCurrent) {
-        out.push({ time: timeStr, available: true, reason: 'Actual' })
-      } else if (overlapsBusy) {
-        out.push({ time: timeStr, available: false, reason: 'Ocupado' })
-      } else if (overlapsBlock) {
-        out.push({ time: timeStr, available: false, reason: 'Bloqueado' })
-      } else if (isPast) {
-        out.push({ time: timeStr, available: false, reason: 'Pasado' })
-      } else {
-        out.push({ time: timeStr, available: true })
+    const seen = new Set<string>()
+    for (const win of mergedWindows) {
+      for (let t = win.start; t + (allowOutOfHoursResched ? 0 : dur) <= win.end; t += 30) {
+        const timeStr = formatHHMM(t)
+        if (seen.has(timeStr)) continue
+        seen.add(timeStr)
+        const isCurrent = reschedDate === rescheduleTarget.appointmentDate && timeStr === rescheduleTarget.timeSlot.slice(0, 5)
+        const overlapsBusy = reschedBusyIntervals.some(iv => t < iv.end && iv.start < t + totalBlock)
+        const overlapsBlock = blockIntervals.some(iv => t < iv.end && iv.start < t + dur)
+        const isPast = isToday && t <= nowMin
+        if (isCurrent) {
+          out.push({ time: timeStr, available: true, reason: 'Actual' })
+        } else if (overlapsBusy) {
+          out.push({ time: timeStr, available: false, reason: 'Ocupado' })
+        } else if (!allowOutOfHoursResched && overlapsBlock) {
+          out.push({ time: timeStr, available: false, reason: 'Bloqueado' })
+        } else if (isPast) {
+          out.push({ time: timeStr, available: false, reason: 'Pasado' })
+        } else {
+          out.push({ time: timeStr, available: true })
+        }
       }
     }
     return out
-  }, [rescheduleTarget, reschedDate, workingHours, reschedBusyIntervals, blockedSlots])
+  }, [rescheduleTarget, reschedDate, workingHours, reschedBusyIntervals, blockedSlots, extraOpenSlots, allowOutOfHoursResched])
 
   const [blockDate, setBlockDate] = useState<string>(getTodayStr())
   const [showMultiDayBlock, setShowMultiDayBlock] = useState<boolean>(false)
@@ -838,10 +868,30 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
             </div>
 
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <label className="text-[11px] font-semibold text-[#C7CFDF]">2. Toca la nueva hora disponible</label>
                 {reschedSlotsLoading && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#D8B25A]" />}
               </div>
+              <label className="flex items-center gap-2 text-[11px] text-emerald-200 bg-emerald-500/10 border border-emerald-400/25 rounded-xl px-3 py-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={allowOutOfHoursResched}
+                  onChange={e => setAllowOutOfHoursResched(e.target.checked)}
+                  className="w-3.5 h-3.5 accent-emerald-400 shrink-0"
+                />
+                <span>Permitir horario fuera de lo establecido (cualquier hora o día)</span>
+              </label>
+              {allowOutOfHoursResched && (
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] text-[#9AA3B8]">Hora exacta:</span>
+                  <input
+                    type="time"
+                    value={reschedTime}
+                    onChange={e => setReschedTime(e.target.value)}
+                    className="glass-input rounded-lg px-2.5 py-1.5 text-xs tabular-nums"
+                  />
+                </div>
+              )}
               {reschedTimeOptions.length === 0 ? (
                 <p className="text-xs text-[#9AA3B8] py-3 text-center glass-subcard rounded-xl">
                   Día cerrado según tu horario laboral. Elige otra fecha arriba.
@@ -1878,6 +1928,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
             workingHours={workingHours}
             appointments={appointments}
             blockedSlots={blockedSlots}
+            extraOpenSlots={extraOpenSlots}
             staff={staff}
             selectedSpecialistId={blockSpecialistId || 'all'}
             venueNoun={personality.venueNoun}
@@ -1885,6 +1936,8 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
             onBlockRanges={payload => handleBlockHourRanges(blockDate, payload)}
             onBlockFullDay={handleBlockFullDay}
             onDeleteBlock={async id => (guardDemo() ? false : deleteBlockedSlot(id))}
+            onCreateExtraOpenSlot={async payload => (guardDemo() ? false : createExtraOpenSlot(payload))}
+            onDeleteExtraOpenSlot={async id => (guardDemo() ? false : deleteExtraOpenSlot(id))}
             onOpenAllBlocksTab={() => setSubTab('calendario')}
           />
         </div>

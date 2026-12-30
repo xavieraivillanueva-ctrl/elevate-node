@@ -3,6 +3,7 @@ import { supabase, supabaseUrl, supabaseAnonKey } from '../lib/supabase'
 import type {
   BlockedSlot,
   ExtendedPaymentStatus,
+  ExtraOpenSlot,
   FinalPaymentMethod,
   FinalPaymentStatus,
   PaymentCaptureMode,
@@ -75,6 +76,7 @@ export interface B2BAppointment {
 export function useManageAgenda(businessId?: string) {
   const [appointments, setAppointments] = useState<B2BAppointment[]>([])
   const [blockedSlots, setBlockedSlots] = useState<BlockedSlot[]>([])
+  const [extraOpenSlots, setExtraOpenSlots] = useState<ExtraOpenSlot[]>([])
   const [waitlist, setWaitlist] = useState<WaitlistEntry[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -84,6 +86,7 @@ export function useManageAgenda(businessId?: string) {
     if (businessId === 'demo-sandbox') {
       setAppointments(DEMO_APPOINTMENTS)
       setBlockedSlots([])
+      setExtraOpenSlots([])
       setWaitlist([])
       setLoading(false)
       return
@@ -95,7 +98,7 @@ export function useManageAgenda(businessId?: string) {
     setLoading(true)
     setError(null)
     try {
-      const [apptsRes, blocksRes, wlRes] = await Promise.all([
+      const [apptsRes, blocksRes, extraRes, wlRes] = await Promise.all([
         supabase
           .from('appointments')
           .select(`
@@ -125,6 +128,12 @@ export function useManageAgenda(businessId?: string) {
           .select('*')
           .eq('business_id', businessId)
           .order('start_at', { ascending: true }),
+        supabase
+          .from('extra_open_slots')
+          .select('*')
+          .eq('business_id', businessId)
+          .order('slot_date', { ascending: true })
+          .order('start_time', { ascending: true }),
         supabase
           .from('waitlist')
           .select(`
@@ -210,6 +219,21 @@ export function useManageAgenda(businessId?: string) {
         }))
       )
 
+      if (!extraRes.error) {
+        setExtraOpenSlots(
+          (extraRes.data || []).map((ex: any) => ({
+            id: ex.id,
+            businessId: ex.business_id,
+            specialistId: ex.specialist_id || null,
+            slotDate: ex.slot_date,
+            startTime: String(ex.start_time || '').slice(0, 5),
+            endTime: String(ex.end_time || '').slice(0, 5),
+            note: ex.note || null,
+            createdAt: ex.created_at,
+          }))
+        )
+      }
+
       setWaitlist(
         (wlRes.data || []).map((w: any) => ({
           id: w.id,
@@ -239,6 +263,7 @@ export function useManageAgenda(businessId?: string) {
       .channel(`b2b-agenda-${businessId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'appointments', filter: `business_id=eq.${businessId}` }, () => fetchAll())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'blocked_slots', filter: `business_id=eq.${businessId}` }, () => fetchAll())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'extra_open_slots', filter: `business_id=eq.${businessId}` }, () => fetchAll())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'waitlist', filter: `business_id=eq.${businessId}` }, () => fetchAll())
       .subscribe()
 
@@ -770,9 +795,77 @@ export function useManageAgenda(businessId?: string) {
     }
   }
 
+  const createExtraOpenSlot = async (payload: {
+    slotDate: string
+    startTime: string
+    endTime: string
+    specialistId?: string | null
+    note?: string
+  }) => {
+    if (!businessId || !UUID_REGEX.test(businessId)) return false
+    setSaving(true)
+    setError(null)
+    try {
+      const { data, error: insErr } = await supabase
+        .from('extra_open_slots')
+        .insert({
+          business_id: businessId,
+          specialist_id: payload.specialistId && UUID_REGEX.test(payload.specialistId) ? payload.specialistId : null,
+          slot_date: payload.slotDate,
+          start_time: payload.startTime.slice(0, 5),
+          end_time: payload.endTime.slice(0, 5),
+          note: payload.note?.trim() || null,
+        })
+        .select('*')
+        .single()
+      if (insErr) throw insErr
+      if (data) {
+        setExtraOpenSlots(prev => [
+          ...prev,
+          {
+            id: data.id,
+            businessId: data.business_id,
+            specialistId: data.specialist_id || null,
+            slotDate: data.slot_date,
+            startTime: String(data.start_time || '').slice(0, 5),
+            endTime: String(data.end_time || '').slice(0, 5),
+            note: data.note || null,
+            createdAt: data.created_at,
+          },
+        ])
+      }
+      return true
+    } catch (err: any) {
+      setError(translateUserError(err?.message, 'No pudimos guardar el horario extra.'))
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const deleteExtraOpenSlot = async (slotId: string) => {
+    setSaving(true)
+    setError(null)
+    try {
+      const { error: delErr } = await supabase
+        .from('extra_open_slots')
+        .delete()
+        .eq('id', slotId)
+      if (delErr) throw delErr
+      setExtraOpenSlots(prev => prev.filter(e => e.id !== slotId))
+      return true
+    } catch (err: any) {
+      setError(translateUserError(err?.message, 'No pudimos eliminar el horario extra.'))
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return {
     appointments,
     blockedSlots,
+    extraOpenSlots,
     waitlist,
     loading,
     saving,
@@ -791,6 +884,8 @@ export function useManageAgenda(businessId?: string) {
     createBlockedSlot,
     createBlockedSlotsBatch,
     deleteBlockedSlot,
+    createExtraOpenSlot,
+    deleteExtraOpenSlot,
     markWaitlistNotified,
     markReminderSent,
   }

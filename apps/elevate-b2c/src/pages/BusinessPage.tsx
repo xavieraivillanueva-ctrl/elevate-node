@@ -75,7 +75,7 @@ interface DateSlot {
   isAvailable: boolean
 }
 
-function generateDateSlots(workingHours?: any, maxDays = 45): DateSlot[] {
+function generateDateSlots(workingHours?: any, maxDays = 45, extraOpenDates?: Set<string>): DateSlot[] {
   const daysShort = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
   const months = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
   const slots: DateSlot[] = []
@@ -96,7 +96,7 @@ function generateDateSlots(workingHours?: any, maxDays = 45): DateSlot[] {
       dayName: i === 0 ? 'Hoy' : i === 1 ? 'Mañ' : daysShort[d.getDay()],
       monthName: months[d.getMonth()],
       fullDateStr,
-      isAvailable: daySched.active,
+      isAvailable: daySched.active || Boolean(extraOpenDates?.has(fullDateStr)),
     })
   }
   return slots
@@ -220,9 +220,31 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   )
   const catInfo = CATEGORIES.find(c => c.id === (biz.verticalKey || biz.category) || c.dbCategory === biz.category)
 
+  const [extraOpenDates, setExtraOpenDates] = useState<Set<string>>(() => new Set())
+  useEffect(() => {
+    if (!biz.id || !UUID_REGEX.test(biz.id)) return
+    const todayStr = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Monterrey',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date())
+    let cancelled = false
+    supabase
+      .from('extra_open_slots')
+      .select('slot_date')
+      .eq('business_id', biz.id)
+      .gte('slot_date', todayStr)
+      .then(({ data, error }) => {
+        if (cancelled || error || !Array.isArray(data)) return
+        setExtraOpenDates(new Set(data.map((r: any) => String(r.slot_date))))
+      })
+    return () => { cancelled = true }
+  }, [biz.id])
+
   const dateSlots = useMemo(
-    () => generateDateSlots(biz.workingHours, biz.maxAdvanceBookingDays || 45),
-    [biz.workingHours, biz.maxAdvanceBookingDays]
+    () => generateDateSlots(biz.workingHours, biz.maxAdvanceBookingDays || 45, extraOpenDates),
+    [biz.workingHours, biz.maxAdvanceBookingDays, extraOpenDates]
   )
   const [step, setStep] = useState<Step>('home')
   const [bookingMode, setBookingMode] = useState<BookingMode>('individual')
@@ -2300,6 +2322,11 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                             }`}
                           >
                             <span>{slot.time}</span>
+                            {slot.available && slot.isExtra && (
+                              <span className="text-[8px] font-bold uppercase tracking-wide text-amber-600">
+                                Extra
+                              </span>
+                            )}
                             {!slot.available && slot.reason && (
                               <span className="text-[8px] font-medium no-underline uppercase opacity-80">
                                 {slot.reason === 'sin_tiempo'

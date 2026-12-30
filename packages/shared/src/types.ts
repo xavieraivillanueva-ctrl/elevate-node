@@ -482,6 +482,17 @@ export interface BlockedSlot {
   createdAt?: string;
 }
 
+export interface ExtraOpenSlot {
+  id: string;
+  businessId: string;
+  specialistId?: string | null;
+  slotDate: string;
+  startTime: string;
+  endTime: string;
+  note?: string | null;
+  createdAt?: string;
+}
+
 export interface WaitlistEntry {
   id: string;
   businessId: string;

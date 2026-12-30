@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { Ban, Check, Clock, Loader2, Plus, Unlock, User, X } from 'lucide-react'
 import type { B2BAppointment } from '../hooks/useManageAgenda'
 import type { StaffSpecialist } from '../hooks/useManageStaff'
-import { DEFAULT_WORKING_HOURS, type BlockedSlot, type DayKey, type WorkingHours } from '../types'
+import { DEFAULT_WORKING_HOURS, type BlockedSlot, type DayKey, type ExtraOpenSlot, type WorkingHours } from '../types'
 import { formatReadableDateES } from './AgendaCalendar'
 
 const DAY_KEYS_ORDER: DayKey[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
@@ -86,6 +86,7 @@ interface DayHoursBlockGridProps {
   workingHours?: WorkingHours
   appointments: B2BAppointment[]
   blockedSlots: BlockedSlot[]
+  extraOpenSlots?: ExtraOpenSlot[]
   staff: StaffSpecialist[]
   selectedSpecialistId: string // 'all' or '' = whole business; UUID = specific specialist
   venueNoun: string
@@ -97,6 +98,14 @@ interface DayHoursBlockGridProps {
   }) => Promise<boolean>
   onBlockFullDay: (dateStr: string, specialistId: string | null) => Promise<boolean>
   onDeleteBlock: (blockId: string) => Promise<boolean>
+  onCreateExtraOpenSlot?: (payload: {
+    slotDate: string
+    startTime: string
+    endTime: string
+    specialistId: string | null
+    note?: string
+  }) => Promise<boolean>
+  onDeleteExtraOpenSlot?: (slotId: string) => Promise<boolean>
   onOpenAllBlocksTab?: () => void
 }
 
@@ -107,15 +116,23 @@ interface DaySlotItem {
   startMin: number
   endMin: number
   status: SlotStatus
+  isExtra?: boolean
   appointment?: B2BAppointment
   block?: BlockedSlot
 }
+
+const EXTRA_PRESETS = [
+  { label: 'Temprano (08:00–10:00)', start: '08:00', end: '10:00' },
+  { label: 'Noche (19:00–21:00)', start: '19:00', end: '21:00' },
+  { label: 'Especial (10:00–14:00)', start: '10:00', end: '14:00' },
+]
 
 export const DayHoursBlockGrid: React.FC<DayHoursBlockGridProps> = ({
   dateStr,
   workingHours,
   appointments,
   blockedSlots,
+  extraOpenSlots = [],
   staff,
   selectedSpecialistId,
   venueNoun,
@@ -123,6 +140,8 @@ export const DayHoursBlockGrid: React.FC<DayHoursBlockGridProps> = ({
   onBlockRanges,
   onBlockFullDay,
   onDeleteBlock,
+  onCreateExtraOpenSlot,
+  onDeleteExtraOpenSlot,
   onOpenAllBlocksTab,
 }) => {
   const normalizedSpecFilter =
@@ -130,6 +149,40 @@ export const DayHoursBlockGrid: React.FC<DayHoursBlockGridProps> = ({
 
   const [selectedTimes, setSelectedTimes] = useState<string[]>([])
   const [reason, setReason] = useState<string>('No disponible')
+  const [showExtraForm, setShowExtraForm] = useState(false)
+  const [extraStart, setExtraStart] = useState('19:00')
+  const [extraEnd, setExtraEnd] = useState('21:00')
+  const [extraNote, setExtraNote] = useState('')
+  const [extraError, setExtraError] = useState<string | null>(null)
+
+  const dayExtraSlots = useMemo(() => {
+    return extraOpenSlots.filter(e => {
+      if (e.slotDate !== dateStr) return false
+      if (normalizedSpecFilter && e.specialistId && e.specialistId !== normalizedSpecFilter) return false
+      return true
+    })
+  }, [extraOpenSlots, dateStr, normalizedSpecFilter])
+
+  const handleSaveExtraSlot = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!onCreateExtraOpenSlot) return
+    if (!extraStart || !extraEnd || extraEnd <= extraStart) {
+      setExtraError('La hora de término debe ser posterior a la de inicio.')
+      return
+    }
+    setExtraError(null)
+    const ok = await onCreateExtraOpenSlot({
+      slotDate: dateStr,
+      startTime: extraStart,
+      endTime: extraEnd,
+      specialistId: normalizedSpecFilter || null,
+      note: extraNote.trim() || undefined,
+    })
+    if (ok) {
+      setExtraNote('')
+      setShowExtraForm(false)
+    }
+  }
 
   useEffect(() => {
     setSelectedTimes([])
@@ -606,6 +659,130 @@ export const DayHoursBlockGrid: React.FC<DayHoursBlockGridProps> = ({
           </div>
         )}
       </div>
+
+      {/* Horarios extra / fuera de lo establecido */}
+      {onCreateExtraOpenSlot && (
+        <div className="glass-card rounded-2xl p-3.5 sm:p-4 space-y-3 border border-emerald-400/25">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <h4 className="text-xs sm:text-sm font-bold text-white flex items-center gap-1.5">
+                <Plus className="w-4 h-4 text-emerald-300 shrink-0" />
+                <span>Horarios fuera de lo establecido</span>
+              </h4>
+              <p className="text-[11px] text-[#9AA3B8] mt-0.5">
+                Abre una franja especial en esta fecha (incluso en días cerrados) para que tus clientas puedan agendar.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setShowExtraForm(v => !v)
+                setExtraError(null)
+              }}
+              className="px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{showExtraForm ? 'Cerrar' : 'Abrir horario extra'}</span>
+            </button>
+          </div>
+
+          {dayExtraSlots.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {dayExtraSlots.map(slot => (
+                <div
+                  key={slot.id}
+                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-500/12 border border-emerald-400/35 text-[11px] text-emerald-100 tabular-nums"
+                >
+                  <span className="font-bold">{slot.startTime} – {slot.endTime}</span>
+                  <span className="text-emerald-200/80 text-[10px]">
+                    · {resolveScopeLabel(slot.specialistId)}
+                    {slot.note ? ` · ${slot.note}` : ''}
+                  </span>
+                  {onDeleteExtraOpenSlot && (
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => onDeleteExtraOpenSlot(slot.id)}
+                      className="p-0.5 rounded-md hover:bg-rose-500/25 text-emerald-200 hover:text-rose-200 cursor-pointer"
+                      aria-label={`Quitar horario extra ${slot.startTime} a ${slot.endTime}`}
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {showExtraForm && (
+            <form onSubmit={handleSaveExtraSlot} className="rounded-xl bg-white/[0.03] border border-white/10 p-3 space-y-2.5">
+              <div className="flex flex-wrap gap-1.5">
+                {EXTRA_PRESETS.map(p => (
+                  <button
+                    key={p.label}
+                    type="button"
+                    onClick={() => {
+                      setExtraStart(p.start)
+                      setExtraEnd(p.end)
+                      setExtraError(null)
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-white/[0.05] hover:bg-emerald-500/15 border border-white/10 text-[10px] font-semibold text-[#C7CFDF] hover:text-emerald-200 cursor-pointer"
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div>
+                  <label className="text-[10px] text-[#9AA3B8] block mb-1">Inicio</label>
+                  <input
+                    type="time"
+                    value={extraStart}
+                    onChange={e => setExtraStart(e.target.value)}
+                    className="w-full glass-input rounded-lg px-2.5 py-1.5 text-xs tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] text-[#9AA3B8] block mb-1">Fin</label>
+                  <input
+                    type="time"
+                    value={extraEnd}
+                    onChange={e => setExtraEnd(e.target.value)}
+                    className="w-full glass-input rounded-lg px-2.5 py-1.5 text-xs tabular-nums"
+                  />
+                </div>
+                <div className="col-span-2">
+                  <label className="text-[10px] text-[#9AA3B8] block mb-1">Nota (opcional)</label>
+                  <input
+                    type="text"
+                    value={extraNote}
+                    onChange={e => setExtraNote(e.target.value)}
+                    placeholder="Ej. Apertura especial / VIP"
+                    className="w-full glass-input rounded-lg px-2.5 py-1.5 text-xs"
+                  />
+                </div>
+              </div>
+              {extraError && <p className="text-[11px] text-rose-300 font-medium">{extraError}</p>}
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowExtraForm(false)}
+                  className="px-3 py-1.5 rounded-lg btn-glass text-[11px] font-semibold text-[#9AA3B8] cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                >
+                  {saving ? 'Guardando...' : 'Guardar horario extra'}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      )}
 
       {/* Sticky Bottom Confirmation Bar */}
       {selectedTimes.length > 0 && (

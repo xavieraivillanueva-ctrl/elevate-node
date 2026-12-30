@@ -9,6 +9,7 @@ export interface TimeSlotOption {
   time: string // 'HH:mm'
   available: boolean
   reason?: 'ocupado' | 'bloqueado' | 'sin_tiempo' | 'pasado'
+  isExtra?: boolean
 }
 
 function parseTimeToMinutes(hhmm: string): number {
@@ -70,17 +71,6 @@ export function useAvailability({
     const myReqId = ++reqIdRef.current
 
     const daySchedule = getDaySchedule(activeDate, workingHours)
-    if (!daySchedule.active) {
-      if (myReqId === reqIdRef.current) {
-        setIsClosedDay(true)
-        setSlots([])
-      }
-      return []
-    }
-    if (myReqId === reqIdRef.current) setIsClosedDay(false)
-
-    const startMin = parseTimeToMinutes(daySchedule.start)
-    const endMin = parseTimeToMinutes(daySchedule.end)
     const isGroup = groupSize > 1
     const serviceDurationOnly = isGroup && !isMultiStaff && groupTotalDurationMinutes
       ? Math.max(15, groupTotalDurationMinutes)
@@ -90,9 +80,10 @@ export function useAvailability({
       : (Math.max(15, durationMinutes) + Math.max(0, bufferMinutes))
     const totalBlock = effectiveConsecutiveBlock
 
-    // 1. Obtener citas ocupadas (RPC segura sin PII) y bloqueos en Supabase si businessId es UUID
+    // 1. Obtener citas ocupadas (RPC segura sin PII), bloqueos y horarios extra en Supabase si businessId es UUID
     const busyIntervals: Array<{ start: number; end: number }> = []
     const blockedIntervals: Array<{ start: number; end: number }> = []
+    const extraWindows: Array<{ start: number; end: number }> = []
 
     if (businessId && UUID_REGEX.test(businessId)) {
       const validSpec = !isGroup && specialistId && UUID_REGEX.test(specialistId) ? specialistId : null
@@ -114,7 +105,7 @@ export function useAvailability({
             p_specialist_id: validSpec,
           })
 
-      const [busyRes, blockRes] = await Promise.all([
+      const [busyRes, blockRes, extraRes] = await Promise.all([
         busyPromise,
         supabase
           .from('blocked_slots')
@@ -122,7 +113,21 @@ export function useAvailability({
           .eq('business_id', businessId)
           .lt('start_at', nextDayIso)
           .gt('end_at', prevDayIso),
+        supabase
+          .from('extra_open_slots')
+          .select('start_time, end_time, specialist_id')
+          .eq('business_id', businessId)
+          .eq('slot_date', activeDate),
       ])
+
+      if (!extraRes.error && Array.isArray(extraRes.data)) {
+        for (const ex of extraRes.data) {
+          if (ex.specialist_id && validSpec && ex.specialist_id !== validSpec) continue
+          const s = parseTimeToMinutes(String(ex.start_time || ''))
+          const e = parseTimeToMinutes(String(ex.end_time || ''))
+          if (e > s) extraWindows.push({ start: s, end: e })
+        }
+      }
 
       if (!busyRes.error && Array.isArray(busyRes.data)) {
         for (const row of busyRes.data) {
@@ -157,49 +162,87 @@ export function useAvailability({
       }
     }
 
+    const regStart = daySchedule.active ? parseTimeToMinutes(daySchedule.start) : -1
+    const regEnd = daySchedule.active ? parseTimeToMinutes(daySchedule.end) : -1
+
+    const rawWindows: Array<{ start: number; end: number }> = []
+    if (daySchedule.active && regEnd > regStart) {
+      rawWindows.push({ start: regStart, end: regEnd })
+    }
+    for (const ex of extraWindows) {
+      rawWindows.push(ex)
+    }
+
+    if (rawWindows.length === 0) {
+      if (myReqId === reqIdRef.current) {
+        setIsClosedDay(true)
+        setSlots([])
+      }
+      return []
+    }
+    if (myReqId === reqIdRef.current) setIsClosedDay(false)
+
+    // Merge overlapping/contiguous open windows (e.g. 10:00-19:00 + 19:00-21:00 -> 10:00-21:00)
+    rawWindows.sort((a, b) => a.start - b.start)
+    const mergedWindows: Array<{ start: number; end: number }> = []
+    for (const w of rawWindows) {
+      const prev = mergedWindows[mergedWindows.length - 1]
+      if (prev && w.start <= prev.end) {
+        prev.end = Math.max(prev.end, w.end)
+      } else {
+        mergedWindows.push({ ...w })
+      }
+    }
+
     // 2. Anticipación mínima real (minAdvanceHours, default 2h) respecto a fecha/hora exacta en UTC-6
     const minValidTimestamp = Date.now() + Math.max(0, minAdvanceHours) * 3600 * 1000
 
-    // 3. Generar slots cada 30 minutos dentro del horario laboral
+    // 3. Generar slots cada 30 minutos dentro de ventanas laborales + horarios extra
     const generated: TimeSlotOption[] = []
+    const seenTimes = new Set<string>()
     const minWindowForEndCheck = isGroup && !isMultiStaff && groupTotalDurationMinutes
       ? Math.max(durationMinutes, groupTotalDurationMinutes)
       : durationMinutes
-    for (let t = startMin; t + minWindowForEndCheck <= endMin; t += 30) {
-      const slotEnd = t + totalBlock
-      const timeLabel = formatMinutesToTime(t)
-      const slotTimestamp = new Date(`${activeDate}T${timeLabel}:00-06:00`).getTime()
+    for (const win of mergedWindows) {
+      for (let t = win.start; t + minWindowForEndCheck <= win.end; t += 30) {
+        const slotEnd = t + totalBlock
+        const timeLabel = formatMinutesToTime(t)
+        if (seenTimes.has(timeLabel)) continue
+        seenTimes.add(timeLabel)
+        const isExtra = !daySchedule.active || t < regStart || t + minWindowForEndCheck > regEnd
+        const slotTimestamp = new Date(`${activeDate}T${timeLabel}:00-06:00`).getTime()
 
-      if (slotTimestamp <= minValidTimestamp) {
-        generated.push({ time: timeLabel, available: false, reason: 'pasado' })
-        continue
+        if (slotTimestamp <= minValidTimestamp) {
+          generated.push({ time: timeLabel, available: false, reason: 'pasado', isExtra })
+          continue
+        }
+
+        const startsInsideBlock = blockedIntervals.some(iv => t >= iv.start && t < iv.end)
+        if (startsInsideBlock) {
+          generated.push({ time: timeLabel, available: false, reason: 'bloqueado', isExtra })
+          continue
+        }
+
+        const overlapsBlock = blockedIntervals.some(iv => intervalsOverlap(t, t + serviceDurationOnly, iv.start, iv.end))
+        if (overlapsBlock) {
+          generated.push({ time: timeLabel, available: false, reason: 'sin_tiempo', isExtra })
+          continue
+        }
+
+        const startsInsideBusy = busyIntervals.some(iv => t >= iv.start && t < iv.end)
+        if (startsInsideBusy) {
+          generated.push({ time: timeLabel, available: false, reason: 'ocupado', isExtra })
+          continue
+        }
+
+        const overlapsBusy = busyIntervals.some(iv => intervalsOverlap(t, slotEnd, iv.start, iv.end))
+        if (overlapsBusy) {
+          generated.push({ time: timeLabel, available: false, reason: 'sin_tiempo', isExtra })
+          continue
+        }
+
+        generated.push({ time: timeLabel, available: true, isExtra })
       }
-
-      const startsInsideBlock = blockedIntervals.some(iv => t >= iv.start && t < iv.end)
-      if (startsInsideBlock) {
-        generated.push({ time: timeLabel, available: false, reason: 'bloqueado' })
-        continue
-      }
-
-      const overlapsBlock = blockedIntervals.some(iv => intervalsOverlap(t, t + serviceDurationOnly, iv.start, iv.end))
-      if (overlapsBlock) {
-        generated.push({ time: timeLabel, available: false, reason: 'sin_tiempo' })
-        continue
-      }
-
-      const startsInsideBusy = busyIntervals.some(iv => t >= iv.start && t < iv.end)
-      if (startsInsideBusy) {
-        generated.push({ time: timeLabel, available: false, reason: 'ocupado' })
-        continue
-      }
-
-      const overlapsBusy = busyIntervals.some(iv => intervalsOverlap(t, slotEnd, iv.start, iv.end))
-      if (overlapsBusy) {
-        generated.push({ time: timeLabel, available: false, reason: 'sin_tiempo' })
-        continue
-      }
-
-      generated.push({ time: timeLabel, available: true })
     }
 
     if (myReqId === reqIdRef.current) {
