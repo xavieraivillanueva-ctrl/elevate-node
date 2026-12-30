@@ -1,11 +1,18 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'
-import { Bell, CheckCheck, X, Calendar, CreditCard, AlertTriangle, Clock, Trash2, Sparkles, Package } from 'lucide-react'
+import { Bell, BellOff, CheckCheck, X, Calendar, CreditCard, AlertTriangle, Clock, Trash2, Sparkles, Package, Loader2 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { ElevateLogo } from './ElevateLogo'
 import { IOSPushGuide } from './IOSPushGuide'
+import {
+  syncClientPushSubscription,
+  getClientPushStatus,
+  subscribeClientWebPush,
+  unsubscribeClientWebPush,
+  isClientPushMuted,
+  B2C_PUSH_PREF_EVENT,
+  type ClientPushStatus,
+} from '../lib/pushSubscription'
 import type { AppNotification } from '../types'
-
-const vapidPublicKey = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined
 
 interface NotificationCenterProps {
   userId?: string
@@ -41,53 +48,6 @@ function writeHiddenIds(storageKey: string, ids: string[]) {
   }
 }
 
-function urlBase64ToUint8Array(base64String: string) {
-  const padding = '='.repeat((4 - (base64String.length % 4)) % 4)
-  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/')
-  const rawData = window.atob(base64)
-  const outputArray = new Uint8Array(rawData.length)
-  for (let i = 0; i < rawData.length; ++i) outputArray[i] = rawData.charCodeAt(i)
-  return outputArray
-}
-
-async function syncClientPushSubscription(userId: string) {
-  if (
-    typeof window === 'undefined' ||
-    typeof Notification === 'undefined' ||
-    Notification.permission !== 'granted' ||
-    !('serviceWorker' in navigator) ||
-    !('PushManager' in window) ||
-    !vapidPublicKey ||
-    !userId
-  ) {
-    return
-  }
-  try {
-    const reg = await navigator.serviceWorker.ready
-    let sub = await reg.pushManager.getSubscription()
-    if (!sub) {
-      sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
-      })
-    }
-    const json = sub.toJSON()
-    await supabase.from('push_subscriptions').upsert(
-      {
-        user_id: userId,
-        role: 'client',
-        endpoint: sub.endpoint,
-        p256dh: json.keys?.p256dh || '',
-        auth: json.keys?.auth || '',
-        user_agent: navigator.userAgent,
-      },
-      { onConflict: 'endpoint' }
-    )
-  } catch {
-    // ignore silent sync failures
-  }
-}
-
 export const NotificationCenter: React.FC<NotificationCenterProps> = ({
   userId,
   clientPhone,
@@ -98,6 +58,9 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
   const [items, setItems] = useState<AppNotification[]>([])
   const [loading, setLoading] = useState(false)
   const [popup, setPopup] = useState<AppNotification | null>(null)
+  const [pushStatus, setPushStatus] = useState<ClientPushStatus>(() => getClientPushStatus())
+  const [pushBusy, setPushBusy] = useState(false)
+  const [pushFeedback, setPushFeedback] = useState<string | null>(null)
   const storageKey = userId ? `elevate_b2c_dismissed_${userId}` : 'elevate_b2c_dismissed'
   const [hiddenIds, setHiddenIds] = useState<string[]>(() => readHiddenIds(storageKey))
   const seenIdsRef = useRef<Set<string>>(new Set())
@@ -110,12 +73,43 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
     setHiddenIds(readHiddenIds(storageKey))
   }, [storageKey])
 
-  // Silent Web Push auto-sync when permission is already granted
+  // Silent Web Push auto-sync when permission is already granted & not muted
   useEffect(() => {
     if (userId) {
       void syncClientPushSubscription(userId)
     }
   }, [userId])
+
+  useEffect(() => {
+    const refresh = () => setPushStatus(getClientPushStatus())
+    refresh()
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') refresh()
+    }
+    window.addEventListener(B2C_PUSH_PREF_EVENT, refresh)
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.removeEventListener(B2C_PUSH_PREF_EVENT, refresh)
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [])
+
+  const handleTogglePush = async () => {
+    setPushBusy(true)
+    setPushFeedback(null)
+    try {
+      const res = pushStatus === 'active'
+        ? await unsubscribeClientWebPush(userId)
+        : await subscribeClientWebPush(userId)
+      setPushStatus(getClientPushStatus())
+      setPushFeedback(res.message)
+      if (res.ok) setPopup(null)
+    } finally {
+      setPushBusy(false)
+    }
+  }
 
   const hiddenSet = useMemo(() => new Set(hiddenIds), [hiddenIds])
   const visibleItems = useMemo(() => items.filter(n => !hiddenSet.has(n.id)), [items, hiddenSet])
@@ -136,7 +130,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
     if (!error && Array.isArray(data)) {
       const list = data as AppNotification[]
       const hidden = new Set(readHiddenIds(storageKey))
-      if (triggerPopup && initializedRef.current && list.length > 0 && !isTabRef.current) {
+      if (triggerPopup && initializedRef.current && list.length > 0 && !isTabRef.current && !isClientPushMuted()) {
         const newestUnread = list.find(n => !n.is_read && !hidden.has(n.id) && !seenIdsRef.current.has(n.id))
         if (newestUnread) {
           setPopup(newestUnread)
@@ -214,7 +208,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
               supabase.rpc('mark_client_notifications_read', {
                 p_client_phone: effectivePhone || null,
               })
-            } else {
+            } else if (!isClientPushMuted()) {
               setPopup(newNotif)
               setTimeout(() => setPopup(prev => (prev?.id === newNotif.id ? null : prev)), 7500)
             }
@@ -392,6 +386,68 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
 
       <main className="flex-1 max-w-3xl mx-auto w-full px-5 py-6 space-y-3">
         <IOSPushGuide variant="compact" />
+        <div className="glass-card-light rounded-2xl p-3.5 space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-[#0A1628] flex items-center gap-1.5">
+                {pushStatus === 'active'
+                  ? <Bell className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  : <BellOff className="w-3.5 h-3.5 text-[#8E9DB3] shrink-0" />}
+                <span>
+                  Recordatorios push ·{' '}
+                  <span className={
+                    pushStatus === 'active'
+                      ? 'text-emerald-700'
+                      : pushStatus === 'denied'
+                        ? 'text-rose-600'
+                        : 'text-[#5C6D85]'
+                  }>
+                    {pushStatus === 'active'
+                      ? 'Activadas'
+                      : pushStatus === 'denied'
+                        ? 'Bloqueadas'
+                        : pushStatus === 'unsupported'
+                          ? 'No compatible'
+                          : 'Desactivadas'}
+                  </span>
+                </span>
+              </p>
+              <p className="text-[11px] text-[#5C6D85] mt-0.5 leading-snug">
+                {pushStatus === 'active'
+                  ? 'Recibes avisos en este dispositivo. Puedes desactivarlos cuando quieras.'
+                  : pushStatus === 'denied'
+                    ? 'Permiso bloqueado en el navegador. Habilítalo en los ajustes del sitio.'
+                    : pushStatus === 'unsupported'
+                      ? 'Este navegador no admite alertas push externas.'
+                      : 'Activa alertas para recibir confirmaciones y recordatorios al instante.'}
+              </p>
+            </div>
+            {pushStatus !== 'unsupported' && (
+              <button
+                type="button"
+                disabled={pushBusy}
+                onClick={handleTogglePush}
+                className={`px-3 py-2 rounded-xl text-[11px] font-bold flex items-center gap-1.5 shrink-0 cursor-pointer transition disabled:opacity-50 ${
+                  pushStatus === 'active'
+                    ? 'border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
+                    : 'bg-[#0A1628] text-[#F4D584] hover:opacity-90'
+                }`}
+              >
+                {pushBusy
+                  ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  : pushStatus === 'active'
+                    ? <BellOff className="w-3.5 h-3.5" />
+                    : <Bell className="w-3.5 h-3.5" />}
+                <span>{pushStatus === 'active' ? 'Desactivar alertas' : 'Activar alertas'}</span>
+              </button>
+            )}
+          </div>
+          {pushFeedback && (
+            <p className="text-[11px] font-medium text-sky-900 bg-sky-50 border border-sky-200 rounded-xl px-3 py-1.5">
+              {pushFeedback}
+            </p>
+          )}
+        </div>
         {loading ? (
           <div className="glass-card-light rounded-3xl p-10 text-center text-xs text-[#5C6D85]">
             Cargando avisos...

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'elevate-b2c-v11'
+const CACHE_NAME = 'elevate-b2c-v12'
 
 self.addEventListener('install', (event) => {
   self.skipWaiting()

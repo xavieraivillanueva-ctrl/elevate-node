@@ -1,10 +1,17 @@
 import React, { useState, useEffect } from 'react'
 import {
-  User, Landmark, ShieldCheck, Bell, Download, Check, Loader2, Save, Clock, AlertTriangle, Mail, Star, ExternalLink, Copy, Hash
+  User, Landmark, ShieldCheck, Bell, BellOff, Download, Check, Loader2, Save, Clock, AlertTriangle, Mail, Star, ExternalLink, Copy, Hash
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { IOSPushGuide } from './IOSPushGuide'
 import { useIOSInstallState } from '../hooks/useIOSInstallState'
+import {
+  getBusinessPushStatus,
+  subscribeBusinessWebPush,
+  unsubscribeBusinessWebPush,
+  B2B_PUSH_PREF_EVENT,
+  type BusinessPushStatus,
+} from '../lib/pushSubscription'
 import type { BusinessConfig } from '../hooks/useBusinessConfig'
 import type { VerticalPersonality } from '../data/verticalPersonalities'
 
@@ -31,19 +38,43 @@ interface PartnerProfileSectionProps {
   onSaveGoogleReviewsUrl?: (url: string) => Promise<boolean>
 }
 
-const vapidPublicKey = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined
+const MEXICAN_BANKS: Array<{ name: string; clabeCode?: string }> = [
+  { name: 'BBVA México', clabeCode: '012' },
+  { name: 'Banorte', clabeCode: '072' },
+  { name: 'Santander', clabeCode: '014' },
+  { name: 'Citibanamex', clabeCode: '002' },
+  { name: 'HSBC', clabeCode: '021' },
+  { name: 'Scotiabank', clabeCode: '044' },
+  { name: 'Banco Azteca', clabeCode: '127' },
+  { name: 'BanCoppel', clabeCode: '137' },
+  { name: 'Inbursa', clabeCode: '036' },
+  { name: 'Nu México', clabeCode: '638' },
+  { name: 'Mercado Pago W', clabeCode: '722' },
+  { name: 'Spin by OXXO', clabeCode: '728' },
+  { name: 'Hey Banco / BanRegio', clabeCode: '058' },
+  { name: 'Klar', clabeCode: '661' },
+  { name: 'STP (Transferencias)', clabeCode: '646' },
+  { name: 'BanBajío', clabeCode: '030' },
+  { name: 'Afirme', clabeCode: '062' },
+  { name: 'Banca Mifel', clabeCode: '042' },
+  { name: 'Invex', clabeCode: '059' },
+  { name: 'Multiva', clabeCode: '132' },
+  { name: 'Compartamos Banco', clabeCode: '130' },
+  { name: 'Bancrea', clabeCode: '152' },
+  { name: 'Kapital / Autofin', clabeCode: '128' },
+  { name: 'Albo / NVIO', clabeCode: '710' },
+  { name: 'Ualá', clabeCode: '147' },
+]
 
-function urlBase64ToUint8Array(base64String: string) {
-  const padding = '='.repeat((4 - (base64String.length % 4)) % 4)
-  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/')
-  const rawData = window.atob(base64)
-  const outputArray = new Uint8Array(rawData.length)
-  for (let i = 0; i < rawData.length; ++i) outputArray[i] = rawData.charCodeAt(i)
-  return outputArray
+function detectBankByClabe(clabeDigits: string): string | null {
+  if (clabeDigits.length < 3) return null
+  const prefix = clabeDigits.slice(0, 3)
+  const hit = MEXICAN_BANKS.find(b => b.clabeCode === prefix)
+  return hit ? hit.name : null
 }
 
-function getReadablePushStatus(status: string): string {
-  if (status === 'granted') return 'Activadas'
+function getReadablePushStatus(status: BusinessPushStatus): string {
+  if (status === 'active') return 'Activadas'
   if (status === 'denied') return 'Bloqueadas en el navegador'
   if (status === 'unsupported') return 'No compatible en este navegador'
   return 'Desactivadas'
@@ -65,6 +96,10 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
   const [speiEnabled, setSpeiEnabled] = useState(business?.speiEnabled !== false)
   const [speiHoldMinutes, setSpeiHoldMinutes] = useState(String(business?.speiHoldMinutes ?? 60))
   const [bankName, setBankName] = useState(business?.speiBankName || '')
+  const [useCustomBank, setUseCustomBank] = useState(() => {
+    const initial = (business?.speiBankName || '').trim()
+    return Boolean(initial) && !MEXICAN_BANKS.some(b => b.name.toLowerCase() === initial.toLowerCase())
+  })
   const [beneficiary, setBeneficiary] = useState(business?.speiBeneficiary || partnerName || '')
   const [clabe, setClabe] = useState(business?.speiClabe || business?.clabePayout || '')
   const [bankError, setBankError] = useState<string | null>(null)
@@ -147,11 +182,10 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
     typeof window !== 'undefined' ? (window as any).__elevateInstallPrompt || null : null
   )
   const [pushMsg, setPushMsg] = useState<string | null>(null)
+  const [pushBusy, setPushBusy] = useState(false)
   const [showIOSGuideModal, setShowIOSGuideModal] = useState(false)
   const iosState = useIOSInstallState('elevate_b2b_ios_pwa_dismissed')
-  const [pushStatus, setPushStatus] = useState<string>(() =>
-    typeof Notification === 'undefined' ? 'unsupported' : Notification.permission
-  )
+  const [pushStatus, setPushStatus] = useState<BusinessPushStatus>(() => getBusinessPushStatus())
 
   useEffect(() => {
     if (!isDemoMode) {
@@ -175,9 +209,19 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
     }
     window.addEventListener('beforeinstallprompt', onBeforeInstall)
     window.addEventListener('elevate-install-available', syncPrompt)
+    const refreshPush = () => setPushStatus(getBusinessPushStatus())
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') refreshPush()
+    }
+    window.addEventListener(B2B_PUSH_PREF_EVENT, refreshPush)
+    window.addEventListener('focus', refreshPush)
+    document.addEventListener('visibilitychange', onVisibility)
     return () => {
       window.removeEventListener('beforeinstallprompt', onBeforeInstall)
       window.removeEventListener('elevate-install-available', syncPrompt)
+      window.removeEventListener(B2B_PUSH_PREF_EVENT, refreshPush)
+      window.removeEventListener('focus', refreshPush)
+      document.removeEventListener('visibilitychange', onVisibility)
     }
   }, [isDemoMode])
 
@@ -186,7 +230,9 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
       const existingClabe = (business.speiClabe || business.clabePayout || '').replace(/\D/g, '')
       setSpeiEnabled(Boolean(business.speiEnabled) && existingClabe.length === 18)
       setSpeiHoldMinutes(String(business.speiHoldMinutes ?? 60))
-      setBankName(business.speiBankName || '')
+      const nextBank = (business.speiBankName || '').trim()
+      setBankName(nextBank)
+      setUseCustomBank(Boolean(nextBank) && !MEXICAN_BANKS.some(b => b.name.toLowerCase() === nextBank.toLowerCase()))
       setBeneficiary(business.speiBeneficiary || partnerName || '')
       setClabe(existingClabe)
       setMinAdvanceH(String(business.minAdvanceBookingHours ?? 2))
@@ -247,42 +293,29 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
       setPushMsg('En iPhone primero guarda Elevate B2B en tu pantalla de inicio (2 pasos) para activar alertas push.')
       return
     }
-    if (typeof Notification === 'undefined') {
-      setPushMsg('Este navegador no permite notificaciones del sistema.')
-      return
+    setPushBusy(true)
+    setPushMsg(null)
+    try {
+      const res = await subscribeBusinessWebPush(business?.id, isDemoMode)
+      setPushStatus(getBusinessPushStatus())
+      iosState.refreshPermission()
+      setPushMsg(res.message)
+    } finally {
+      setPushBusy(false)
     }
-    const perm = await Notification.requestPermission()
-    setPushStatus(perm)
-    iosState.refreshPermission()
-    if (perm !== 'granted') {
-      setPushMsg('Permiso denegado en el navegador. Puedes habilitarlo desde la configuración del sitio.')
-      return
+  }
+
+  const handleDisablePush = async () => {
+    setPushBusy(true)
+    setPushMsg(null)
+    try {
+      const res = await unsubscribeBusinessWebPush(business?.id, isDemoMode)
+      setPushStatus(getBusinessPushStatus())
+      iosState.refreshPermission()
+      setPushMsg(res.message)
+    } finally {
+      setPushBusy(false)
     }
-    if ('serviceWorker' in navigator && vapidPublicKey && authUser?.id && business?.id && !isDemoMode) {
-      try {
-        const reg = await navigator.serviceWorker.ready
-        const sub = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
-        })
-        const json = sub.toJSON()
-        await supabase.from('push_subscriptions').upsert({
-          user_id: authUser.id,
-          business_id: business.id,
-          role: 'business',
-          endpoint: sub.endpoint,
-          p256dh: json.keys?.p256dh || '',
-          auth: json.keys?.auth || '',
-          user_agent: navigator.userAgent,
-        }, { onConflict: 'endpoint' })
-        setPushMsg('Notificaciones activadas en este dispositivo.')
-        return
-      } catch {
-        setPushMsg('Alertas en pantalla activadas correctamente.')
-        return
-      }
-    }
-    setPushMsg('Alertas en vivo activadas para tu sesión.')
   }
 
   const handleInstallApp = async () => {
@@ -610,13 +643,43 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
             <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">Banco receptor</label>
-            <input
-              type="text"
-              placeholder="Ej. BBVA, Banorte, Santander, Nu"
-              value={bankName}
-              onChange={e => setBankName(e.target.value)}
-              className="w-full glass-input rounded-xl px-3.5 py-2.5 text-xs"
-            />
+            <select
+              value={
+                useCustomBank
+                  ? '__other__'
+                  : MEXICAN_BANKS.find(b => b.name.toLowerCase() === bankName.trim().toLowerCase())?.name || ''
+              }
+              onChange={e => {
+                const val = e.target.value
+                if (val === '__other__') {
+                  setUseCustomBank(true)
+                  if (MEXICAN_BANKS.some(b => b.name.toLowerCase() === bankName.trim().toLowerCase())) {
+                    setBankName('')
+                  }
+                } else {
+                  setUseCustomBank(false)
+                  setBankName(val)
+                }
+              }}
+              className="w-full glass-input rounded-xl px-3.5 py-2.5 text-xs outline-none cursor-pointer"
+            >
+              <option value="" className="bg-[#12141A] text-[#9AA3B8]">Selecciona un banco o fintech...</option>
+              {MEXICAN_BANKS.map(bank => (
+                <option key={bank.name} value={bank.name} className="bg-[#12141A] text-white">
+                  {bank.name}
+                </option>
+              ))}
+              <option value="__other__" className="bg-[#12141A] text-[#E8C875]">Otro banco (escribir manualmente)</option>
+            </select>
+            {useCustomBank && (
+              <input
+                type="text"
+                placeholder="Escribe el nombre de tu banco o institución"
+                value={bankName}
+                onChange={e => setBankName(e.target.value)}
+                className="w-full glass-input rounded-xl px-3.5 py-2 text-xs mt-2"
+              />
+            )}
           </div>
           <div>
             <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">Beneficiario o titular</label>
@@ -661,6 +724,11 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
               const next = e.target.value.replace(/\D/g, '').slice(0, 18)
               setClabe(next)
               if (next.length !== 18 && speiEnabled) setSpeiEnabled(false)
+              const detected = detectBankByClabe(next)
+              if (detected && !bankName.trim()) {
+                setBankName(detected)
+                setUseCustomBank(false)
+              }
             }}
             className="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm font-mono tracking-wider"
           />
@@ -973,21 +1041,50 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <p className="text-sm font-bold text-white flex items-center gap-2">
-              <Bell className="w-4 h-4 text-[#D8B25A]" /> Notificaciones y acceso directo
+              {pushStatus === 'active'
+                ? <Bell className="w-4 h-4 text-emerald-400" />
+                : <BellOff className="w-4 h-4 text-[#D8B25A]" />}
+              <span>Notificaciones y acceso directo</span>
             </p>
             <p className="text-xs text-[#8B93A7] mt-0.5">
-              Estado de notificaciones: <strong className="text-white">{getReadablePushStatus(pushStatus)}</strong> · Instala este panel en tu pantalla de inicio.
+              Estado de notificaciones:{' '}
+              <strong className={
+                pushStatus === 'active'
+                  ? 'text-emerald-300'
+                  : pushStatus === 'denied'
+                    ? 'text-rose-300'
+                    : 'text-[#C7CFDF]'
+              }>
+                {getReadablePushStatus(pushStatus)}
+              </strong>{' '}
+              · Instala este panel en tu pantalla de inicio.
             </p>
             {pushMsg && <p className="text-xs text-[#E8C875] font-medium mt-1.5">{pushMsg}</p>}
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={handleEnablePush}
-              className="px-3.5 py-2 rounded-xl btn-glass text-[#E8C875] text-xs font-semibold cursor-pointer"
-            >
-              Activar alertas
-            </button>
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            {pushStatus !== 'unsupported' && (
+              pushStatus === 'active' ? (
+                <button
+                  type="button"
+                  disabled={pushBusy}
+                  onClick={handleDisablePush}
+                  className="px-3.5 py-2 rounded-xl border border-rose-400/35 bg-rose-500/12 text-rose-200 hover:bg-rose-500/20 text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition disabled:opacity-50"
+                >
+                  {pushBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <BellOff className="w-3.5 h-3.5" />}
+                  <span>Desactivar alertas</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={pushBusy}
+                  onClick={handleEnablePush}
+                  className="px-3.5 py-2 rounded-xl btn-glass text-[#E8C875] text-xs font-semibold cursor-pointer flex items-center gap-1.5 transition disabled:opacity-50"
+                >
+                  {pushBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Bell className="w-3.5 h-3.5" />}
+                  <span>Activar alertas</span>
+                </button>
+              )
+            )}
             <button
               type="button"
               onClick={handleInstallApp}

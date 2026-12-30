@@ -1,6 +1,6 @@
 ﻿import React, { useState, useEffect, useRef } from 'react'
 import {
-  User, Mail, Phone, Camera, Bell, Smartphone,
+  User, Mail, Phone, Camera, Bell, BellOff, Smartphone,
   LogOut, Loader2, Download, LogIn, Check, Copy, Hash, Crop
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
@@ -9,8 +9,13 @@ import { IOSPushGuide } from '../components/IOSPushGuide'
 import { ImageCropEditorModal } from '../components/ImageCropEditorModal'
 import { useIOSInstallState } from '../hooks/useIOSInstallState'
 import { translateUserError } from '../lib/uiUtils'
-
-const vapidPublicKey = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined
+import {
+  getClientPushStatus,
+  subscribeClientWebPush,
+  unsubscribeClientWebPush,
+  B2C_PUSH_PREF_EVENT,
+  type ClientPushStatus,
+} from '../lib/pushSubscription'
 
 type ProfileTab = 'datos' | 'app'
 
@@ -21,15 +26,6 @@ interface ProfilePageProps {
   onGoToAppointments: () => void
   onPhoneSaved?: (phone: string) => void
   onRequestLogin?: () => void
-}
-
-function urlBase64ToUint8Array(base64String: string) {
-  const padding = '='.repeat((4 - (base64String.length % 4)) % 4)
-  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/')
-  const rawData = window.atob(base64)
-  const outputArray = new Uint8Array(rawData.length)
-  for (let i = 0; i < rawData.length; ++i) outputArray[i] = rawData.charCodeAt(i)
-  return outputArray
 }
 
 export const ProfilePage: React.FC<ProfilePageProps> = ({
@@ -56,10 +52,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [installPrompt, setInstallPrompt] = useState<any>(() =>
     typeof window !== 'undefined' ? (window as any).__elevateInstallPrompt || null : null
   )
-  const [pushStatus, setPushStatus] = useState<'default' | 'granted' | 'denied' | 'unsupported'>(() => {
-    if (typeof Notification === 'undefined') return 'unsupported'
-    return Notification.permission as any
-  })
+  const [pushStatus, setPushStatus] = useState<ClientPushStatus>(() => getClientPushStatus())
+  const [pushBusy, setPushBusy] = useState(false)
   const [pushMsg, setPushMsg] = useState<string | null>(null)
   const [showIOSGuideModal, setShowIOSGuideModal] = useState(false)
   const iosState = useIOSInstallState('elevate_b2c_ios_pwa_dismissed')
@@ -102,9 +96,19 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     }
     window.addEventListener('beforeinstallprompt', onBeforeInstall)
     window.addEventListener('elevate-install-available', syncPrompt)
+    const refreshPush = () => setPushStatus(getClientPushStatus())
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') refreshPush()
+    }
+    window.addEventListener(B2C_PUSH_PREF_EVENT, refreshPush)
+    window.addEventListener('focus', refreshPush)
+    document.addEventListener('visibilitychange', onVisibility)
     return () => {
       window.removeEventListener('beforeinstallprompt', onBeforeInstall)
       window.removeEventListener('elevate-install-available', syncPrompt)
+      window.removeEventListener(B2C_PUSH_PREF_EVENT, refreshPush)
+      window.removeEventListener('focus', refreshPush)
+      document.removeEventListener('visibilitychange', onVisibility)
     }
   }, [])
 
@@ -174,47 +178,29 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     setAvatarCropSource(file)
   }
 
-  const handleEnableNotifications = async () => {
-    if (iosState.needsIOSInstallForPush) {
-      setShowIOSGuideModal(true)
-      setPushMsg('En iPhone primero guarda Elevate Node en tu pantalla de inicio (2 pasos) para activar alertas push.')
-      return
-    }
-    if (typeof Notification === 'undefined') {
-      setPushMsg('Este navegador no permite activar notificaciones externas.')
-      return
-    }
-    const perm = await Notification.requestPermission()
-    setPushStatus(perm as any)
-    iosState.refreshPermission()
-    if (perm !== 'granted') {
-      setPushMsg('Permiso denegado. Puedes activarlo desde la configuración de tu navegador.')
-      return
-    }
-    if ('serviceWorker' in navigator && vapidPublicKey && userId) {
-      try {
-        const reg = await navigator.serviceWorker.ready
-        const sub = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
-        })
-        const json = sub.toJSON()
-        await supabase.from('push_subscriptions').upsert({
-          user_id: userId,
-          role: 'client',
-          endpoint: sub.endpoint,
-          p256dh: json.keys?.p256dh || '',
-          auth: json.keys?.auth || '',
-          user_agent: navigator.userAgent,
-        }, { onConflict: 'endpoint' })
-        setPushMsg('Notificaciones activadas en este dispositivo.')
-        return
-      } catch {
-        setPushMsg('Alertas activadas dentro de la aplicación.')
+  const handleToggleNotifications = async () => {
+    setPushBusy(true)
+    setPushMsg(null)
+    try {
+      if (pushStatus === 'active') {
+        const res = await unsubscribeClientWebPush(userId)
+        setPushStatus(getClientPushStatus())
+        iosState.refreshPermission()
+        setPushMsg(res.message)
         return
       }
+      if (iosState.needsIOSInstallForPush) {
+        setShowIOSGuideModal(true)
+        setPushMsg('En iPhone primero guarda Elevate Node en tu pantalla de inicio (2 pasos) para activar alertas push.')
+        return
+      }
+      const res = await subscribeClientWebPush(userId)
+      setPushStatus(getClientPushStatus())
+      iosState.refreshPermission()
+      setPushMsg(res.message)
+    } finally {
+      setPushBusy(false)
     }
-    setPushMsg('Permiso otorgado. Recibirás alertas sobre tus citas.')
   }
 
   const handleInstallApp = async () => {
@@ -439,25 +425,52 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           <div className="glass-card-light rounded-3xl p-5 space-y-4">
             <h3 className="text-sm font-bold text-[#0A1628]">Notificaciones e instalación rápida</h3>
 
-            <div className="p-4 rounded-2xl bg-[#0A1628]/[0.03] border border-[#0A1628]/8 flex items-center justify-between gap-3">
+            <div className="p-4 rounded-2xl bg-[#0A1628]/[0.03] border border-[#0A1628]/8 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <p className="text-xs font-bold text-[#0A1628] flex items-center gap-1.5">
-                  <Bell className="w-4 h-4 text-[#C89624]" /> Recordatorios de citas
+                  {pushStatus === 'active'
+                    ? <Bell className="w-4 h-4 text-emerald-600" />
+                    : <BellOff className="w-4 h-4 text-[#C89624]" />}
+                  <span>Recordatorios de citas</span>
                 </p>
                 <p className="text-[11px] text-[#5C6D85] mt-0.5">
                   Recibe avisos antes de tus citas y confirmaciones al instante.
                 </p>
-                <span className="inline-block mt-1 text-[11px] font-semibold text-[#0A1628]">
-                  Estado: {pushStatus === 'granted' ? 'Activadas' : pushStatus === 'denied' ? 'Bloqueadas en el navegador' : 'Pendientes'}
+                <span className={`inline-block mt-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                  pushStatus === 'active'
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : pushStatus === 'denied'
+                      ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                      : 'bg-[#0A1628]/[0.06] text-[#5C6D85]'
+                }`}>
+                  Estado: {pushStatus === 'active'
+                    ? 'Activadas'
+                    : pushStatus === 'denied'
+                      ? 'Bloqueadas en el navegador'
+                      : pushStatus === 'unsupported'
+                        ? 'No compatible'
+                        : 'Desactivadas'}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={handleEnableNotifications}
-                className="px-3.5 py-2.5 rounded-xl bg-[#0A1628] text-[#F4D584] text-xs font-semibold shrink-0 cursor-pointer"
-              >
-                {pushStatus === 'granted' ? 'Avisos activos' : 'Activar avisos'}
-              </button>
+              {pushStatus !== 'unsupported' && (
+                <button
+                  type="button"
+                  disabled={pushBusy}
+                  onClick={handleToggleNotifications}
+                  className={`px-3.5 py-2.5 rounded-xl text-xs font-semibold shrink-0 cursor-pointer flex items-center justify-center gap-1.5 transition disabled:opacity-50 ${
+                    pushStatus === 'active'
+                      ? 'border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
+                      : 'bg-[#0A1628] text-[#F4D584] hover:opacity-90'
+                  }`}
+                >
+                  {pushBusy
+                    ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    : pushStatus === 'active'
+                      ? <BellOff className="w-3.5 h-3.5" />
+                      : <Bell className="w-3.5 h-3.5" />}
+                  <span>{pushStatus === 'active' ? 'Desactivar alertas' : 'Activar alertas'}</span>
+                </button>
+              )}
             </div>
 
             <div className="p-4 rounded-2xl bg-[#0A1628]/[0.03] border border-[#0A1628]/8 flex items-center justify-between gap-3">
@@ -481,7 +494,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             {iosState.isIOS && (
               <IOSPushGuide
                 variant="settings"
-                onEnablePush={handleEnableNotifications}
+                onEnablePush={handleToggleNotifications}
               />
             )}
 

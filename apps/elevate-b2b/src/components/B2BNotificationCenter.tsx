@@ -1,12 +1,20 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'
-import { Bell, BellRing, CheckCheck, X, Calendar, Landmark, AlertTriangle, Trash2, ArrowRight, Loader2 } from 'lucide-react'
+import { Bell, BellOff, BellRing, CheckCheck, X, Calendar, Landmark, AlertTriangle, Trash2, ArrowRight, Loader2 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { IOSPushGuide } from './IOSPushGuide'
 import { useIOSInstallState } from '../hooks/useIOSInstallState'
+import {
+  syncBusinessPushSubscription,
+  getBusinessPushStatus,
+  subscribeBusinessWebPush,
+  unsubscribeBusinessWebPush,
+  isBusinessPushMuted,
+  B2B_PUSH_PREF_EVENT,
+  type BusinessPushStatus,
+} from '../lib/pushSubscription'
 import type { AppNotification } from '../types'
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const vapidPublicKey = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined
 
 interface B2BNotificationCenterProps {
   businessId?: string
@@ -32,15 +40,6 @@ function writeHiddenIds(storageKey: string, ids: string[]) {
   } catch {
     // ignore storage quota errors
   }
-}
-
-function urlBase64ToUint8Array(base64String: string) {
-  const padding = '='.repeat((4 - (base64String.length % 4)) % 4)
-  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/')
-  const rawData = window.atob(base64)
-  const outputArray = new Uint8Array(rawData.length)
-  for (let i = 0; i < rawData.length; ++i) outputArray[i] = rawData.charCodeAt(i)
-  return outputArray
 }
 
 function playAlertChime() {
@@ -71,49 +70,6 @@ function playAlertChime() {
   }
 }
 
-async function syncBusinessPushSubscription(businessId: string): Promise<boolean> {
-  if (
-    typeof window === 'undefined' ||
-    typeof Notification === 'undefined' ||
-    Notification.permission !== 'granted' ||
-    !('serviceWorker' in navigator) ||
-    !('PushManager' in window) ||
-    !vapidPublicKey ||
-    !UUID_REGEX.test(businessId)
-  ) {
-    return false
-  }
-  try {
-    const { data: userRes } = await supabase.auth.getUser()
-    const userId = userRes?.user?.id
-    if (!userId) return false
-    const reg = await navigator.serviceWorker.ready
-    let sub = await reg.pushManager.getSubscription()
-    if (!sub) {
-      sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
-      })
-    }
-    const json = sub.toJSON()
-    const { error } = await supabase.from('push_subscriptions').upsert(
-      {
-        user_id: userId,
-        business_id: businessId,
-        role: 'business',
-        endpoint: sub.endpoint,
-        p256dh: json.keys?.p256dh || '',
-        auth: json.keys?.auth || '',
-        user_agent: navigator.userAgent,
-      },
-      { onConflict: 'endpoint' }
-    )
-    return !error
-  } catch {
-    return false
-  }
-}
-
 export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
   businessId,
   isOpen,
@@ -123,10 +79,8 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
 }) => {
   const [items, setItems] = useState<AppNotification[]>([])
   const [popup, setPopup] = useState<AppNotification | null>(null)
-  const [pushPerm, setPushPerm] = useState<string>(() =>
-    typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'
-  )
-  const [enablingPush, setEnablingPush] = useState(false)
+  const [pushStatus, setPushStatus] = useState<BusinessPushStatus>(() => getBusinessPushStatus())
+  const [pushBusy, setPushBusy] = useState(false)
   const [pushNotice, setPushNotice] = useState<string | null>(null)
   const iosState = useIOSInstallState('elevate_b2b_ios_pwa_dismissed')
 
@@ -148,6 +102,7 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
   const visibleItems = useMemo(() => items.filter(n => !hiddenSet.has(n.id)), [items, hiddenSet])
 
   const triggerAlertPopup = useCallback((notif: AppNotification) => {
+    if (isBusinessPushMuted()) return
     setPopup(notif)
     playAlertChime()
     if (popupTimerRef.current) {
@@ -185,16 +140,30 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
     }
   }, [])
 
-  // Silent auto-sync of Web Push subscription when permission is already granted
+  // Silent auto-sync of Web Push subscription when permission is already granted & not muted
   useEffect(() => {
     if (!businessId || !UUID_REGEX.test(businessId)) return
-    if (typeof Notification !== 'undefined') {
-      setPushPerm(Notification.permission)
-      if (Notification.permission === 'granted') {
-        void syncBusinessPushSubscription(businessId)
-      }
+    setPushStatus(getBusinessPushStatus())
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && !isBusinessPushMuted()) {
+      void syncBusinessPushSubscription(businessId)
     }
   }, [businessId])
+
+  useEffect(() => {
+    const refresh = () => setPushStatus(getBusinessPushStatus())
+    refresh()
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') refresh()
+    }
+    window.addEventListener(B2B_PUSH_PREF_EVENT, refresh)
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.removeEventListener(B2B_PUSH_PREF_EVENT, refresh)
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [])
 
   const fetchNotifications = useCallback(async (triggerPopup = false): Promise<AppNotification[]> => {
     if (!businessId || !UUID_REGEX.test(businessId)) {
@@ -349,28 +318,29 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
   }, [isOpen, fetchNotifications, markAllRead, onUnreadChange])
 
   const handleEnablePushFromDrawer = async () => {
-    if (typeof Notification === 'undefined') {
-      setPushNotice('Este navegador no admite notificaciones del sistema.')
-      return
-    }
-    setEnablingPush(true)
+    setPushBusy(true)
     setPushNotice(null)
     try {
-      const perm = await Notification.requestPermission()
-      setPushPerm(perm)
+      const res = await subscribeBusinessWebPush(businessId, false)
+      setPushStatus(getBusinessPushStatus())
       iosState.refreshPermission()
-      if (perm !== 'granted') {
-        setPushNotice('Permiso denegado. Puedes activarlo en los ajustes del navegador.')
-        return
-      }
-      if (businessId && UUID_REGEX.test(businessId)) {
-        const ok = await syncBusinessPushSubscription(businessId)
-        setPushNotice(ok ? 'Alertas emergentes activadas en este dispositivo.' : 'Alertas en pantalla activadas.')
-      } else {
-        setPushNotice('Alertas en pantalla activadas.')
-      }
+      setPushNotice(res.message)
     } finally {
-      setEnablingPush(false)
+      setPushBusy(false)
+    }
+  }
+
+  const handleDisablePushFromDrawer = async () => {
+    setPushBusy(true)
+    setPushNotice(null)
+    try {
+      const res = await unsubscribeBusinessWebPush(businessId, false)
+      setPushStatus(getBusinessPushStatus())
+      iosState.refreshPermission()
+      setPopup(null)
+      setPushNotice(res.message)
+    } finally {
+      setPushBusy(false)
     }
   }
 
@@ -487,31 +457,73 @@ export const B2BNotificationCenter: React.FC<B2BNotificationCenterProps> = ({
             </div>
 
             <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
-              <IOSPushGuide compact onEnablePush={handleEnablePushFromDrawer} busy={enablingPush} />
+              <IOSPushGuide compact onEnablePush={handleEnablePushFromDrawer} busy={pushBusy} />
 
-              {!iosState.isIOS && pushPerm === 'default' && (
-                <div className="glass-card-gold rounded-2xl p-3.5 space-y-2.5 border border-[#D8B25A]/35">
-                  <div className="flex items-start gap-2.5">
-                    <div className="w-8 h-8 rounded-xl bg-[#D8B25A]/20 text-[#F4D584] flex items-center justify-center shrink-0">
-                      <BellRing className="w-4 h-4" />
+              {!iosState.needsIOSInstallForPush && pushStatus !== 'unsupported' && (
+                pushStatus === 'active' ? (
+                  <div className="glass-subcard rounded-2xl p-3 flex items-center justify-between gap-2.5 border border-emerald-400/25">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-white truncate">Alertas emergentes activadas</p>
+                        <p className="text-[10px] text-[#8B93A7]">Toca para pausar avisos en este equipo</p>
+                      </div>
                     </div>
-                    <div>
-                      <p className="text-xs font-bold text-white">Activar notificaciones emergentes</p>
-                      <p className="text-[11px] text-[#C7CFDF] leading-snug mt-0.5">
-                        Recibe un pop-up inmediato en tu pantalla aunque la app esté cerrada o en segundo plano.
-                      </p>
-                    </div>
+                    <button
+                      type="button"
+                      disabled={pushBusy}
+                      onClick={handleDisablePushFromDrawer}
+                      className="px-2.5 py-1.5 rounded-xl border border-rose-400/35 bg-rose-500/12 text-rose-200 hover:bg-rose-500/20 text-[11px] font-semibold flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-50"
+                    >
+                      {pushBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : <BellOff className="w-3 h-3" />}
+                      <span>Desactivar alertas</span>
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    disabled={enablingPush}
-                    onClick={handleEnablePushFromDrawer}
-                    className="w-full py-2.5 rounded-xl btn-gold text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-                  >
-                    {enablingPush ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <BellRing className="w-3.5 h-3.5" />}
-                    <span>Activar ahora</span>
-                  </button>
-                </div>
+                ) : pushStatus === 'denied' ? (
+                  <div className="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-400/30 space-y-2">
+                    <div className="flex items-start gap-2.5">
+                      <BellOff className="w-4 h-4 text-rose-300 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="text-xs font-bold text-white">Alertas bloqueadas en el navegador</p>
+                        <p className="text-[11px] text-rose-200/90 leading-snug mt-0.5">
+                          Abre el ícono de ajustes junto a la dirección web → Permisos → Notificaciones → Permitir.
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={pushBusy}
+                      onClick={handleEnablePushFromDrawer}
+                      className="w-full py-2 rounded-xl btn-glass text-[#E8C875] text-[11px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      {pushBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <BellRing className="w-3.5 h-3.5" />}
+                      <span>Reintentar</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="glass-card-gold rounded-2xl p-3.5 space-y-2.5 border border-[#D8B25A]/35">
+                    <div className="flex items-start gap-2.5">
+                      <div className="w-8 h-8 rounded-xl bg-[#D8B25A]/20 text-[#F4D584] flex items-center justify-center shrink-0">
+                        <BellRing className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <p className="text-xs font-bold text-white">Alertas emergentes desactivadas</p>
+                        <p className="text-[11px] text-[#C7CFDF] leading-snug mt-0.5">
+                          Actívalas para recibir un pop-up inmediato aunque el panel esté cerrado.
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={pushBusy}
+                      onClick={handleEnablePushFromDrawer}
+                      className="w-full py-2.5 rounded-xl btn-gold text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      {pushBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <BellRing className="w-3.5 h-3.5" />}
+                      <span>Activar alertas</span>
+                    </button>
+                  </div>
+                )
               )}
 
               {pushNotice && (

@@ -4,7 +4,7 @@ import { ElevateLogo } from '../components/ElevateLogo'
 import { CategoryIcon } from '../components/CategoryIcon'
 import {
   LayoutDashboard, Calendar, UserCheck, Briefcase, Users, Package, Store,
-  Wallet, User, Settings, LogOut, Bell, AlertTriangle, Check, Save, Loader2,
+  Wallet, User, Settings, LogOut, Bell, BellOff, AlertTriangle, Check, Save, Loader2,
   Smartphone, Pencil, Upload, Plus, Globe, PauseCircle, Rocket, Camera, X,
   Palette, Image as ImageIcon, MousePointerClick, Copy, Crown, Menu, Landmark,
   TrendingUp, Activity, Building2, ArrowRight, Lock, Unlock, QrCode, Navigation,
@@ -26,6 +26,13 @@ import { CATEGORY_PRESETS } from '../data/categoryPresets'
 import { useBusinessConfig, PromoBanner } from '../hooks/useBusinessConfig'
 import { LEGAL_VERSION_B2B } from '../lib/legalConstants'
 import { reportElevateEvent } from '../lib/elevateTelemetry'
+import {
+  getBusinessPushStatus,
+  subscribeBusinessWebPush,
+  unsubscribeBusinessWebPush,
+  B2B_PUSH_PREF_EVENT,
+  type BusinessPushStatus,
+} from '../lib/pushSubscription'
 import { SupportModal } from '../components/SupportModal'
 import { LivePhonePreview } from '../components/LivePhonePreview'
 import { VerifiedLocationPicker } from '../components/VerifiedLocationPicker'
@@ -55,6 +62,7 @@ const StaffScheduleModal = lazyWithRetry(() => import('../components/StaffSchedu
 const StaffCalendarSyncModal = lazyWithRetry(() => import('../components/StaffCalendarSyncModal').then(m => ({ default: m.StaffCalendarSyncModal })))
 const UpgradeProModal = lazyWithRetry(() => import('../components/UpgradeProModal').then(m => ({ default: m.UpgradeProModal })))
 const ComplianceSection = lazyWithRetry(() => import('../components/ComplianceSection').then(m => ({ default: m.ComplianceSection })))
+const CockpitTrendChart = lazyWithRetry(() => import('../components/CockpitTrendChart').then(m => ({ default: m.CockpitTrendChart })))
 
 type Section = 'cockpit' | 'agenda' | 'clientas' | 'escaparate' | 'servicios' | 'staff' | 'contabilidad' | 'inventario' | 'cumplimiento' | 'sucursales' | 'perfil' | 'ajustes'
 
@@ -127,17 +135,25 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   const [teamLockEnabled, setTeamLockEnabled] = useState<boolean>(() => {
     try { return localStorage.getItem('elevate_b2b_team_lock') === '1' } catch { return false }
   })
+  const [ownerSessionUnlocked, setOwnerSessionUnlocked] = useState<boolean>(() => {
+    try { return sessionStorage.getItem('elevate_b2b_owner_unlocked') === '1' } catch { return false }
+  })
+  const isTeamLockedNow = teamLockEnabled && !ownerSessionUnlocked && !isDemoMode
   const safeInitialSection: Section =
-    teamLockEnabled && !isDemoMode && OWNER_PROTECTED_SECTIONS.includes(initialSection)
+    isTeamLockedNow && OWNER_PROTECTED_SECTIONS.includes(initialSection)
       ? 'agenda'
       : initialSection
   const [section, setSection] = useState<Section>(safeInitialSection)
+  const [b2bPushStatus, setB2bPushStatus] = useState<BusinessPushStatus>(() => getBusinessPushStatus())
+  const [b2bPushBusy, setB2bPushBusy] = useState(false)
+  const [b2bPushMsg, setB2bPushMsg] = useState<string | null>(null)
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false)
   const [selectedClientPhone, setSelectedClientPhone] = useState<string | null>(null)
   const [showPreviewModal, setShowPreviewModal] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
   const [notifUnread, setNotifUnread] = useState(0)
   const [periodDays, setPeriodDays] = useState<7 | 30 | 90>(30)
+  const [cockpitTab, setCockpitTab] = useState<'resumen' | 'grafica'>('resumen')
   const [demoNotice, setDemoNotice] = useState<string | null>(null)
   const handleNavigateToAgenda = useCallback(() => setSection('agenda'), [])
   const [pinModalOpen, setPinModalOpen] = useState(false)
@@ -733,8 +749,44 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     }
   }
 
+  useEffect(() => {
+    const refreshPush = () => setB2bPushStatus(getBusinessPushStatus())
+    refreshPush()
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') refreshPush()
+    }
+    window.addEventListener(B2B_PUSH_PREF_EVENT, refreshPush)
+    window.addEventListener('focus', refreshPush)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.removeEventListener(B2B_PUSH_PREF_EVENT, refreshPush)
+      window.removeEventListener('focus', refreshPush)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [])
+
+  const handleToggleSettingsPush = async () => {
+    setB2bPushBusy(true)
+    setB2bPushMsg(null)
+    try {
+      const res = b2bPushStatus === 'active'
+        ? await unsubscribeBusinessWebPush(business?.id, isDemoMode)
+        : await subscribeBusinessWebPush(business?.id, isDemoMode)
+      setB2bPushStatus(getBusinessPushStatus())
+      setB2bPushMsg(res.message)
+    } finally {
+      setB2bPushBusy(false)
+    }
+  }
+
+  const handleLogoutSafe = useCallback(() => {
+    try { sessionStorage.removeItem('elevate_b2b_owner_unlocked') } catch {}
+    setOwnerSessionUnlocked(false)
+    onLogout()
+  }, [onLogout])
+
   const navigateToSection = (target: Section) => {
-    if (teamLockEnabled && !isDemoMode && OWNER_PROTECTED_SECTIONS.includes(target)) {
+    if (isTeamLockedNow && OWNER_PROTECTED_SECTIONS.includes(target)) {
       setPendingSection(target)
       setPendingTeamLock(false)
       setPinModalMode('auto')
@@ -745,7 +797,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   }
 
   const toggleTeamLock = async () => {
-    if (!teamLockEnabled) {
+    if (!isTeamLockedNow) {
       if (!isDemoMode && business?.id) {
         const { data } = await supabase.rpc('get_owner_pin_status', { p_business_id: business.id })
         if (data?.ok && data.is_owner !== false && !data.is_configured) {
@@ -756,6 +808,8 @@ export const CockpitPage: React.FC<CockpitProps> = ({
           return
         }
       }
+      setOwnerSessionUnlocked(false)
+      try { sessionStorage.removeItem('elevate_b2b_owner_unlocked') } catch {}
       setTeamLockEnabled(true)
       try { localStorage.setItem('elevate_b2b_team_lock', '1') } catch {}
       if (OWNER_PROTECTED_SECTIONS.includes(section)) setSection('agenda')
@@ -1457,7 +1511,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             )}
             <button
               type="button"
-              onClick={onLogout}
+              onClick={handleLogoutSafe}
               className="px-4 py-3 rounded-xl btn-glass text-xs font-semibold text-[#C7CFDF] cursor-pointer"
             >
               Cerrar sesión
@@ -1576,7 +1630,6 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     ? `${Math.round((analytics.completed_count / totalOutcomeCount) * 100)}%`
     : 'Sin datos'
   const effectiveLiveCount = analytics.in_progress_count || 0
-  const maskFinancials = teamLockEnabled && !isDemoMode
   const totalApptsBar = Math.max(
     1,
     (analytics.confirmed_count || 0) +
@@ -1654,7 +1707,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   >
                     <span className={isActive ? 'text-[#D8B25A]' : 'text-[#6B7387]'}>{n.icon}</span>
                     <span className="truncate flex-1 text-left">{n.label}</span>
-                    {teamLockEnabled && OWNER_PROTECTED_SECTIONS.includes(n.id) && (
+                    {isTeamLockedNow && OWNER_PROTECTED_SECTIONS.includes(n.id) && (
                       <Lock className="w-3 h-3 text-amber-400/80 shrink-0" />
                     )}
                   </button>
@@ -1675,7 +1728,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
           </button>
           <button
             type="button"
-            onClick={onLogout}
+            onClick={handleLogoutSafe}
             className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-[#8B93A7] hover:text-rose-300 hover:bg-rose-500/10 transition cursor-pointer"
           >
             <LogOut className="w-4 h-4" />
@@ -1738,14 +1791,14 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 type="button"
                 onClick={toggleTeamLock}
                 className={`flex items-center gap-1.5 p-2 sm:px-2.5 sm:py-1.5 rounded-lg border text-xs font-semibold cursor-pointer shrink-0 transition ${
-                  teamLockEnabled
+                  isTeamLockedNow
                     ? 'bg-amber-500/15 border-amber-400/40 text-amber-300'
                     : 'btn-glass text-[#9AA3B8] hover:text-white border-transparent'
                 }`}
-                title={teamLockEnabled ? 'Modo Equipo activo (secciones sensibles protegidas con PIN)' : 'Activar Modo Equipo (bloquear finanzas y ajustes con PIN)'}
+                title={isTeamLockedNow ? 'Modo Equipo activo (secciones sensibles protegidas con PIN)' : 'Activar Modo Equipo (bloquear finanzas y ajustes con PIN)'}
               >
-                {teamLockEnabled ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
-                <span className="hidden lg:inline">{teamLockEnabled ? 'Modo Equipo' : 'Bloquear PIN'}</span>
+                {isTeamLockedNow ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
+                <span className="hidden lg:inline">{isTeamLockedNow ? 'Modo Equipo' : 'Bloquear PIN'}</span>
               </button>
 
               <button
@@ -1813,7 +1866,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             </span>
             <button
               type="button"
-              onClick={onLogout}
+              onClick={handleLogoutSafe}
               className="px-3 py-1 rounded-lg btn-gold text-[11px] shrink-0 cursor-pointer"
             >
               Iniciar sesión
@@ -2035,14 +2088,50 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               </div>
             </div>
 
+            {/* Pestañas de Inicio: Resumen | Gráfica */}
+            <div className="inline-flex glass-subcard p-1 rounded-xl w-fit">
+              <button
+                type="button"
+                onClick={() => setCockpitTab('resumen')}
+                className={`px-3.5 py-2 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
+                  cockpitTab === 'resumen'
+                    ? 'bg-[#D8B25A] text-[#0B0C10] shadow-sm'
+                    : 'text-[#8B93A7] hover:text-white'
+                }`}
+              >
+                <LayoutDashboard className="w-3.5 h-3.5" />
+                <span>Resumen</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCockpitTab('grafica')}
+                className={`px-3.5 py-2 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
+                  cockpitTab === 'grafica'
+                    ? 'bg-[#D8B25A] text-[#0B0C10] shadow-sm'
+                    : 'text-[#8B93A7] hover:text-white'
+                }`}
+              >
+                <TrendingUp className="w-3.5 h-3.5" />
+                <span>Gráfica</span>
+              </button>
+            </div>
+
+            {cockpitTab === 'grafica' ? (
+              <Suspense fallback={<div className="py-12 text-center text-xs text-[#8B93A7]">Cargando gráfica...</div>}>
+                <CockpitTrendChart
+                  businessId={business?.id}
+                  periodDays={periodDays}
+                  isDemoMode={isDemoMode}
+                />
+              </Suspense>
+            ) : (
+            <>
             {/* Fila 1: 4 KPIs */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
               <div className="glass-card rounded-2xl p-4">
                 <p className="text-xs font-medium text-[#8B93A7]">Ingresos ({periodDays} días)</p>
                 <p className="text-xl sm:text-2xl font-bold text-emerald-400 mt-1.5 tabular-nums whitespace-nowrap">
-                  {maskFinancials ? (
-                    <span className="tracking-widest text-[#9AA3B8]">••••••</span>
-                  ) : loadingAnalytics ? '...' : (
+                  {loadingAnalytics ? '...' : (
                     <>
                       <AnimatedNumber value={analytics.total_revenue} prefix="$" />{' '}
                       <span className="text-xs sm:text-sm font-semibold opacity-80">MXN</span>
@@ -2050,7 +2139,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   )}
                 </p>
                 <p className="text-[11px] text-[#9AA3B8] mt-1 tabular-nums">
-                  {maskFinancials ? 'Protegido por PIN de propietario' : `Hoy: $${analytics.today_revenue.toLocaleString('es-MX')} MXN`}
+                  {`Hoy: $${analytics.today_revenue.toLocaleString('es-MX')} MXN`}
                 </p>
               </div>
 
@@ -2060,9 +2149,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   {loadingAnalytics ? '...' : <AnimatedNumber value={analytics.total_appointments} />}
                 </p>
                 <p className="text-[11px] text-[#9AA3B8] mt-1 tabular-nums">
-                  {maskFinancials
-                    ? `Hoy: ${analytics.today_appointments}`
-                    : `Hoy: ${analytics.today_appointments} · Promedio: $${analytics.avg_ticket.toLocaleString('es-MX')}`}
+                  {`Hoy: ${analytics.today_appointments} · Promedio: $${analytics.avg_ticket.toLocaleString('es-MX')}`}
                 </p>
               </div>
 
@@ -2188,13 +2275,13 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                       <div className="flex items-center justify-between text-xs">
                         <span className="text-[#C7CFDF]">{row.label}</span>
                         <span className="font-bold text-white tabular-nums">
-                          {maskFinancials ? '••••' : `$${row.value.toLocaleString('es-MX')} MXN`}
+                          {`$${row.value.toLocaleString('es-MX')} MXN`}
                         </span>
                       </div>
                       <div className="h-2 rounded-full bg-white/[0.06] overflow-hidden">
                         <div
                           className={`h-full rounded-full ${row.color} transition-all duration-500`}
-                          style={{ width: `${maskFinancials ? 0 : Math.min(100, Math.round((row.value / maxMoneyBar) * 100))}%` }}
+                          style={{ width: `${Math.min(100, Math.round((row.value / maxMoneyBar) * 100))}%` }}
                         />
                       </div>
                     </div>
@@ -2202,6 +2289,8 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 </div>
               </div>
             </div>
+            </>
+            )}
 
             {/* Fila 3: Equipo en vivo */}
             <div className="glass-card rounded-2xl p-5">
@@ -4631,6 +4720,59 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               </div>
             </div>
 
+            {/* Notificaciones push en este dispositivo */}
+            <div className="glass-card rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                  {b2bPushStatus === 'active'
+                    ? <Bell className="w-4 h-4 text-emerald-400" />
+                    : <BellOff className="w-4 h-4 text-[#D8B25A]" />}
+                  <span>Notificaciones push en este dispositivo</span>
+                </h3>
+                <p className="text-xs text-[#8B93A7] mt-0.5">
+                  Estado actual:{' '}
+                  <strong className={
+                    b2bPushStatus === 'active'
+                      ? 'text-emerald-300'
+                      : b2bPushStatus === 'denied'
+                        ? 'text-rose-300'
+                        : 'text-[#C7CFDF]'
+                  }>
+                    {b2bPushStatus === 'active'
+                      ? 'Activadas'
+                      : b2bPushStatus === 'denied'
+                        ? 'Bloqueadas en el navegador'
+                        : b2bPushStatus === 'unsupported'
+                          ? 'No compatible'
+                          : 'Desactivadas'}
+                  </strong>
+                  {' · '}Recibe alertas de citas, anticipos y cambios al instante.
+                </p>
+                {b2bPushMsg && (
+                  <p className="text-xs text-[#E8C875] font-medium mt-1.5">{b2bPushMsg}</p>
+                )}
+              </div>
+              {b2bPushStatus !== 'unsupported' && (
+                <button
+                  type="button"
+                  disabled={b2bPushBusy}
+                  onClick={handleToggleSettingsPush}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 shrink-0 cursor-pointer transition disabled:opacity-50 ${
+                    b2bPushStatus === 'active'
+                      ? 'border border-rose-400/35 bg-rose-500/12 text-rose-200 hover:bg-rose-500/20'
+                      : 'btn-gold'
+                  }`}
+                >
+                  {b2bPushBusy
+                    ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    : b2bPushStatus === 'active'
+                      ? <BellOff className="w-3.5 h-3.5" />
+                      : <Bell className="w-3.5 h-3.5" />}
+                  <span>{b2bPushStatus === 'active' ? 'Desactivar alertas' : 'Activar alertas'}</span>
+                </button>
+              )}
+            </div>
+
             {/* Datos generales */}
             <form onSubmit={handleSaveProfile} className="glass-card rounded-2xl p-5 space-y-5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -4930,7 +5072,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
               <button
                 type="button"
-                onClick={onLogout}
+                onClick={handleLogoutSafe}
                 className="w-full py-3 rounded-xl border border-rose-400/35 text-rose-300 text-xs font-semibold hover:bg-rose-500/12 transition flex items-center justify-center gap-2 cursor-pointer"
               >
                 <LogOut className="w-4 h-4" /> Cerrar sesión
@@ -5003,7 +5145,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => { setMobileMoreOpen(false); onLogout() }}
+                onClick={() => { setMobileMoreOpen(false); handleLogoutSafe() }}
                 className="w-full flex items-center justify-center gap-2 px-3.5 py-3 rounded-xl text-xs font-semibold border border-rose-400/30 bg-rose-500/12 text-rose-300 cursor-pointer"
               >
                 <LogOut className="w-4 h-4" />
@@ -5166,7 +5308,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
           initialMode={pinModalMode}
           targetLabel={
             pendingSection
-              ? `sección protegida (${pendingSection})`
+              ? `desbloquear tu sesión y abrir ${pendingSection} (solo se pide una vez)`
               : pendingTeamLock
                 ? 'activar Modo Equipo'
                 : 'desbloquear Modo Equipo'
@@ -5182,13 +5324,19 @@ export const CockpitPage: React.FC<CockpitProps> = ({
             setPinModalMode('auto')
             if (pendingTeamLock) {
               setPendingTeamLock(false)
+              setOwnerSessionUnlocked(false)
+              try { sessionStorage.removeItem('elevate_b2b_owner_unlocked') } catch {}
               setTeamLockEnabled(true)
               try { localStorage.setItem('elevate_b2b_team_lock', '1') } catch {}
               if (OWNER_PROTECTED_SECTIONS.includes(section)) setSection('agenda')
             } else if (pendingSection) {
+              setOwnerSessionUnlocked(true)
+              try { sessionStorage.setItem('elevate_b2b_owner_unlocked', '1') } catch {}
               setSection(pendingSection)
               setPendingSection(null)
             } else {
+              setOwnerSessionUnlocked(false)
+              try { sessionStorage.removeItem('elevate_b2b_owner_unlocked') } catch {}
               setTeamLockEnabled(false)
               try { localStorage.removeItem('elevate_b2b_team_lock') } catch {}
             }
