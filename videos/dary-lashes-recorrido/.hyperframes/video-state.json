@@ -1,0 +1,377 @@
+{
+  "version": 1,
+  "historyId": "c7a2966a-e7b2-422e-a274-595242560a65",
+  "currentRevision": null,
+  "pendingChanges": false,
+  "files": {
+    "assets/dary-lashes-logo-clean.png": {
+      "hash": "ffc7ae7f132493302ea6b65a5b92ac75d1b668ba80439e2b819525cfdff657e2",
+      "content": "C:\\Users\\zero_\\.cache\\hyperframes\\history\\c7a2966a-e7b2-422e-a274-595242560a65\\blobs\\ff\\ffc7ae7f132493302ea6b65a5b92ac75d1b668ba80439e2b819525cfdff657e2"
+    },
+    "assets/dary-lashes-logo-gold.png": {
+      "hash": "03f8da160d96e197c7037304019fa19c858a8eadf11281bc1840b8de44c47c4b",
+      "content": "C:\\Users\\zero_\\.cache\\hyperframes\\history\\c7a2966a-e7b2-422e-a274-595242560a65\\blobs\\03\\03f8da160d96e197c7037304019fa19c858a8eadf11281bc1840b8de44c47c4b"
+    },
+    "assets/elevate-node-emblem.png": {
+      "hash": "33c3dff650cb8896b29c16e0117e992c91b4a36e723d1e0dc00c494751e38cca",
+      "content": "C:\\Users\\zero_\\.cache\\hyperframes\\history\\c7a2966a-e7b2-422e-a274-595242560a65\\blobs\\33\\33c3dff650cb8896b29c16e0117e992c91b4a36e723d1e0dc00c494751e38cca"
+    },
+    "assets/elevate-node-logo-white.png": {
+      "hash": "caf344c19e1a6d44cad0ae23dbd85d1c8874e2535eba3237e45a5307ec0c8186",
+      "content": "C:\\Users\\zero_\\.cache\\hyperframes\\history\\c7a2966a-e7b2-422e-a274-595242560a65\\blobs\\ca\\caf344c19e1a6d44cad0ae23dbd85d1c8874e2535eba3237e45a5307ec0c8186"
+    },
+    "assets/elevate-node-logo.png": {
+      "hash": "2bd3094b3e479d28aa68b480cfceb1164ec2893b4837850212936233591e7420",
+      "content": "C:\\Users\\zero_\\.cache\\hyperframes\\history\\c7a2966a-e7b2-422e-a274-595242560a65\\blobs\\2b\\2bd3094b3e479d28aa68b480cfceb1164ec2893b4837850212936233591e7420"
+    },
+    "assets/vo-d1.mp3": {
+      "hash": "cbf9d3c742755255e19ae63719bf071838c71f7ab642897ce2b0df08c553dabe",
+      "content": "C:\\Users\\zero_\\.cache\\hyperframes\\history\\c7a2966a-e7b2-422e-a274-595242560a65\\blobs\\cb\\cbf9d3c742755255e19ae63719bf071838c71f7ab642897ce2b0df08c553dabe"
+    },
+    "assets/vo-d2.mp3": {
+      "hash": "fb7e96b5f489c5b35130267132fe5b14df545ee8c47c3c4aef2e305c3c056500",
+      "content": "C:\\Users\\zero_\\.cache\\hyperframes\\history\\c7a2966a-e7b2-422e-a274-595242560a65\\blobs\\fb\\fb7e96b5f489c5b35130267132fe5b14df545ee8c47c3c4aef2e305c3c056500"
+    },
+    "assets/vo-d3.mp3": {
+      "hash": "a829644f32b1a48ff6f3fe491caeea3274d7c80f379d2cf7916098d8bc792cba",
+      "content": "C:\\Users\\zero_\\.cache\\hyperframes\\history\\c7a2966a-e7b2-422e-a274-595242560a65\\blobs\\a8\\a829644f32b1a48ff6f3fe491caeea3274d7c80f379d2cf7916098d8bc792cba"
+    },
+    "assets/vo-d4.mp3": {
+      "hash": "ad4787bd5a0c20fab2c889845348773a578becc048406c96a1128362c8b22f0f",
+      "content": "C:\\Users\\zero_\\.cache\\hyperframes\\history\\c7a2966a-e7b2-422e-a274-595242560a65\\blobs\\ad\\ad4787bd5a0c20fab2c889845348773a578becc048406c96a1128362c8b22f0f"
+    },
+    "assets/vo-d5.mp3": {
+      "hash": "8ff61a1dbfa70a8f6559e5aa012359e5b5d2252ed20ae1b43df77e535ca2e0f3",
+      "content": "C:\\Users\\zero_\\.cache\\hyperframes\\history\\c7a2966a-e7b2-422e-a274-595242560a65\\blobs\\8f\\8ff61a1dbfa70a8f6559e5aa012359e5b5d2252ed20ae1b43df77e535ca2e0f3"
+    },
+    "assets/vo-d6.mp3": {
+      "hash": "f2eceecdea81ecec5c6d01921b14c889244fbb6fac81cc8069bc70cb0b7ef84e",
+      "content": "C:\\Users\\zero_\\.cache\\hyperframes\\history\\c7a2966a-e7b2-422e-a274-595242560a65\\blobs\\f2\\f2eceecdea81ecec5c6d01921b14c889244fbb6fac81cc8069bc70cb0b7ef84e"
+    },
+    "assets/vo-d7.mp3": {
+      "hash": "e127c3323d3827ae7541aafd1a249b4c86e68b3b5a3ac94cf8606ad5e1dc4d31",
+      "content": "C:\\Users\\zero_\\.cache\\hyperframes\\history\\c7a2966a-e7b2-422e-a274-595242560a65\\blobs\\e1\\e127c3323d3827ae7541aafd1a249b4c86e68b3b5a3ac94cf8606ad5e1dc4d31"
+    },
+    "compositions/s1-apertura.html": {
+      "hash": "4ff237156a90c3a178fd8f4911329716f9569d9a5b72e8f0ed9570c18d6584b7",
+      "content": "C:\\Users\\zero_\\.cache\\hyperframes\\history\\c7a2966a-e7b2-422e-a274-595242560a65\\blobs\\4f\\4ff237156a90c3a178fd8f4911329716f9569d9a5b72e8f0ed9570c18d6584b7"
+    },
+    "compositions/s2-contraste.html": {
+      "hash": "b6395f404ab98d56f30e7e89b4ce201695653d187e69c7506c97872b38e9a666",
+      "content": "C:\\Users\\zero_\\.cache\\hyperframes\\history\\c7a2966a-e7b2-422e-a274-595242560a65\\blobs\\b6\\b6395f404ab98d56f30e7e89b4ce201695653d187e69c7506c97872b38e9a666"
+    },
+    "compositions/s3-b2c-catalogo.html": {
+      "hash": "8640fced09ce40ad6342b9f7fa0cd6953c22fb7dfd4ac2dcfa09ba69d41e6265",
+      "content": "C:\\Users\\zero_\\.cache\\hyperframes\\history\\c7a2966a-e7b2-422e-a274-595242560a65\\blobs\\86\\8640fced09ce40ad6342b9f7fa0cd6953c22fb7dfd4ac2dcfa09ba69d41e6265"
+    },
+    "compositions/s4-b2c-autoskip-spei.html": {
+      "hash": "bfe4f70f94f3b6a4a1d99c5bb5e61dc01ab25cd3697b22377d8d3d59aff139a3",
+      "content": "C:\\Users\\zero_\\.cache\\hyperframes\\history\\c7a2966a-e7b2-422e-a274-595242560a65\\blobs\\bf\\bfe4f70f94f3b6a4a1d99c5bb5e61dc01ab25cd3697b22377d8d3d59aff139a3"
+    },
+    "compositions/s5-b2b-cabina-ficha.html": {
+      "hash": "85243dfa8558fe51181528e56e6d03f9b91a235fb86738f27d4791e431474aa5",
+      "content": "C:\\Users\\zero_\\.cache\\hyperframes\\history\\c7a2966a-e7b2-422e-a274-595242560a65\\blobs\\85\\85243dfa8558fe51181528e56e6d03f9b91a235fb86738f27d4791e431474aa5"
+    },
+    "compositions/s6-insumos-finanzas-pasos.html": {
+      "hash": "65944251ebd498a171cb522255190dce5ddbbcbd3b262ff5c0088e02b8fb75b0",
+      "content": "C:\\Users\\zero_\\.cache\\hyperframes\\history\\c7a2966a-e7b2-422e-a274-595242560a65\\blobs\\65\\65944251ebd498a171cb522255190dce5ddbbcbd3b262ff5c0088e02b8fb75b0"
+    },
+    "compositions/s7-finale-dary-gold.html": {
+      "hash": "3b4a6258d2e8a815340a86a3d58033c899bac7c5121094a293d88a447a75ef89",
+      "content": "C:\\Users\\zero_\\.cache\\hyperframes\\history\\c7a2966a-e7b2-422e-a274-595242560a65\\blobs\\3b\\3b4a6258d2e8a815340a86a3d58033c899bac7c5121094a293d88a447a75ef89"
+    },
+    "index.html": {
+      "hash": "cc0369e7eb60ad7798f051a59e925268c5c5a12ef3a3b0247d5d90baf1ad639f",
+      "content": "C:\\Users\\zero_\\.cache\\hyperframes\\history\\c7a2966a-e7b2-422e-a274-595242560a65\\blobs\\cc\\cc0369e7eb60ad7798f051a59e925268c5c5a12ef3a3b0247d5d90baf1ad639f"
+    },
+    "assets/bgm.mp3": {
+      "hash": "fc89452551814662d91cdbc65d4f81480f0b6506b479ce83f8f223efbc5d6232",
+      "content": "C:\\Users\\zero_\\.cache\\hyperframes\\history\\c7a2966a-e7b2-422e-a274-595242560a65\\blobs\\fc\\fc89452551814662d91cdbc65d4f81480f0b6506b479ce83f8f223efbc5d6232"
+    }
+  },
+  "revisions": {},
+  "checks": {
+    "latest": {
+      "revision": null,
+      "id": "c61f35a8-c308-4adf-8d5c-6cdf8afb9c03"
+    },
+    "revisions": {},
+    "unversioned": [
+      {
+        "id": "c61f35a8-c308-4adf-8d5c-6cdf8afb9c03",
+        "scope": "project",
+        "report": "d:\\Proyecto Elevate Node\\videos\\dary-lashes-recorrido\\.hyperframes\\artifacts\\checks\\c61f35a8-c308-4adf-8d5c-6cdf8afb9c03.json",
+        "metadata": {
+          "ok": true,
+          "browserSkipped": false,
+          "options": {
+            "samples": 9,
+            "atTransitions": false,
+            "maxIssues": 80,
+            "collapseStatic": true,
+            "tolerance": 2,
+            "timeout": 45000,
+            "cache": true,
+            "contrast": true,
+            "craft": true,
+            "strict": false,
+            "snapshots": false,
+            "safeZones": [
+              "tiktok",
+              "reels",
+              "shorts"
+            ],
+            "browserGpuMode": "auto",
+            "includeUnmounted": false
+          }
+        },
+        "createdAt": 1798131153480,
+        "contentHash": "72367153020dfa730e62cbc3cddbb313af3dfb175639d3086e30a9213d330661",
+        "revision": null,
+        "inputFingerprint": "2341afe118c6af158473872e42f4de3f0a6446749a65d0a3bd844a5979ddb3f9",
+        "inputScope": "local-project-files",
+        "attribution": "unversioned"
+      }
+    ]
+  },
+  "snapshots": {
+    "latest": {
+      "revision": null,
+      "id": "ef040c5e-e0b4-4ff3-95c1-056829b68941-10"
+    },
+    "revisions": {},
+    "unversioned": [
+      {
+        "scope": "full",
+        "id": "ef040c5e-e0b4-4ff3-95c1-056829b68941-0",
+        "image": "C:\\Users\\zero_\\.gemini\\antigravity\\brain\\d0231fb4-1540-4a89-9762-431c6de2476e\\scratch\\snap_d1\\frame-00-at-1s.png",
+        "time": 1,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1798131171185,
+        "contentHash": "bd29bbcfcd1cc70226883bf5ffbe431edb3972d5ce8ee9757166319e407a81fe",
+        "revision": null,
+        "inputFingerprint": "2341afe118c6af158473872e42f4de3f0a6446749a65d0a3bd844a5979ddb3f9",
+        "inputScope": "local-project-files",
+        "attribution": "unversioned"
+      },
+      {
+        "scope": "full",
+        "id": "ef040c5e-e0b4-4ff3-95c1-056829b68941-1",
+        "image": "C:\\Users\\zero_\\.gemini\\antigravity\\brain\\d0231fb4-1540-4a89-9762-431c6de2476e\\scratch\\snap_d1\\frame-01-at-12s.png",
+        "time": 12,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1798131171186,
+        "contentHash": "36a0ff9e0143623c65ab6f687a804d649c9f7f706d0640a77250ce407fae055f",
+        "revision": null,
+        "inputFingerprint": "2341afe118c6af158473872e42f4de3f0a6446749a65d0a3bd844a5979ddb3f9",
+        "inputScope": "local-project-files",
+        "attribution": "unversioned"
+      },
+      {
+        "scope": "full",
+        "id": "ef040c5e-e0b4-4ff3-95c1-056829b68941-2",
+        "image": "C:\\Users\\zero_\\.gemini\\antigravity\\brain\\d0231fb4-1540-4a89-9762-431c6de2476e\\scratch\\snap_d1\\frame-02-at-40s.png",
+        "time": 40,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1798131171186,
+        "contentHash": "3facf74c9cad80cf1835e87e161eb6a97797f136e8cbab19c115d5b00c9c1692",
+        "revision": null,
+        "inputFingerprint": "2341afe118c6af158473872e42f4de3f0a6446749a65d0a3bd844a5979ddb3f9",
+        "inputScope": "local-project-files",
+        "attribution": "unversioned"
+      },
+      {
+        "scope": "full",
+        "id": "ef040c5e-e0b4-4ff3-95c1-056829b68941-3",
+        "image": "C:\\Users\\zero_\\.gemini\\antigravity\\brain\\d0231fb4-1540-4a89-9762-431c6de2476e\\scratch\\snap_d1\\frame-03-at-70s.png",
+        "time": 70,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1798131171187,
+        "contentHash": "3ebf50ce2808e7940779985135fdf30e496daf22ea31c5d25e92a8f60aae7ee7",
+        "revision": null,
+        "inputFingerprint": "2341afe118c6af158473872e42f4de3f0a6446749a65d0a3bd844a5979ddb3f9",
+        "inputScope": "local-project-files",
+        "attribution": "unversioned"
+      },
+      {
+        "scope": "full",
+        "id": "ef040c5e-e0b4-4ff3-95c1-056829b68941-4",
+        "image": "C:\\Users\\zero_\\.gemini\\antigravity\\brain\\d0231fb4-1540-4a89-9762-431c6de2476e\\scratch\\snap_d1\\frame-04-at-84s.png",
+        "time": 84,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1798131171187,
+        "contentHash": "3aa9e2bb418ccb3ee01bcc1272fb1c7466d602a18f6c75ad50147fb065df32d2",
+        "revision": null,
+        "inputFingerprint": "2341afe118c6af158473872e42f4de3f0a6446749a65d0a3bd844a5979ddb3f9",
+        "inputScope": "local-project-files",
+        "attribution": "unversioned"
+      },
+      {
+        "scope": "full",
+        "id": "ef040c5e-e0b4-4ff3-95c1-056829b68941-5",
+        "image": "C:\\Users\\zero_\\.gemini\\antigravity\\brain\\d0231fb4-1540-4a89-9762-431c6de2476e\\scratch\\snap_d1\\frame-05-at-99s.png",
+        "time": 99,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1798131171188,
+        "contentHash": "39217e3d6833c531b757151fff232c1e6fb6516f633e7c04ec59e34b9820bae2",
+        "revision": null,
+        "inputFingerprint": "2341afe118c6af158473872e42f4de3f0a6446749a65d0a3bd844a5979ddb3f9",
+        "inputScope": "local-project-files",
+        "attribution": "unversioned"
+      },
+      {
+        "scope": "full",
+        "id": "ef040c5e-e0b4-4ff3-95c1-056829b68941-6",
+        "image": "C:\\Users\\zero_\\.gemini\\antigravity\\brain\\d0231fb4-1540-4a89-9762-431c6de2476e\\scratch\\snap_d1\\frame-06-at-128s.png",
+        "time": 128,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1798131171189,
+        "contentHash": "115313a7fdc1abcd60130b6aaccff4fe6eeef1ad98ceb0f5ef33c45d93c997cf",
+        "revision": null,
+        "inputFingerprint": "2341afe118c6af158473872e42f4de3f0a6446749a65d0a3bd844a5979ddb3f9",
+        "inputScope": "local-project-files",
+        "attribution": "unversioned"
+      },
+      {
+        "scope": "full",
+        "id": "ef040c5e-e0b4-4ff3-95c1-056829b68941-7",
+        "image": "C:\\Users\\zero_\\.gemini\\antigravity\\brain\\d0231fb4-1540-4a89-9762-431c6de2476e\\scratch\\snap_d1\\frame-07-at-144s.png",
+        "time": 144,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1798131171190,
+        "contentHash": "c142282af7ceab33eca2974c388ccb87c81965fcf8803d7605641a1eab14c54a",
+        "revision": null,
+        "inputFingerprint": "2341afe118c6af158473872e42f4de3f0a6446749a65d0a3bd844a5979ddb3f9",
+        "inputScope": "local-project-files",
+        "attribution": "unversioned"
+      },
+      {
+        "scope": "full",
+        "id": "ef040c5e-e0b4-4ff3-95c1-056829b68941-8",
+        "image": "C:\\Users\\zero_\\.gemini\\antigravity\\brain\\d0231fb4-1540-4a89-9762-431c6de2476e\\scratch\\snap_d1\\frame-08-at-156s.png",
+        "time": 156,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1798131171191,
+        "contentHash": "c0f662d5beb4638071cccbb88f428a23af26c39b5c0400ee2309e017d7e2f0f9",
+        "revision": null,
+        "inputFingerprint": "2341afe118c6af158473872e42f4de3f0a6446749a65d0a3bd844a5979ddb3f9",
+        "inputScope": "local-project-files",
+        "attribution": "unversioned"
+      },
+      {
+        "scope": "full",
+        "id": "ef040c5e-e0b4-4ff3-95c1-056829b68941-9",
+        "image": "C:\\Users\\zero_\\.gemini\\antigravity\\brain\\d0231fb4-1540-4a89-9762-431c6de2476e\\scratch\\snap_d1\\frame-09-at-168.5s.png",
+        "time": 168.5,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1798131171193,
+        "contentHash": "af4ab0e1a6ec6b2c6e6aa77946ea6f1bf2d58f68789edecb118afc3f257359ed",
+        "revision": null,
+        "inputFingerprint": "2341afe118c6af158473872e42f4de3f0a6446749a65d0a3bd844a5979ddb3f9",
+        "inputScope": "local-project-files",
+        "attribution": "unversioned"
+      },
+      {
+        "scope": "full",
+        "id": "ef040c5e-e0b4-4ff3-95c1-056829b68941-10",
+        "image": "C:\\Users\\zero_\\.gemini\\antigravity\\brain\\d0231fb4-1540-4a89-9762-431c6de2476e\\scratch\\snap_d1\\frame-10-at-172s.png",
+        "time": 172,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1798131171194,
+        "contentHash": "8e157ac8ff82707b5727f494788d79572570e04594db7e1194176d2340d52b37",
+        "revision": null,
+        "inputFingerprint": "2341afe118c6af158473872e42f4de3f0a6446749a65d0a3bd844a5979ddb3f9",
+        "inputScope": "local-project-files",
+        "attribution": "unversioned"
+      }
+    ]
+  },
+  "renders": {
+    "latest": {
+      "id": "f3bcb6e7-606c-4ca6-9d48-adea63284b58",
+      "completedAt": 1798131723376,
+      "output": "d:\\Proyecto Elevate Node\\videos\\dary-lashes-recorrido\\dary-lashes-recorrido-wow.mp4",
+      "status": "completed",
+      "revision": null
+    },
+    "retainedRevisions": []
+  },
+  "pendingArtifactCleanup": []
+}

@@ -1,0 +1,151 @@
+<template>
+  <style>
+    #root {
+      position: absolute; inset: 0; width: 1920px; height: 1080px; overflow: hidden;
+      background:
+        radial-gradient(circle at 50% 50%, rgba(216,178,90,0.22), rgba(5,6,8,0.96) 58%),
+        #040507;
+      font-family: 'Outfit', sans-serif; color: #ffffff;
+    }
+    .aura {
+      position: absolute; left: 50%; top: 50%; width: 1040px; height: 1040px;
+      margin-left: -520px; margin-top: -520px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(255,222,128,0.40) 0%, rgba(216,178,90,0.12) 45%, transparent 72%);
+      opacity: 0;
+    }
+    .wave {
+      position: absolute; left: 50%; top: 50%; width: 420px; height: 420px;
+      margin-left: -210px; margin-top: -210px; border-radius: 50%;
+      border: 4px solid rgba(252,227,157,0.85);
+      box-shadow: 0 0 36px rgba(216,178,90,0.65); opacity: 0;
+    }
+    .laser {
+      position: absolute; height: 5px; width: 1640px; left: 140px; top: 538px;
+      background: linear-gradient(90deg, transparent, #d8b25a, #fff8d6, #d8b25a, transparent);
+      box-shadow: 0 0 26px rgba(255,225,130,0.95), 0 0 60px rgba(216,178,90,0.8);
+      opacity: 0;
+    }
+    .laser.thin { height: 2px; box-shadow: 0 0 18px rgba(255,232,160,0.9); }
+    .particle {
+      position: absolute; width: 10px; height: 10px; border-radius: 50%;
+      background: #fff2be; box-shadow: 0 0 18px #f5d47e; opacity: 0;
+    }
+    .phrase-wrap {
+      position: absolute; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; text-align: center; padding: 100px 140px;
+    }
+    .phrase {
+      font-size: 86px; font-weight: 800; line-height: 1.09; letter-spacing: -0.028em;
+      color: #ffffff;
+    }
+    .phrase span { color: #f4d176; }
+    .logo-wrap {
+      position: absolute; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; text-align: center; padding: 60px;
+    }
+    .logo-box { position: relative; width: 1040px; overflow: hidden; padding: 26px; }
+    .tmg-gold { width: 980px; height: auto; display: block; margin: 0 auto; }
+    .shine {
+      position: absolute; top: -80px; left: -240px; width: 180px; height: 680px;
+      background: linear-gradient(90deg, transparent, rgba(255,248,214,0.75), transparent);
+      opacity: 0;
+    }
+    .tagline {
+      font-size: 40px; font-weight: 700; color: #f5df9e; letter-spacing: 0.06em; margin-top: 20px;
+    }
+    .contact {
+      font-family: 'Inter', sans-serif; font-size: 32px; font-weight: 600;
+      color: #e2e8f0; margin-top: 14px;
+    }
+    .credit {
+      position: absolute; bottom: 48px; left: 0; right: 0; text-align: center;
+      font-family: 'Inter', sans-serif; font-size: 28px; font-weight: 600;
+      letter-spacing: 0.14em; text-transform: uppercase; color: rgba(244,209,118,0.82);
+    }
+  </style>
+  <div id="root" data-composition-id="s5-finale-tmg-gold" data-width="1920" data-height="1080">
+    <div id="g-aura" class="aura" data-layout-ignore></div>
+    <div id="g-w1" class="wave" data-layout-ignore></div>
+    <div id="g-w2" class="wave" data-layout-ignore></div>
+    <div id="g-w3" class="wave" data-layout-ignore></div>
+    <div id="g-w4" class="wave" data-layout-ignore></div>
+
+    <div id="g-l1" class="laser" data-layout-ignore></div>
+    <div id="g-l2" class="laser thin" data-layout-ignore></div>
+    <div id="g-l3" class="laser" data-layout-ignore></div>
+    <div id="g-l4" class="laser thin" data-layout-ignore></div>
+
+    <div id="gp1" class="particle" style="left:280px;top:760px;" data-layout-ignore></div>
+    <div id="gp2" class="particle" style="left:430px;top:680px;" data-layout-ignore></div>
+    <div id="gp3" class="particle" style="left:610px;top:820px;" data-layout-ignore></div>
+    <div id="gp4" class="particle" style="left:790px;top:710px;" data-layout-ignore></div>
+    <div id="gp5" class="particle" style="left:960px;top:840px;" data-layout-ignore></div>
+    <div id="gp6" class="particle" style="left:1140px;top:740px;" data-layout-ignore></div>
+    <div id="gp7" class="particle" style="left:1320px;top:820px;" data-layout-ignore></div>
+    <div id="gp8" class="particle" style="left:1490px;top:690px;" data-layout-ignore></div>
+    <div id="gp9" class="particle" style="left:1650px;top:770px;" data-layout-ignore></div>
+    <div id="gp10" class="particle" style="left:360px;top:520px;" data-layout-ignore></div>
+    <div id="gp11" class="particle" style="left:1560px;top:500px;" data-layout-ignore></div>
+    <div id="gp12" class="particle" style="left:860px;top:360px;" data-layout-ignore></div>
+    <div id="gp13" class="particle" style="left:1200px;top:340px;" data-layout-ignore></div>
+    <div id="gp14" class="particle" style="left:680px;top:290px;" data-layout-ignore></div>
+
+    <div id="g-phrase-clip" class="clip phrase-wrap" data-start="0" data-duration="9.2">
+      <div id="g-phrase" class="phrase">
+        No somos una app más.<br /><span>La digitalización ya llegó… ya está aquí.</span>
+      </div>
+    </div>
+
+    <div id="g-logo-clip" class="clip logo-wrap" data-start="8.5" data-duration="13.4" data-hold="true" data-layout-allow-overlap>
+      <div class="logo-box" data-layout-allow-overflow>
+        <img id="g-tmg-gold" class="tmg-gold" src="assets/the-men-gallery-logo-gold.png" alt="The Men Gallery Gold" />
+        <div id="g-shine" class="shine" data-layout-ignore></div>
+      </div>
+      <div id="g-tagline" class="tagline">¿ARRANCAMOS ESTA MISMA SEMANA?</div>
+      <div id="g-contact" class="contact">Plaza Galerías Cumbres · Monterrey · Tel. 81 3119 9687</div>
+    </div>
+
+    <div id="g-credit" class="clip credit" data-start="10.2" data-duration="11.7" data-hold="true">
+      Tu socio tecnológico · Elevate Node
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#g-phrase", { opacity: 0, scale: 0.92, y: 24 }, { opacity: 1, scale: 1, y: 0, duration: 0.9, ease: "expo.out" }, 1.2);
+    tl.fromTo("#g-aura", { opacity: 0, scale: 0.4 }, { opacity: 0.85, scale: 1.0, duration: 1.8, ease: "power2.out" }, 4.6);
+    tl.fromTo("#g-phrase", { opacity: 1, scale: 1 }, { opacity: 0, scale: 1.06, duration: 0.55, ease: "power3.in", immediateRender: false }, 8.55);
+
+    tl.fromTo("#g-l1", { opacity: 0, rotation: 0, scaleX: 0.05 }, { opacity: 1, rotation: 0, scaleX: 1.35, duration: 0.55, ease: "power4.out" }, 8.3);
+    tl.fromTo("#g-l1", { opacity: 1 }, { opacity: 0, duration: 0.65, ease: "power2.in", immediateRender: false }, 9.3);
+    tl.fromTo("#g-l2", { opacity: 0, rotation: 22, scaleX: 0.05 }, { opacity: 0.95, rotation: 22, scaleX: 1.4, duration: 0.6, ease: "power4.out" }, 8.45);
+    tl.fromTo("#g-l2", { opacity: 0.95 }, { opacity: 0, duration: 0.7, ease: "power2.in", immediateRender: false }, 9.5);
+    tl.fromTo("#g-l3", { opacity: 0, rotation: -18, scaleX: 0.05 }, { opacity: 1, rotation: -18, scaleX: 1.4, duration: 0.55, ease: "power4.out" }, 8.6);
+    tl.fromTo("#g-l3", { opacity: 1 }, { opacity: 0, duration: 0.7, ease: "power2.in", immediateRender: false }, 9.65);
+    tl.fromTo("#g-l4", { opacity: 0, rotation: 90, scaleX: 0.05 }, { opacity: 0.8, rotation: 90, scaleX: 1.1, duration: 0.6, ease: "power4.out" }, 8.7);
+    tl.fromTo("#g-l4", { opacity: 0.8 }, { opacity: 0, duration: 0.6, ease: "power2.in", immediateRender: false }, 9.7);
+
+    ["#g-w1", "#g-w2", "#g-w3", "#g-w4"].forEach((sel, idx) => {
+      const startT = 8.85 + idx * 0.55;
+      tl.fromTo(sel, { opacity: 0.9, scale: 0.35 }, { opacity: 0, scale: 4.3, duration: 2.4, ease: "power2.out", immediateRender: false }, startT);
+    });
+
+    tl.fromTo("#g-tmg-gold", { opacity: 0, scale: 0.82 }, { opacity: 1, scale: 1, duration: 1.05, ease: "expo.out" }, 8.9);
+    tl.fromTo("#g-aura", { opacity: 0.85, scale: 1.0 }, { opacity: 1.0, scale: 1.28, duration: 2.0, ease: "power2.out", immediateRender: false }, 8.9);
+    tl.fromTo("#g-shine", { opacity: 0, x: 0, rotation: 22 }, { opacity: 0.9, x: 1450, rotation: 22, duration: 1.0, ease: "power2.inOut" }, 10.3);
+    tl.fromTo("#g-shine", { opacity: 0.9 }, { opacity: 0, duration: 0.2, immediateRender: false }, 11.4);
+    tl.fromTo("#g-shine", { opacity: 0, x: 0, rotation: 22 }, { opacity: 0.8, x: 1450, rotation: 22, duration: 1.05, ease: "power2.inOut", immediateRender: false }, 15.0);
+    tl.fromTo("#g-shine", { opacity: 0.8 }, { opacity: 0, duration: 0.2, immediateRender: false }, 16.15);
+
+    for (let i = 1; i <= 14; i++) {
+      const st = 8.6 + (i % 7) * 0.25;
+      const dy = -180 - (i % 4) * 70;
+      tl.fromTo(`#gp${i}`, { opacity: 0, y: 40, scale: 0.5 }, { opacity: 0.95, y: dy, scale: 1.15, duration: 3.4, ease: "power1.out" }, st);
+      tl.fromTo(`#gp${i}`, { opacity: 0.95 }, { opacity: 0, duration: 1.6, ease: "power1.in", immediateRender: false }, st + 3.5);
+    }
+
+    tl.fromTo("#g-tagline", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.65, ease: "power4.out" }, 9.9);
+    tl.fromTo("#g-contact", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.6, ease: "power4.out" }, 10.45);
+    tl.fromTo("#g-credit", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.6, ease: "power3.out" }, 10.8);
+    window.__timelines["s5-finale-tmg-gold"] = tl;
+  </script>
+</template>

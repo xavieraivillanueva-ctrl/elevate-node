@@ -1,0 +1,99 @@
+<template>
+  <style>
+    #root {
+      position: absolute; inset: 0; width: 1920px; height: 1080px; overflow: hidden;
+      background:
+        radial-gradient(circle at 80% 18%, rgba(246,212,236,0.14), transparent 44%),
+        #0b0810;
+      font-family: 'Inter', sans-serif; color: #ffffff;
+    }
+    .phase { position: absolute; inset: 0; padding: 62px 92px 130px 92px; display: flex; flex-direction: column; }
+    h1 { font-family: 'Outfit', sans-serif; font-size: 58px; font-weight: 800; letter-spacing: -0.025em; }
+    .gold { color: #f0d27d; }
+    .rose { color: #f6d4ec; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 34px; margin-top: 38px; }
+    .box {
+      background: #140e1c; border: 2px solid rgba(246,212,236,0.3); border-radius: 28px;
+      padding: 36px 38px; display: flex; flex-direction: column; gap: 18px;
+    }
+    .box.gold { border-color: rgba(216,178,90,0.52); }
+    .bt { font-family: 'Outfit', sans-serif; font-size: 36px; font-weight: 800; color: #f6d4ec; }
+    .box.gold .bt { color: #f0d27d; }
+    .brow { display: flex; justify-content: space-between; font-size: 30px; padding-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+    .btn-xls {
+      margin-top: 8px; width: fit-content; background: #d8b25a; color: #120b18;
+      font-size: 28px; font-weight: 800; padding: 14px 28px; border-radius: 14px;
+    }
+    .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 30px; margin-top: 62px; }
+    .step { background: #140e1c; border: 2px solid rgba(246,212,236,0.38); border-radius: 28px; padding: 40px 34px; }
+    .snum {
+      display: inline-flex; width: 68px; height: 68px; border-radius: 18px;
+      background: rgba(246,212,236,0.18); color: #f6d4ec; font-family: 'Outfit', sans-serif;
+      font-size: 38px; font-weight: 900; align-items: center; justify-content: center;
+    }
+    .st { font-family: 'Outfit', sans-serif; font-size: 38px; font-weight: 800; margin-top: 22px; }
+    .sp { font-size: 30px; color: #e2d8ea; margin-top: 12px; line-height: 1.35; }
+    .sub-pill {
+      position: absolute; bottom: 38px; left: 50%; width: 1620px; margin-left: -810px;
+      text-align: center; padding: 16px 34px; border-radius: 22px;
+      background: rgba(11,8,16,0.92); border: 2px solid rgba(246,212,236,0.4);
+      font-size: 32px; font-weight: 600; color: #f9fafb;
+    }
+  </style>
+  <div id="root" data-composition-id="s6-insumos-finanzas-pasos" data-width="1920" data-height="1080">
+    <div id="d6-pa" class="clip phase" data-start="0" data-duration="14.2">
+      <h1 id="d6-h1">Insumos y finanzas <span class="gold">bajo control total.</span></h1>
+      <div class="grid2">
+        <div id="d6-inv" class="box">
+          <div class="bt">Descuento automático (BOM)</div>
+          <div class="brow"><span>Parches de hidrogel</span><span class="rose">-1 par / cita</span></div>
+          <div class="brow"><span>Fibras / abanicos</span><span class="rose">Auto</span></div>
+          <div class="brow"><span>Adhesivo profesional</span><span class="rose">Alerta stock</span></div>
+        </div>
+        <div id="d6-fin" class="box gold">
+          <div class="bt">Finanzas y libro contable</div>
+          <div class="brow"><span>Anticipos SPEI</span><span class="gold">0% comisión</span></div>
+          <div class="brow"><span>Saldos cobrados</span><span style="color:#86efac;">Tiempo real</span></div>
+          <div id="d6-xls" class="btn-xls">Descargar Excel .csv</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="d6-pb" class="clip phase" data-start="13.6" data-duration="12.0" data-hold="true" data-layout-allow-overlap>
+      <div style="text-align:center;margin-top:26px;">
+        <h1 style="font-size:66px;">Tu estudio listo en <span class="gold">3 pasos</span></h1>
+      </div>
+      <div class="steps">
+        <div id="d6-st1" class="step"><div class="snum">1</div><div class="st">Ya está creado</div><div class="sp">Tu logo y 13 servicios ya están cargados a tu medida.</div></div>
+        <div id="d6-st2" class="step"><div class="snum">2</div><div class="st">Confirmas detalles</div><div class="sp">Validas horarios, fotos y tu cuenta SPEI.</div></div>
+        <div id="d6-st3" class="step"><div class="snum">3</div><div class="st">Compartes y listo</div><div class="sp">Enlace en Instagram y WhatsApp desde el día uno.</div></div>
+      </div>
+    </div>
+
+    <div id="d6-sub1" class="clip sub-pill" data-start="0.35" data-duration="13.2">
+      Descuenta <span style="color:#f6d4ec;">parches, fibras y adhesivo</span> solo, y exporta tu Excel con un clic.
+    </div>
+    <div id="d6-sub2" class="clip sub-pill" data-start="13.9" data-duration="11.2">
+      Tu espacio de <span class="gold">Dary Lashes</span> ya está listo: confirmas detalles, compartes tu enlace ¡y listo!
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#d6-h1", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.55, ease: "expo.out" }, 0.15);
+    tl.fromTo("#d6-inv", { opacity: 0, x: -34 }, { opacity: 1, x: 0, duration: 0.6, ease: "power4.out" }, 1.2);
+    tl.fromTo("#d6-fin", { opacity: 0, x: 34 }, { opacity: 1, x: 0, duration: 0.6, ease: "power4.out" }, 5.0);
+    tl.fromTo("#d6-xls", { scale: 1 }, { scale: 1.09, duration: 0.28, ease: "back.out(1.6)" }, 8.6);
+    tl.fromTo("#d6-xls", { scale: 1.09 }, { scale: 1, duration: 0.28, immediateRender: false }, 10.0);
+    tl.fromTo("#d6-pa", { opacity: 1 }, { opacity: 0, duration: 0.35, ease: "power2.in", immediateRender: false }, 13.4);
+
+    tl.fromTo("#d6-st1", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5, ease: "back.out(1.2)" }, 14.5);
+    tl.fromTo("#d6-st2", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5, ease: "back.out(1.2)" }, 17.6);
+    tl.fromTo("#d6-st3", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5, ease: "back.out(1.2)" }, 20.6);
+
+    tl.fromTo("#d6-sub1", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.35 }, 0.35);
+    tl.fromTo("#d6-sub1", { opacity: 1 }, { opacity: 0, duration: 0.25, immediateRender: false }, 13.3);
+    tl.fromTo("#d6-sub2", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.35 }, 13.95);
+    tl.fromTo("#d6-sub2", { opacity: 1 }, { opacity: 0, duration: 0.28, immediateRender: false }, 24.8);
+    window.__timelines["s6-insumos-finanzas-pasos"] = tl;
+  </script>
+</template>

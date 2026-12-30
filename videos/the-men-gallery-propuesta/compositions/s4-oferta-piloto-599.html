@@ -1,0 +1,109 @@
+<template>
+  <style>
+    #root {
+      position: absolute; inset: 0; width: 1920px; height: 1080px; overflow: hidden;
+      background:
+        radial-gradient(circle at 50% 42%, rgba(216,178,90,0.22), rgba(7,8,12,0.96) 62%),
+        #050609;
+      font-family: 'Inter', sans-serif; color: #ffffff;
+    }
+    .wrap {
+      position: absolute; inset: 0; padding: 62px 110px 134px 110px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+    }
+    .badge {
+      padding: 12px 28px; border-radius: 999px; font-size: 28px; font-weight: 800;
+      letter-spacing: 0.14em; text-transform: uppercase;
+      background: rgba(216,178,90,0.18); border: 2px solid #d8b25a; color: #f6df9f;
+    }
+    .price-stage {
+      display: flex; align-items: center; justify-content: center; gap: 68px; margin-top: 40px;
+    }
+    .old-wrap { position: relative; padding: 14px 28px; }
+    .old-price {
+      font-family: 'Outfit', sans-serif; font-size: 112px; font-weight: 900; color: #94a3b8;
+    }
+    .slash {
+      position: absolute; left: -12px; right: -12px; top: 50%; height: 12px; margin-top: -6px;
+      background: linear-gradient(90deg, #f87171, #fff3c4, #d8b25a);
+      box-shadow: 0 0 28px rgba(248,113,113,0.9); border-radius: 6px; opacity: 0;
+    }
+    .arrow { font-family: 'Outfit', sans-serif; font-size: 72px; color: #f0d27d; font-weight: 900; }
+    .new-box {
+      background: linear-gradient(135deg, rgba(216,178,90,0.22), rgba(216,178,90,0.06));
+      border: 4px solid #f0d27d; border-radius: 34px; padding: 26px 56px;
+      box-shadow: 0 24px 70px rgba(216,178,90,0.32);
+    }
+    .new-price {
+      font-family: 'Outfit', sans-serif; font-size: 138px; font-weight: 900; color: #f7de91; line-height: 1;
+    }
+    .new-sub { font-size: 32px; font-weight: 800; color: #ffffff; margin-top: 10px; }
+    .roi-line {
+      margin-top: 32px; font-family: 'Outfit', sans-serif; font-size: 38px; font-weight: 700; color: #e2e8f0;
+    }
+    .gold { color: #f0d27d; }
+    .guarantee {
+      margin-top: 34px; max-width: 1460px;
+      background: rgba(34,197,94,0.12); border: 2px solid rgba(74,222,128,0.52);
+      border-radius: 26px; padding: 26px 40px; font-size: 32px; line-height: 1.35; color: #f0fdf4;
+    }
+    .guarantee strong { color: #86efac; }
+    .sub-pill {
+      position: absolute; bottom: 38px; left: 50%; width: 1620px; margin-left: -810px;
+      text-align: center; padding: 16px 34px; border-radius: 22px;
+      background: rgba(7,8,12,0.92); border: 2px solid rgba(216,178,90,0.4);
+      font-size: 32px; font-weight: 600; color: #f9fafb;
+    }
+  </style>
+  <div id="root" data-composition-id="s4-oferta-piloto-599" data-width="1920" data-height="1080">
+    <div class="wrap" data-hold="true">
+      <div id="p4-badge" class="badge">Oferta Piloto Exclusiva · The Men Gallery</div>
+
+      <div class="price-stage">
+        <div class="old-wrap">
+          <div id="p4-old" class="old-price" data-layout-allow-occlusion>$899</div>
+          <div id="p4-slash" class="slash" data-layout-ignore></div>
+        </div>
+        <div id="p4-arr" class="arrow">→</div>
+        <div id="p4-new" class="new-box">
+          <div class="new-price">$599</div>
+          <div class="new-sub">MXN / mes · por 3 meses</div>
+        </div>
+      </div>
+
+      <div id="p4-roi" class="roi-line">
+        Menos de <span class="gold">$20 al día</span> · Se paga solo con <span class="gold">3 cortes VIP al mes</span> · 0% afiliación
+      </div>
+
+      <div id="p4-guar" class="guarantee">
+        <strong>Garantía total sin riesgo:</strong> si no estás conforme con el resultado, se pone en pausa y puedes restablecer cuando quieras — <strong>sin cambios y con cero costo.</strong>
+      </div>
+    </div>
+
+    <div id="p4-sub1" class="clip sub-pill" data-start="0.35" data-duration="14.5">
+      Piloto estrella en Cumbres: tachamos <span style="color:#fca5a5;">$899</span> → solo <span class="gold">$599 MXN/mes por 3 meses</span>.
+    </div>
+    <div id="p4-sub2" class="clip sub-pill" data-start="15.2" data-duration="13.8">
+      Si no estás conforme: <span style="color:#86efac;">pausa y restablece sin cambios y con cero costo</span>.
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#p4-badge", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, 0.15);
+    tl.fromTo("#p4-old", { opacity: 0, scale: 0.88 }, { opacity: 1, scale: 1, duration: 0.6, ease: "expo.out" }, 2.2);
+    // Laser slash strikes through $899
+    tl.fromTo("#p4-slash", { opacity: 0, scaleX: 0, rotation: -12 }, { opacity: 1, scaleX: 1, rotation: -12, duration: 0.42, ease: "power4.out" }, 5.1);
+    tl.fromTo("#p4-old", { opacity: 1 }, { opacity: 0.42, duration: 0.35, immediateRender: false }, 5.4);
+    tl.fromTo("#p4-arr", { opacity: 0, x: -20 }, { opacity: 1, x: 0, duration: 0.38, ease: "power3.out" }, 5.8);
+    tl.fromTo("#p4-new", { opacity: 0, scale: 0.78 }, { opacity: 1, scale: 1, duration: 0.68, ease: "back.out(1.4)" }, 6.1);
+
+    tl.fromTo("#p4-roi", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.55, ease: "power4.out" }, 12.2);
+    tl.fromTo("#p4-guar", { opacity: 0, y: 24, scale: 0.96 }, { opacity: 1, y: 0, scale: 1, duration: 0.65, ease: "back.out(1.2)" }, 18.8);
+
+    tl.fromTo("#p4-sub1", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.35 }, 0.35);
+    tl.fromTo("#p4-sub1", { opacity: 1 }, { opacity: 0, duration: 0.25 }, 14.6);
+    tl.fromTo("#p4-sub2", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.35 }, 15.25);
+    tl.fromTo("#p4-sub2", { opacity: 1 }, { opacity: 0, duration: 0.28 }, 28.8);
+    window.__timelines["s4-oferta-piloto-599"] = tl;
+  </script>
+</template>

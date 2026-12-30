@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <title>Elevate Node × Dary Lashes — Recorrido WOW</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body {
+        width: 1920px; height: 1080px; overflow: hidden;
+        background: #0b0810; font-family: 'Inter', sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      #root { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #0b0810; }
+      .scene-host { position: absolute; inset: 0; width: 1920px; height: 1080px; }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="180.5" data-width="1920" data-height="1080" data-fps="30">
+      <div id="s1-apertura" class="scene-host" data-composition-id="s1-apertura" data-composition-src="compositions/s1-apertura.html" data-start="0" data-duration="17.9" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080" data-beat="hook"></div>
+      <div id="s2-contraste" class="scene-host" data-composition-id="s2-contraste" data-composition-src="compositions/s2-contraste.html" data-start="17.9" data-duration="26.9" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080" data-beat="tension"></div>
+      <div id="s3-b2c-catalogo" class="scene-host" data-composition-id="s3-b2c-catalogo" data-composition-src="compositions/s3-b2c-catalogo.html" data-start="44.8" data-duration="29.8" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080" data-beat="catalog"></div>
+      <div id="s4-b2c-autoskip-spei" class="scene-host" data-composition-id="s4-b2c-autoskip-spei" data-composition-src="compositions/s4-b2c-autoskip-spei.html" data-start="74.6" data-duration="29.3" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080" data-beat="booking"></div>
+      <div id="s5-b2b-cabina-ficha" class="scene-host" data-composition-id="s5-b2b-cabina-ficha" data-composition-src="compositions/s5-b2b-cabina-ficha.html" data-start="103.9" data-duration="29.7" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080" data-beat="saas"></div>
+      <div id="s6-insumos-finanzas-pasos" class="scene-host" data-composition-id="s6-insumos-finanzas-pasos" data-composition-src="compositions/s6-insumos-finanzas-pasos.html" data-start="133.6" data-duration="25.6" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080" data-beat="finance"></div>
+      <div id="s7-finale-dary-gold" class="scene-host" data-composition-id="s7-finale-dary-gold" data-composition-src="compositions/s7-finale-dary-gold.html" data-start="159.2" data-duration="21.3" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080" data-beat="finale"></div>
+
+      <!-- Lane 2: Female Mexican Voiceover es-MX-DaliaNeural (-14 LUFS) -->
+      <audio id="vo-d1" src="assets/vo-d1.mp3" data-start="0.35" data-duration="16.992" data-track-index="2" data-volume="1"></audio>
+      <audio id="vo-d2" src="assets/vo-d2.mp3" data-start="18.25" data-duration="25.92" data-track-index="2" data-volume="1"></audio>
+      <audio id="vo-d3" src="assets/vo-d3.mp3" data-start="45.15" data-duration="28.872" data-track-index="2" data-volume="1"></audio>
+      <audio id="vo-d4" src="assets/vo-d4.mp3" data-start="74.95" data-duration="28.416" data-track-index="2" data-volume="1"></audio>
+      <audio id="vo-d5" src="assets/vo-d5.mp3" data-start="104.25" data-duration="28.752" data-track-index="2" data-volume="1"></audio>
+      <audio id="vo-d6" src="assets/vo-d6.mp3" data-start="133.95" data-duration="24.624" data-track-index="2" data-volume="1"></audio>
+      <audio id="vo-d7" src="assets/vo-d7.mp3" data-start="159.6" data-duration="14.112" data-track-index="2" data-volume="1"></audio>
+
+      <!-- Lane 3: Fresh Editorial Minimal Music with ducking envelope -->
+      <audio
+        id="bgm-d1"
+        src="assets/bgm.mp3"
+        data-start="0"
+        data-duration="180.5"
+        data-track-index="3"
+        data-volume="1"
+        data-fade-in="1.2"
+        data-fade-out="2.6"
+        data-automation='{"version":1,"lanes":[{"target":"volume","points":[{"t":0,"v":0.28},{"t":0.35,"v":0.13},{"t":158.9,"v":0.13},{"t":159.4,"v":0.20},{"t":173.4,"v":0.16},{"t":174.0,"v":0.34},{"t":178.0,"v":0.28},{"t":180.5,"v":0.0}]}]}'
+      ></audio>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = gsap.timeline({ paused: true });
+    </script>
+  </body>
+</html>

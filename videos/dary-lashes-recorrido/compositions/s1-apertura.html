@@ -1,0 +1,117 @@
+<template>
+  <style>
+    #root {
+      position: absolute; inset: 0; width: 1920px; height: 1080px; overflow: hidden;
+      background:
+        radial-gradient(circle at 22% 18%, rgba(246,212,236,0.16), transparent 44%),
+        radial-gradient(circle at 80% 82%, rgba(231,201,126,0.16), transparent 42%),
+        linear-gradient(135deg, #0b0810 0%, #150e1d 56%, #0b0810 100%);
+      font-family: 'Inter', sans-serif; color: #ffffff;
+    }
+    .grid-bg {
+      position: absolute; inset: 0;
+      background-image:
+        linear-gradient(rgba(246,212,236,0.035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(246,212,236,0.035) 1px, transparent 1px);
+      background-size: 96px 96px;
+    }
+    .stage-center {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 70px 140px 160px 140px; text-align: center;
+    }
+    .eyebrow {
+      font-family: 'Outfit', sans-serif; font-size: 28px; font-weight: 700;
+      letter-spacing: 0.22em; text-transform: uppercase; color: #f6d4ec; margin-bottom: 30px;
+    }
+    .en-logo { width: 640px; height: auto; display: block; }
+    .dary-badge {
+      padding: 24px 44px; border-radius: 36px;
+      background: rgba(255,255,255,0.04); border: 2px solid rgba(246,212,236,0.32);
+    }
+    .dary-logo { width: 520px; height: auto; display: block; }
+    .sub-t {
+      font-family: 'Outfit', sans-serif; font-size: 40px; font-weight: 700;
+      color: #f8f5fa; margin-top: 28px; letter-spacing: -0.01em;
+    }
+    .rose { color: #f6d4ec; }
+    .gold { color: #f0d27d; }
+    .chips { display: flex; gap: 22px; justify-content: center; margin-top: 30px; flex-wrap: wrap; }
+    .chip {
+      padding: 14px 30px; border-radius: 999px; font-size: 28px; font-weight: 700;
+      background: rgba(246,212,236,0.14); border: 2px solid rgba(246,212,236,0.45); color: #fce9f6;
+    }
+    .chip.gold-c {
+      background: rgba(216,178,90,0.14); border-color: rgba(231,201,126,0.45); color: #f6df9f;
+    }
+    .sweep {
+      position: absolute; top: 50%; left: 0; width: 1920px; height: 4px;
+      background: linear-gradient(90deg, transparent, #f6d4ec, #f0d27d, transparent);
+      box-shadow: 0 0 28px rgba(246,212,236,0.9); opacity: 0;
+    }
+    .sub-pill {
+      position: absolute; bottom: 52px; left: 50%; width: 1560px; margin-left: -780px;
+      text-align: center; padding: 18px 36px; border-radius: 22px;
+      background: rgba(11,8,16,0.9); border: 2px solid rgba(246,212,236,0.38);
+      font-size: 32px; font-weight: 600; color: #f9fafb; line-height: 1.28;
+    }
+  </style>
+  <div id="root" data-composition-id="s1-apertura" data-width="1920" data-height="1080">
+    <div class="grid-bg" data-layout-ignore></div>
+    <div id="d1-sweep" class="sweep" data-layout-ignore></div>
+
+    <div id="d1-p1" class="clip" data-start="0" data-duration="5.6">
+      <div class="stage-center">
+        <div id="d1-e1" class="eyebrow">Presentación Exclusiva</div>
+        <img id="d1-en" class="en-logo" src="assets/elevate-node-logo-white.png" alt="Elevate Node" />
+        <div id="d1-en-sub" class="sub-t">Diseño y tecnología para <span class="gold">estudios de mirada de autor</span></div>
+      </div>
+    </div>
+
+    <div id="d1-p2" class="clip" data-start="5.0" data-duration="12.9" data-hold="true" data-layout-allow-overlap>
+      <div class="stage-center">
+        <div id="d1-e2" class="eyebrow">Recorrido Personalizado</div>
+        <div id="d1-dbox" class="dary-badge">
+          <img id="d1-dary" class="dary-logo" src="assets/dary-lashes-logo-clean.png" alt="Dary Lashes" />
+        </div>
+        <div id="d1-dary-sub" class="sub-t">Diseño de mirada de autor · <span class="gold">Loma Linda, Monterrey</span></div>
+        <div class="chips">
+          <div id="d1-c1" class="chip">Nallely Cantú · Lash &amp; Brow Artist</div>
+          <div id="d1-c2" class="chip gold-c">Lun a Sáb · 10 AM – 7 PM</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="d1-sub1" class="clip sub-pill" data-start="0.35" data-duration="5.6">
+      Hola, Nallely y equipo de <span class="rose">Dary Lashes</span>. Preparamos este recorrido especialmente para ti.
+    </div>
+    <div id="d1-sub2" class="clip sub-pill" data-start="6.2" data-duration="10.9">
+      Tu estudio en <span class="gold">Loma Linda, Monterrey</span>: diseño de mirada de autor y atención personalizada.
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    // Thumbnail-ready frame 0
+    tl.fromTo("#d1-e1", { opacity: 1, y: 0 }, { opacity: 1, y: 0, duration: 0.4 }, 0);
+    tl.fromTo("#d1-en", { opacity: 1, scale: 0.96 }, { opacity: 1, scale: 1, duration: 0.72, ease: "expo.out" }, 0);
+    tl.fromTo("#d1-en-sub", { opacity: 1, y: 0 }, { opacity: 1, y: 0, duration: 0.5 }, 0);
+
+    tl.fromTo("#d1-en", { opacity: 1, scale: 1 }, { opacity: 0, scale: 0.92, y: -24, duration: 0.45, ease: "power3.in", immediateRender: false }, 4.75);
+    tl.fromTo("#d1-e1", { opacity: 1 }, { opacity: 0, duration: 0.3, immediateRender: false }, 4.75);
+    tl.fromTo("#d1-en-sub", { opacity: 1 }, { opacity: 0, duration: 0.3, immediateRender: false }, 4.75);
+    tl.fromTo("#d1-sweep", { opacity: 0, x: -1920 }, { opacity: 1, x: 0, duration: 0.45, ease: "power3.inOut" }, 4.85);
+    tl.fromTo("#d1-sweep", { opacity: 1, x: 0 }, { opacity: 0, x: 1920, duration: 0.45, ease: "power3.out", immediateRender: false }, 5.3);
+
+    tl.fromTo("#d1-e2", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.5, ease: "power4.out" }, 5.35);
+    tl.fromTo("#d1-dbox", { opacity: 0, scale: 0.86, y: 24 }, { opacity: 1, scale: 1, y: 0, duration: 0.8, ease: "expo.out" }, 5.5);
+    tl.fromTo("#d1-dary-sub", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.55, ease: "power4.out" }, 6.15);
+    tl.fromTo("#d1-c1", { opacity: 0, y: 18, scale: 0.94 }, { opacity: 1, y: 0, scale: 1, duration: 0.5, ease: "back.out(1.2)" }, 9.2);
+    tl.fromTo("#d1-c2", { opacity: 0, y: 18, scale: 0.94 }, { opacity: 1, y: 0, scale: 1, duration: 0.5, ease: "back.out(1.2)" }, 10.4);
+
+    tl.fromTo("#d1-sub1", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.35 }, 0.35);
+    tl.fromTo("#d1-sub1", { opacity: 1 }, { opacity: 0, duration: 0.25, immediateRender: false }, 5.7);
+    tl.fromTo("#d1-sub2", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.35 }, 6.25);
+    tl.fromTo("#d1-sub2", { opacity: 1 }, { opacity: 0, duration: 0.28, immediateRender: false }, 16.8);
+    window.__timelines["s1-apertura"] = tl;
+  </script>
+</template>

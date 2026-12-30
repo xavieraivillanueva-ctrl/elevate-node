@@ -1,0 +1,60 @@
+<template>
+  <style>
+    #root {
+      position: absolute; inset: 0; width: 1920px; height: 1080px; overflow: hidden;
+      background:
+        radial-gradient(circle at 20% 18%, rgba(246,212,236,0.16), transparent 45%),
+        radial-gradient(circle at 82% 82%, rgba(231,201,126,0.14), transparent 42%),
+        #0b0810;
+      font-family: 'Inter', sans-serif; color: #ffffff;
+    }
+    .center {
+      position: absolute; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; text-align: center; padding: 70px 140px 150px 140px;
+    }
+    .eyebrow {
+      font-family: 'Outfit', sans-serif; font-size: 28px; font-weight: 800;
+      letter-spacing: 0.2em; text-transform: uppercase; color: #f6d4ec; margin-bottom: 24px;
+    }
+    .pair { display: flex; align-items: center; justify-content: center; gap: 56px; margin-bottom: 40px; }
+    .pair img.en { width: 410px; height: auto; }
+    .pair img.dl { width: 340px; height: auto; }
+    .x-mark { font-family: 'Outfit', sans-serif; font-size: 56px; font-weight: 900; color: #e7c97e; }
+    h1 { font-family: 'Outfit', sans-serif; font-size: 74px; font-weight: 800; line-height: 1.08; letter-spacing: -0.025em; }
+    .gold { color: #f0d27d; }
+    .sub-pill {
+      position: absolute; bottom: 48px; left: 50%; width: 1580px; margin-left: -790px;
+      text-align: center; padding: 16px 36px; border-radius: 22px;
+      background: rgba(11,8,16,0.92); border: 2px solid rgba(246,212,236,0.4);
+      font-size: 32px; font-weight: 600; color: #f9fafb;
+    }
+  </style>
+  <div id="root" data-composition-id="s1-socio-organico" data-width="1920" data-height="1080">
+    <div class="center">
+      <div id="dp1-ey" class="eyebrow">Propuesta Comercial · Dary Lashes</div>
+      <div class="pair">
+        <img id="dp1-en" class="en" src="assets/elevate-node-logo-white.png" alt="Elevate Node" />
+        <div id="dp1-x" class="x-mark">×</div>
+        <img id="dp1-dl" class="dl" src="assets/dary-lashes-logo-clean.png" alt="Dary Lashes" />
+      </div>
+      <h1 id="dp1-h1" data-hold="true">
+        No somos una app más.<br />Queremos ser tu mejor socio de <span class="gold">crecimiento orgánico.</span>
+      </h1>
+    </div>
+
+    <div id="dp1-sub" class="clip sub-pill" data-start="0.35" data-duration="14.6">
+      Hablemos con claridad y cariño sobre tu inversión: <span class="gold">transparencia total</span> desde el día uno.
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#dp1-ey", { opacity: 1 }, { opacity: 1, duration: 0.4 }, 0);
+    tl.fromTo("#dp1-en", { opacity: 1, scale: 0.96 }, { opacity: 1, scale: 1, duration: 0.7, ease: "expo.out" }, 0);
+    tl.fromTo("#dp1-x", { opacity: 1, scale: 0.85 }, { opacity: 1, scale: 1, duration: 0.45, ease: "back.out(1.6)" }, 0.2);
+    tl.fromTo("#dp1-dl", { opacity: 1, scale: 0.96 }, { opacity: 1, scale: 1, duration: 0.7, ease: "expo.out" }, 0.2);
+    tl.fromTo("#dp1-h1", { opacity: 0, y: 26 }, { opacity: 1, y: 0, duration: 0.72, ease: "expo.out" }, 5.0);
+    tl.fromTo("#dp1-sub", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.35 }, 0.35);
+    tl.fromTo("#dp1-sub", { opacity: 1 }, { opacity: 0, duration: 0.28, immediateRender: false }, 14.8);
+    window.__timelines["s1-socio-organico"] = tl;
+  </script>
+</template>

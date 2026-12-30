@@ -1,0 +1,96 @@
+<template>
+  <style>
+    #root {
+      position: absolute; inset: 0; width: 1920px; height: 1080px; overflow: hidden;
+      background: radial-gradient(circle at 20% 18%, rgba(246,212,236,0.16), transparent 44%), #0b0810;
+      font-family: 'Inter', sans-serif; color: #ffffff;
+    }
+    .wrap { position: absolute; inset: 0; padding: 62px 92px 134px 92px; display: flex; flex-direction: column; }
+    .top { display: flex; justify-content: space-between; align-items: center; }
+    h1 { font-family: 'Outfit', sans-serif; font-size: 62px; font-weight: 800; letter-spacing: -0.025em; }
+    .gold { color: #f0d27d; }
+    .regular-box {
+      background: rgba(231,201,126,0.14); border: 2px solid #d8b25a; border-radius: 22px;
+      padding: 18px 34px; text-align: right;
+    }
+    .rb-l { font-size: 28px; color: #f0d27d; font-weight: 700; }
+    .rb-p { font-family: 'Outfit', sans-serif; font-size: 56px; font-weight: 900; }
+    .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px; margin-top: 34px; }
+    .vcard {
+      background: #161020; border: 2px solid rgba(255,255,255,0.12); border-radius: 24px; padding: 28px 26px;
+    }
+    .vcard.hl { border-color: rgba(246,212,236,0.55); background: rgba(246,212,236,0.10); }
+    .vn { font-family: 'Outfit', sans-serif; font-size: 54px; font-weight: 900; color: #f6d4ec; }
+    .vn.g { color: #86efac; }
+    .vn.y { color: #f0d27d; }
+    .vt { font-family: 'Outfit', sans-serif; font-size: 32px; font-weight: 800; margin-top: 8px; }
+    .vp { font-size: 28px; color: #e2d8ea; margin-top: 8px; line-height: 1.3; }
+    .org-box {
+      margin-top: 34px; background: linear-gradient(135deg, rgba(246,212,236,0.12), rgba(22,16,32,0.96));
+      border: 2px solid rgba(231,201,126,0.45); border-radius: 28px; padding: 30px 38px;
+    }
+    .org-t { font-family: 'Outfit', sans-serif; font-size: 34px; font-weight: 800; color: #f0d27d; margin-bottom: 18px; }
+    .org-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; font-size: 30px; line-height: 1.32; }
+    .sub-pill {
+      position: absolute; bottom: 38px; left: 50%; width: 1620px; margin-left: -810px;
+      text-align: center; padding: 16px 34px; border-radius: 22px;
+      background: rgba(11,8,16,0.92); border: 2px solid rgba(246,212,236,0.4);
+      font-size: 32px; font-weight: 600; color: #f9fafb;
+    }
+  </style>
+  <div id="root" data-composition-id="s3-valor-899-organico" data-width="1920" data-height="1080">
+    <div class="wrap">
+      <div id="dp3-top" class="top">
+        <div>
+          <div style="font-size:28px;font-weight:800;color:#f6d4ec;letter-spacing:0.12em;text-transform:uppercase;">Aun a tarifa regular</div>
+          <h1>La <span class="gold">mejor opción</span> para tu estudio</h1>
+        </div>
+        <div class="regular-box">
+          <div class="rb-l">Renta regular</div>
+          <div class="rb-p">$899 / mes</div>
+        </div>
+      </div>
+
+      <div class="grid4">
+        <div id="dp3-c1" class="vcard hl"><div class="vn">0%</div><div class="vt">Afiliación</div><div class="vp">Sin cuota de entrada ni setup.</div></div>
+        <div id="dp3-c2" class="vcard"><div class="vn g">0%</div><div class="vt">SPEI directo</div><div class="vp">Tus anticipos íntegros a tu banco.</div></div>
+        <div id="dp3-c3" class="vcard"><div class="vn y">$0</div><div class="vt">Push gratis</div><div class="vp">Recordatorios ilimitados sin extras.</div></div>
+        <div id="dp3-c4" class="vcard"><div class="vn">100%</div><div class="vt">Todo incluido</div><div class="vp">Ficha técnica, BOM y retoques.</div></div>
+      </div>
+
+      <div id="dp3-org" class="org-box" data-hold="true">
+        <div class="org-t">3 motores de crecimiento orgánico para Dary Lashes</div>
+        <div class="org-grid">
+          <div id="dp3-o1"><strong>1. Tu marca de lujo</strong><br />Sin competir con otros estudios.</div>
+          <div id="dp3-o2"><strong>2. Ficha y base propia</strong><br />Historial y datos siempre contigo.</div>
+          <div id="dp3-o3"><strong>3. Retoques 14/21 días</strong><br />Tus clientas regresan solas.</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="dp3-sub1" class="clip sub-pill" data-start="0.35" data-duration="12.2">
+      Renta regular <span class="gold">$899 MXN/mes</span>: 0% afiliación, 0% SPEI, Push gratis y ficha + insumos incluidos.
+    </div>
+    <div id="dp3-sub2" class="clip sub-pill" data-start="12.9" data-duration="11.2">
+      Crecimiento orgánico real: <span style="color:#f6d4ec;">ciclos de retoque 14/21 días</span> para que tus clientas vuelvan solas.
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#dp3-top", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.6, ease: "expo.out" }, 0.15);
+    tl.fromTo("#dp3-c1", { opacity: 0, y: 26 }, { opacity: 1, y: 0, duration: 0.45, ease: "back.out(1.2)" }, 5.0);
+    tl.fromTo("#dp3-c2", { opacity: 0, y: 26 }, { opacity: 1, y: 0, duration: 0.45, ease: "back.out(1.2)" }, 8.0);
+    tl.fromTo("#dp3-c3", { opacity: 0, y: 26 }, { opacity: 1, y: 0, duration: 0.45, ease: "back.out(1.2)" }, 10.6);
+    tl.fromTo("#dp3-c4", { opacity: 0, y: 26 }, { opacity: 1, y: 0, duration: 0.45, ease: "back.out(1.2)" }, 13.0);
+    tl.fromTo("#dp3-org", { opacity: 0, y: 28 }, { opacity: 1, y: 0, duration: 0.6, ease: "power4.out" }, 15.2);
+    tl.fromTo("#dp3-o1", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.4 }, 16.4);
+    tl.fromTo("#dp3-o2", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.4 }, 18.2);
+    tl.fromTo("#dp3-o3", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.4 }, 20.0);
+
+    tl.fromTo("#dp3-sub1", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.35 }, 0.35);
+    tl.fromTo("#dp3-sub1", { opacity: 1 }, { opacity: 0, duration: 0.25, immediateRender: false }, 12.3);
+    tl.fromTo("#dp3-sub2", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.35 }, 12.95);
+    tl.fromTo("#dp3-sub2", { opacity: 1 }, { opacity: 0, duration: 0.28, immediateRender: false }, 24.0);
+    window.__timelines["s3-valor-899-organico"] = tl;
+  </script>
+</template>

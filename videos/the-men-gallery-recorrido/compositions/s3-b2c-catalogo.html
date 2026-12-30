@@ -1,0 +1,170 @@
+<template>
+  <style>
+    #root {
+      position: absolute; inset: 0; width: 1920px; height: 1080px; overflow: hidden;
+      background:
+        radial-gradient(circle at 12% 16%, rgba(200,150,36,0.14), transparent 42%),
+        linear-gradient(135deg, #f6f7fb 0%, #eaeef6 100%);
+      font-family: 'Inter', sans-serif; color: #0a1628;
+    }
+    .layout {
+      position: absolute; inset: 0; padding: 66px 104px 130px 104px;
+      display: flex; align-items: center; justify-content: space-between; gap: 80px;
+    }
+    .left { flex: 1; max-width: 960px; }
+    .eyebrow {
+      font-size: 28px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase;
+      color: #a67511; margin-bottom: 16px;
+    }
+    h1 {
+      font-family: 'Outfit', sans-serif; font-size: 68px; font-weight: 800;
+      line-height: 1.06; letter-spacing: -0.028em; color: #0a1628;
+    }
+    .gold-dark { color: #a67511; }
+    .desc { font-size: 32px; color: #334155; line-height: 1.38; margin-top: 22px; }
+    .price-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin-top: 34px; }
+    .pcard {
+      background: #ffffff; border: 2px solid #cbd5e1; border-radius: 26px;
+      padding: 26px 30px; box-shadow: 0 12px 28px rgba(10,22,40,0.06);
+    }
+    .pcard.vip {
+      background: #0a1628; border-color: #d8b25a; color: #ffffff;
+      box-shadow: 0 20px 44px rgba(10,22,40,0.22);
+    }
+    .pcard.bday {
+      background: linear-gradient(135deg, #fff6d9, #fce5a2); border-color: #c99724;
+    }
+    .plabel { font-size: 28px; font-weight: 800; color: #9c6f10; }
+    .pcard.vip .plabel { color: #f0d27d; }
+    .pval { font-family: 'Outfit', sans-serif; font-size: 56px; font-weight: 900; margin-top: 4px; }
+    .pdesc { font-size: 28px; color: #475569; margin-top: 4px; }
+    .pcard.vip .pdesc { color: #e2e8f0; }
+    .pcard.bday .pdesc { color: #4a3507; }
+
+    .phone {
+      width: 580px; height: 830px; border-radius: 48px; background: #f4f6fa;
+      border: 12px solid #161b26; box-shadow: 0 36px 80px rgba(10,22,40,0.28);
+      padding: 22px 24px; display: flex; flex-direction: column; gap: 16px;
+    }
+    .phone-head {
+      background: #0b0c10; border-radius: 24px; padding: 20px; text-align: center;
+    }
+    .phone-head img { height: 64px; object-fit: contain; display: block; margin: 0 auto; }
+    .phone-meta { font-size: 28px; color: #e7c97e; font-weight: 700; margin-top: 6px; }
+    .svc-row {
+      background: #ffffff; border: 2px solid #cbd5e1; border-radius: 20px;
+      padding: 20px 24px; display: flex; justify-content: space-between; align-items: center;
+    }
+    .svc-row.vip-on { border-color: #d8b25a; background: #fffdf5; border-width: 4px; }
+    .svc-row.bday-on { background: #fff8df; border: 3px dashed #c99724; }
+    .svc-name { font-family: 'Outfit', sans-serif; font-size: 32px; font-weight: 800; color: #0a1628; }
+    .svc-sub { font-size: 28px; color: #475569; }
+    .svc-price { font-family: 'Outfit', sans-serif; font-size: 40px; font-weight: 900; color: #0a1628; }
+    .svc-price.free { color: #15803d; font-size: 32px; }
+    .phone-cta {
+      margin-top: auto; background: #0a1628; color: #f6df9f; border-radius: 20px;
+      padding: 22px; text-align: center; font-size: 32px; font-weight: 800;
+    }
+    .sub-pill {
+      position: absolute; bottom: 38px; left: 50%; width: 1580px; margin-left: -790px;
+      text-align: center; padding: 16px 34px; border-radius: 22px;
+      background: rgba(10,22,40,0.92); border: 2px solid rgba(216,178,90,0.45);
+      font-size: 32px; font-weight: 600; color: #f9fafb;
+    }
+  </style>
+  <div id="root" data-composition-id="s3-b2c-catalogo" data-width="1920" data-height="1080">
+    <div class="layout">
+      <div class="left">
+        <div id="s3-eyebrow" class="eyebrow">Recorrido del Cliente · Paso 1</div>
+        <h1 id="s3-h1">Precios <span class="gold-dark">psicológicos (-$1)</span> que impulsan tu VIP.</h1>
+        <p id="s3-desc" class="desc">Tu cliente abre un enlace con el logo de <strong>The Men Gallery</strong> — sin descargar nada.</p>
+
+        <div class="price-grid">
+          <div id="s3-c1" class="pcard">
+            <div class="plabel">Corte Infantil</div>
+            <div class="pval">$99 MXN</div>
+            <div class="pdesc">Gancho familiar</div>
+          </div>
+          <div id="s3-c2" class="pcard">
+            <div class="plabel">Corte Adulto</div>
+            <div class="pval">$149 MXN</div>
+            <div class="pdesc">Caballero clásico</div>
+          </div>
+          <div id="s3-c3" class="pcard vip">
+            <div class="plabel">Corte VIP ★</div>
+            <div class="pval">$199 MXN</div>
+            <div class="pdesc">Barba, mascarilla y toalla</div>
+          </div>
+          <div id="s3-c4" class="pcard bday">
+            <div class="plabel">Cumpleaños</div>
+            <div class="pval">GRATIS</div>
+            <div class="pdesc">Cita previa en su semana</div>
+          </div>
+        </div>
+      </div>
+
+      <div id="s3-phone" class="phone" data-hold="true">
+        <div class="phone-head">
+          <img src="assets/the-men-gallery-logo-white.png" alt="The Men Gallery" />
+          <div class="phone-meta">Cumbres · 10 AM – 8 PM</div>
+        </div>
+
+        <div id="s3-r1" class="svc-row">
+          <div><div class="svc-name">Corte Infantil</div><div class="svc-sub">Junior · 30 min</div></div>
+          <div class="svc-price">$99</div>
+        </div>
+        <div id="s3-r2" class="svc-row">
+          <div><div class="svc-name">Corte Adulto</div><div class="svc-sub">Tradicional · 35 min</div></div>
+          <div class="svc-price">$149</div>
+        </div>
+        <div id="s3-r3" class="svc-row vip-on">
+          <div><div class="svc-name">Corte VIP ★</div><div class="svc-sub">Barba + mascarilla</div></div>
+          <div class="svc-price">$199</div>
+        </div>
+        <div id="s3-r4" class="svc-row bday-on">
+          <div><div class="svc-name">Cumpleañero</div><div class="svc-sub">En tu semana</div></div>
+          <div class="svc-price free">GRATIS</div>
+        </div>
+
+        <div id="s3-cta" class="phone-cta">Continuar → Elegir Barbero</div>
+      </div>
+    </div>
+
+    <div id="s3-sub1" class="clip sub-pill" data-start="0.35" data-duration="15.0">
+      Con un solo enlace y <span style="color:#f0d27d;">sin descargar apps</span>, el cliente ve toda tu oferta en segundos.
+    </div>
+    <div id="s3-sub2" class="clip sub-pill" data-start="15.7" data-duration="16.8">
+      <span style="color:#f0d27d;">$99</span> Infantil · <span style="color:#f0d27d;">$149</span> Adulto · <span style="color:#f0d27d;">$199</span> VIP con barba y mascarilla · Cumpleaños GRATIS.
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#s3-eyebrow", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, 0.15);
+    tl.fromTo("#s3-h1", { opacity: 0, y: 22 }, { opacity: 1, y: 0, duration: 0.58, ease: "expo.out" }, 0.3);
+    tl.fromTo("#s3-desc", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, 0.7);
+    tl.fromTo("#s3-phone", { opacity: 0, x: 70, scale: 0.95 }, { opacity: 1, x: 0, scale: 1, duration: 0.75, ease: "expo.out" }, 0.5);
+
+    tl.fromTo("#s3-c1", { opacity: 0, y: 22, scale: 0.94 }, { opacity: 1, y: 0, scale: 1, duration: 0.5, ease: "back.out(1.2)" }, 11.2);
+    tl.fromTo("#s3-r1", { scale: 1 }, { scale: 1.03, duration: 0.25, ease: "power2.out" }, 11.3);
+    tl.fromTo("#s3-r1", { scale: 1.03 }, { scale: 1, duration: 0.25, ease: "power2.inOut" }, 12.6);
+
+    tl.fromTo("#s3-c2", { opacity: 0, y: 22, scale: 0.94 }, { opacity: 1, y: 0, scale: 1, duration: 0.5, ease: "back.out(1.2)" }, 14.0);
+    tl.fromTo("#s3-r2", { scale: 1 }, { scale: 1.03, duration: 0.25, ease: "power2.out" }, 14.1);
+    tl.fromTo("#s3-r2", { scale: 1.03 }, { scale: 1, duration: 0.25, ease: "power2.inOut" }, 15.6);
+
+    tl.fromTo("#s3-c3", { opacity: 0, y: 22, scale: 0.94 }, { opacity: 1, y: 0, scale: 1, duration: 0.55, ease: "back.out(1.3)" }, 17.2);
+    tl.fromTo("#s3-r3", { scale: 1 }, { scale: 1.04, duration: 0.28, ease: "power2.out" }, 17.4);
+    tl.fromTo("#s3-r3", { scale: 1.04 }, { scale: 1, duration: 0.28, ease: "power2.inOut" }, 21.0);
+
+    tl.fromTo("#s3-c4", { opacity: 0, y: 22, scale: 0.94 }, { opacity: 1, y: 0, scale: 1, duration: 0.55, ease: "back.out(1.2)" }, 25.5);
+    tl.fromTo("#s3-r4", { scale: 1 }, { scale: 1.04, duration: 0.28, ease: "power2.out" }, 25.7);
+    tl.fromTo("#s3-r4", { scale: 1.04 }, { scale: 1, duration: 0.28, ease: "power2.inOut" }, 28.0);
+
+    tl.fromTo("#s3-cta", { scale: 1 }, { scale: 1.04, duration: 0.28, ease: "power2.out" }, 30.8);
+    tl.fromTo("#s3-sub1", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.35 }, 0.35);
+    tl.fromTo("#s3-sub1", { opacity: 1 }, { opacity: 0, duration: 0.25 }, 15.1);
+    tl.fromTo("#s3-sub2", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.35 }, 15.75);
+    tl.fromTo("#s3-sub2", { opacity: 1 }, { opacity: 0, duration: 0.28 }, 32.3);
+    window.__timelines["s3-b2c-catalogo"] = tl;
+  </script>
+</template>

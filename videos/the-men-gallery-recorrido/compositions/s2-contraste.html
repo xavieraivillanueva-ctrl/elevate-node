@@ -1,0 +1,110 @@
+<template>
+  <style>
+    #root {
+      position: absolute; inset: 0; width: 1920px; height: 1080px; overflow: hidden;
+      background: radial-gradient(circle at 80% 20%, rgba(216,178,90,0.14), transparent 45%), #090b10;
+      font-family: 'Inter', sans-serif; color: #ffffff;
+    }
+    .header { position: absolute; top: 68px; left: 96px; right: 96px; text-align: center; }
+    .tag {
+      display: inline-block; font-size: 28px; font-weight: 800; letter-spacing: 0.14em;
+      text-transform: uppercase; color: #e7c97e; margin-bottom: 14px;
+    }
+    h1 {
+      font-family: 'Outfit', sans-serif; font-size: 66px; font-weight: 800;
+      line-height: 1.08; letter-spacing: -0.025em;
+    }
+    .gold { color: #e7c97e; }
+    .cols {
+      position: absolute; top: 274px; left: 96px; right: 96px;
+      display: grid; grid-template-columns: 1fr 1fr; gap: 44px;
+    }
+    .panel {
+      border-radius: 30px; padding: 38px 42px;
+      display: flex; flex-direction: column; gap: 22px;
+    }
+    .panel.bad { background: rgba(239,68,68,0.07); border: 2px solid rgba(248,113,113,0.34); }
+    .panel.good {
+      background: linear-gradient(135deg, rgba(216,178,90,0.14), rgba(34,197,94,0.07));
+      border: 2px solid rgba(216,178,90,0.52);
+    }
+    .panel-title {
+      font-family: 'Outfit', sans-serif; font-size: 32px; font-weight: 800;
+      letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 6px;
+    }
+    .panel.bad .panel-title { color: #fca5a5; }
+    .panel.good .panel-title { color: #86efac; }
+    .row { display: flex; gap: 18px; align-items: flex-start; font-size: 32px; line-height: 1.28; }
+    .icon-bad { color: #f87171; font-weight: 900; }
+    .icon-good { color: #4ade80; font-weight: 900; }
+    .callout {
+      position: absolute; bottom: 162px; left: 50%; width: 1360px; margin-left: -680px;
+      text-align: center; padding: 20px 36px; border-radius: 999px;
+      background: rgba(216,178,90,0.14); border: 2px solid rgba(216,178,90,0.45);
+      font-family: 'Outfit', sans-serif; font-size: 34px; font-weight: 800; color: #f9fafb;
+    }
+    .sub-pill {
+      position: absolute; bottom: 48px; left: 50%; width: 1560px; margin-left: -780px;
+      text-align: center; padding: 16px 36px; border-radius: 22px;
+      background: rgba(7,8,12,0.9); border: 2px solid rgba(216,178,90,0.34);
+      font-size: 32px; font-weight: 600; color: #f9fafb;
+    }
+  </style>
+  <div id="root" data-composition-id="s2-contraste" data-width="1920" data-height="1080">
+    <div id="s2-head" class="header">
+      <div class="tag">Antes vs. Con Elevate Node</div>
+      <h1>Tu talento merece estar en <span class="gold">la silla</span>, no en el celular.</h1>
+    </div>
+
+    <div class="cols">
+      <div id="s2-bad" class="panel bad">
+        <div class="panel-title">Hoy · Fugas de tiempo</div>
+        <div id="s2-b1" class="row"><span class="icon-bad">✕</span><span>Contestar <strong>WhatsApp</strong> en medio de un corte.</span></div>
+        <div id="s2-b2" class="row"><span class="icon-bad">✕</span><span>Libreta o chats con <strong>empalmes</strong> entre sillas.</span></div>
+        <div id="s2-b3" class="row"><span class="icon-bad">✕</span><span><strong>Citas olvidadas</strong> en hora pico.</span></div>
+        <div id="s2-b4" class="row"><span class="icon-bad">✕</span><span>Sumar el <strong>50/50</strong> a mano cada semana.</span></div>
+      </div>
+
+      <div id="s2-good" class="panel good" data-hold="true">
+        <div class="panel-title">Con Elevate Node · Automático</div>
+        <div id="s2-g1" class="row"><span class="icon-good">✓</span><span><strong>Reservas 24/7</strong> bajo tu propia marca.</span></div>
+        <div id="s2-g2" class="row"><span class="icon-good">✓</span><span><strong>Multi-silla anticolisión</strong> en tiempo real.</span></div>
+        <div id="s2-g3" class="row"><span class="icon-good">✓</span><span><strong>Recordatorios Push gratis</strong> (24 h y 2 h).</span></div>
+        <div id="s2-g4" class="row"><span class="icon-good">✓</span><span><strong>Corte 50/50 listo</strong> en Excel con 1 clic.</span></div>
+      </div>
+    </div>
+
+    <div id="s2-call" class="callout">
+      Tu cliente reserva en <span class="gold">30 segundos</span> · Tú controlas todo en <span class="gold">1 toque</span>
+    </div>
+
+    <div id="s2-sub1" class="clip sub-pill" data-start="0.35" data-duration="12.5">
+      Prácticamente automático y <span class="gold">100% bajo su propia marca</span>. Adiós al estrés de la libreta.
+    </div>
+    <div id="s2-sub2" class="clip sub-pill" data-start="13.2" data-duration="12.6">
+      Con Elevate Node, sus clientes reservan en <span class="gold">30 segundos</span> y ustedes recuperan control total.
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#s2-head", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.6, ease: "expo.out" }, 0.15);
+    tl.fromTo("#s2-bad", { opacity: 0, x: -40 }, { opacity: 1, x: 0, duration: 0.6, ease: "power4.out" }, 0.8);
+    tl.fromTo("#s2-b1", { opacity: 0, x: -18 }, { opacity: 1, x: 0, duration: 0.42, ease: "power3.out" }, 7.0);
+    tl.fromTo("#s2-b2", { opacity: 0, x: -18 }, { opacity: 1, x: 0, duration: 0.42, ease: "power3.out" }, 9.2);
+    tl.fromTo("#s2-b3", { opacity: 0, x: -18 }, { opacity: 1, x: 0, duration: 0.42, ease: "power3.out" }, 11.4);
+    tl.fromTo("#s2-b4", { opacity: 0, x: -18 }, { opacity: 1, x: 0, duration: 0.42, ease: "power3.out" }, 13.4);
+
+    tl.fromTo("#s2-good", { opacity: 0, x: 40 }, { opacity: 1, x: 0, duration: 0.6, ease: "power4.out" }, 15.6);
+    tl.fromTo("#s2-g1", { opacity: 0, x: 18 }, { opacity: 1, x: 0, duration: 0.42, ease: "power3.out" }, 16.4);
+    tl.fromTo("#s2-g2", { opacity: 0, x: 18 }, { opacity: 1, x: 0, duration: 0.42, ease: "power3.out" }, 17.6);
+    tl.fromTo("#s2-g3", { opacity: 0, x: 18 }, { opacity: 1, x: 0, duration: 0.42, ease: "power3.out" }, 18.8);
+    tl.fromTo("#s2-g4", { opacity: 0, x: 18 }, { opacity: 1, x: 0, duration: 0.42, ease: "power3.out" }, 20.0);
+
+    tl.fromTo("#s2-call", { opacity: 0, y: 24, scale: 0.95 }, { opacity: 1, y: 0, scale: 1, duration: 0.55, ease: "back.out(1.2)" }, 21.4);
+    tl.fromTo("#s2-sub1", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.35 }, 0.35);
+    tl.fromTo("#s2-sub1", { opacity: 1 }, { opacity: 0, duration: 0.25 }, 12.6);
+    tl.fromTo("#s2-sub2", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.35 }, 13.25);
+    tl.fromTo("#s2-sub2", { opacity: 1 }, { opacity: 0, duration: 0.28 }, 25.5);
+    window.__timelines["s2-contraste"] = tl;
+  </script>
+</template>

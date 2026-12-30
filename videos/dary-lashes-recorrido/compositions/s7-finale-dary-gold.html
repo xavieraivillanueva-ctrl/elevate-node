@@ -1,0 +1,143 @@
+<template>
+  <style>
+    #root {
+      position: absolute; inset: 0; width: 1920px; height: 1080px; overflow: hidden;
+      background:
+        radial-gradient(circle at 50% 50%, rgba(232,181,155,0.22), rgba(8,5,12,0.96) 58%),
+        #050308;
+      font-family: 'Outfit', sans-serif; color: #ffffff;
+    }
+    .aura {
+      position: absolute; left: 50%; top: 50%; width: 1040px; height: 1040px;
+      margin-left: -520px; margin-top: -520px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(255,228,158,0.40) 0%, rgba(232,181,155,0.16) 46%, transparent 72%);
+      opacity: 0;
+    }
+    .wave {
+      position: absolute; left: 50%; top: 50%; width: 420px; height: 420px;
+      margin-left: -210px; margin-top: -210px; border-radius: 50%;
+      border: 4px solid rgba(252,227,166,0.85);
+      box-shadow: 0 0 36px rgba(232,181,155,0.72); opacity: 0;
+    }
+    .laser {
+      position: absolute; height: 5px; width: 1640px; left: 140px; top: 538px;
+      background: linear-gradient(90deg, transparent, #e8b59b, #fff8dc, #d8b25a, transparent);
+      box-shadow: 0 0 26px rgba(255,225,150,0.95), 0 0 60px rgba(232,181,155,0.8);
+      opacity: 0;
+    }
+    .laser.thin { height: 2px; box-shadow: 0 0 18px rgba(246,212,236,0.92); }
+    .particle {
+      position: absolute; width: 10px; height: 10px; border-radius: 50%;
+      background: #fff1cc; box-shadow: 0 0 18px #f6d4ec; opacity: 0;
+    }
+    .phrase-wrap {
+      position: absolute; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; text-align: center; padding: 100px 140px;
+    }
+    .phrase { font-size: 92px; font-weight: 800; line-height: 1.08; letter-spacing: -0.028em; }
+    .phrase span { color: #f6d4ec; }
+    .logo-wrap {
+      position: absolute; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; text-align: center; padding: 48px;
+    }
+    .logo-box { position: relative; width: 780px; overflow: hidden; padding: 16px; }
+    .dary-gold { width: 720px; height: auto; display: block; margin: 0 auto; }
+    .shine {
+      position: absolute; top: -80px; left: -240px; width: 180px; height: 760px;
+      background: linear-gradient(90deg, transparent, rgba(255,248,220,0.78), transparent);
+      opacity: 0;
+    }
+    .tagline { font-size: 40px; font-weight: 700; color: #f6df9f; letter-spacing: 0.06em; margin-top: 12px; }
+    .contact { font-family: 'Inter', sans-serif; font-size: 30px; font-weight: 600; color: #f2e8f6; margin-top: 10px; }
+    .credit {
+      position: absolute; bottom: 40px; left: 0; right: 0; text-align: center;
+      font-family: 'Inter', sans-serif; font-size: 28px; font-weight: 600;
+      letter-spacing: 0.14em; text-transform: uppercase; color: rgba(246,212,236,0.82);
+    }
+  </style>
+  <div id="root" data-composition-id="s7-finale-dary-gold" data-width="1920" data-height="1080">
+    <div id="df-aura" class="aura" data-layout-ignore></div>
+    <div id="df-w1" class="wave" data-layout-ignore></div>
+    <div id="df-w2" class="wave" data-layout-ignore></div>
+    <div id="df-w3" class="wave" data-layout-ignore></div>
+    <div id="df-w4" class="wave" data-layout-ignore></div>
+
+    <div id="df-l1" class="laser" data-layout-ignore></div>
+    <div id="df-l2" class="laser thin" data-layout-ignore></div>
+    <div id="df-l3" class="laser" data-layout-ignore></div>
+    <div id="df-l4" class="laser thin" data-layout-ignore></div>
+
+    <div id="dp1" class="particle" style="left:260px;top:760px;" data-layout-ignore></div>
+    <div id="dp2" class="particle" style="left:410px;top:680px;" data-layout-ignore></div>
+    <div id="dp3" class="particle" style="left:580px;top:820px;" data-layout-ignore></div>
+    <div id="dp4" class="particle" style="left:740px;top:710px;" data-layout-ignore></div>
+    <div id="dp5" class="particle" style="left:920px;top:840px;" data-layout-ignore></div>
+    <div id="dp6" class="particle" style="left:1100px;top:740px;" data-layout-ignore></div>
+    <div id="dp7" class="particle" style="left:1290px;top:820px;" data-layout-ignore></div>
+    <div id="dp8" class="particle" style="left:1460px;top:690px;" data-layout-ignore></div>
+    <div id="dp9" class="particle" style="left:1620px;top:770px;" data-layout-ignore></div>
+    <div id="dp10" class="particle" style="left:340px;top:520px;" data-layout-ignore></div>
+    <div id="dp11" class="particle" style="left:1540px;top:500px;" data-layout-ignore></div>
+    <div id="dp12" class="particle" style="left:820px;top:360px;" data-layout-ignore></div>
+    <div id="dp13" class="particle" style="left:1180px;top:340px;" data-layout-ignore></div>
+    <div id="dp14" class="particle" style="left:650px;top:290px;" data-layout-ignore></div>
+
+    <div id="df-phrase-clip" class="clip phrase-wrap" data-start="0" data-duration="8.6">
+      <div id="df-phrase" class="phrase">
+        La digitalización<br /><span>ya llegó… ya está aquí.</span>
+      </div>
+    </div>
+
+    <div id="df-logo-clip" class="clip logo-wrap" data-start="7.8" data-duration="13.5" data-hold="true" data-layout-allow-overlap>
+      <div class="logo-box" data-layout-allow-overflow>
+        <img id="df-gold" class="dary-gold" src="assets/dary-lashes-logo-gold.png" alt="Dary Lashes Gold" />
+        <div id="df-shine" class="shine" data-layout-ignore></div>
+      </div>
+      <div id="df-tag" class="tagline">BIENVENIDA AL FUTURO DE TU ESTUDIO</div>
+      <div id="df-contact" class="contact">Loma Linda, Monterrey · Tel. 81 8260 8821</div>
+    </div>
+
+    <div id="df-credit" class="clip credit" data-start="9.6" data-duration="11.7" data-hold="true">
+      Impulsado por Elevate Node
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#df-phrase", { opacity: 0, scale: 0.92, y: 24 }, { opacity: 1, scale: 1, y: 0, duration: 0.9, ease: "expo.out" }, 3.4);
+    tl.fromTo("#df-aura", { opacity: 0, scale: 0.4 }, { opacity: 0.85, scale: 1.0, duration: 1.8, ease: "power2.out" }, 4.2);
+    tl.fromTo("#df-phrase", { opacity: 1, scale: 1 }, { opacity: 0, scale: 1.06, duration: 0.55, ease: "power3.in", immediateRender: false }, 7.85);
+
+    tl.fromTo("#df-l1", { opacity: 0, rotation: 0, scaleX: 0.05 }, { opacity: 1, rotation: 0, scaleX: 1.35, duration: 0.55, ease: "power4.out" }, 7.6);
+    tl.fromTo("#df-l1", { opacity: 1 }, { opacity: 0, duration: 0.65, ease: "power2.in", immediateRender: false }, 8.6);
+    tl.fromTo("#df-l2", { opacity: 0, rotation: 22, scaleX: 0.05 }, { opacity: 0.95, rotation: 22, scaleX: 1.4, duration: 0.6, ease: "power4.out" }, 7.75);
+    tl.fromTo("#df-l2", { opacity: 0.95 }, { opacity: 0, duration: 0.7, ease: "power2.in", immediateRender: false }, 8.8);
+    tl.fromTo("#df-l3", { opacity: 0, rotation: -18, scaleX: 0.05 }, { opacity: 1, rotation: -18, scaleX: 1.4, duration: 0.55, ease: "power4.out" }, 7.9);
+    tl.fromTo("#df-l3", { opacity: 1 }, { opacity: 0, duration: 0.7, ease: "power2.in", immediateRender: false }, 8.95);
+    tl.fromTo("#df-l4", { opacity: 0, rotation: 90, scaleX: 0.05 }, { opacity: 0.8, rotation: 90, scaleX: 1.1, duration: 0.6, ease: "power4.out" }, 8.0);
+    tl.fromTo("#df-l4", { opacity: 0.8 }, { opacity: 0, duration: 0.6, ease: "power2.in", immediateRender: false }, 9.0);
+
+    ["#df-w1", "#df-w2", "#df-w3", "#df-w4"].forEach((sel, idx) => {
+      const startT = 8.15 + idx * 0.55;
+      tl.fromTo(sel, { opacity: 0.9, scale: 0.35 }, { opacity: 0, scale: 4.3, duration: 2.4, ease: "power2.out", immediateRender: false }, startT);
+    });
+
+    tl.fromTo("#df-gold", { opacity: 0, scale: 0.82 }, { opacity: 1, scale: 1, duration: 1.05, ease: "expo.out" }, 8.2);
+    tl.fromTo("#df-aura", { opacity: 0.85, scale: 1.0 }, { opacity: 1.0, scale: 1.28, duration: 2.0, ease: "power2.out", immediateRender: false }, 8.2);
+    tl.fromTo("#df-shine", { opacity: 0, x: 0, rotation: 22 }, { opacity: 0.9, x: 1200, rotation: 22, duration: 1.0, ease: "power2.inOut" }, 9.6);
+    tl.fromTo("#df-shine", { opacity: 0.9 }, { opacity: 0, duration: 0.2, immediateRender: false }, 10.65);
+    tl.fromTo("#df-shine", { opacity: 0, x: 0, rotation: 22 }, { opacity: 0.8, x: 1200, rotation: 22, duration: 1.05, ease: "power2.inOut", immediateRender: false }, 14.5);
+    tl.fromTo("#df-shine", { opacity: 0.8 }, { opacity: 0, duration: 0.2, immediateRender: false }, 15.6);
+
+    for (let i = 1; i <= 14; i++) {
+      const st = 7.9 + (i % 7) * 0.25;
+      const dy = -180 - (i % 4) * 70;
+      tl.fromTo(`#dp${i}`, { opacity: 0, y: 40, scale: 0.5 }, { opacity: 0.95, y: dy, scale: 1.15, duration: 3.4, ease: "power1.out" }, st);
+      tl.fromTo(`#dp${i}`, { opacity: 0.95 }, { opacity: 0, duration: 1.6, ease: "power1.in", immediateRender: false }, st + 3.5);
+    }
+
+    tl.fromTo("#df-tag", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.65, ease: "power4.out" }, 9.2);
+    tl.fromTo("#df-contact", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.6, ease: "power4.out" }, 9.75);
+    tl.fromTo("#df-credit", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.6, ease: "power3.out" }, 10.1);
+    window.__timelines["s7-finale-dary-gold"] = tl;
+  </script>
+</template>

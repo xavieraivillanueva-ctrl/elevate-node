@@ -1,0 +1,100 @@
+<template>
+  <style>
+    #root {
+      position: absolute; inset: 0; width: 1920px; height: 1080px; overflow: hidden;
+      background:
+        radial-gradient(circle at 50% 42%, rgba(232,181,155,0.22), rgba(11,8,16,0.96) 62%),
+        #07040b;
+      font-family: 'Inter', sans-serif; color: #ffffff;
+    }
+    .wrap {
+      position: absolute; inset: 0; padding: 62px 110px 134px 110px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+    }
+    .badge {
+      padding: 12px 28px; border-radius: 999px; font-size: 28px; font-weight: 800;
+      letter-spacing: 0.14em; text-transform: uppercase;
+      background: rgba(246,212,236,0.16); border: 2px solid #f6d4ec; color: #fce9f6;
+    }
+    .price-stage { display: flex; align-items: center; justify-content: center; gap: 68px; margin-top: 40px; }
+    .old-wrap { position: relative; padding: 14px 28px; }
+    .old-price { font-family: 'Outfit', sans-serif; font-size: 112px; font-weight: 900; color: #a79ab2; }
+    .slash {
+      position: absolute; left: -12px; right: -12px; top: 50%; height: 12px; margin-top: -6px;
+      background: linear-gradient(90deg, #fb7185, #fff3c4, #e8b59b);
+      box-shadow: 0 0 28px rgba(251,113,133,0.9); border-radius: 6px; opacity: 0;
+    }
+    .arrow { font-family: 'Outfit', sans-serif; font-size: 72px; color: #f0d27d; font-weight: 900; }
+    .new-box {
+      background: linear-gradient(135deg, rgba(232,181,155,0.22), rgba(216,178,90,0.08));
+      border: 4px solid #f0d27d; border-radius: 34px; padding: 26px 56px;
+      box-shadow: 0 24px 70px rgba(232,181,155,0.34);
+    }
+    .new-price { font-family: 'Outfit', sans-serif; font-size: 138px; font-weight: 900; color: #f7de91; line-height: 1; }
+    .new-sub { font-size: 32px; font-weight: 800; color: #ffffff; margin-top: 10px; }
+    .roi-line { margin-top: 32px; font-family: 'Outfit', sans-serif; font-size: 38px; font-weight: 700; color: #f3edf7; }
+    .gold { color: #f0d27d; }
+    .guarantee {
+      margin-top: 34px; max-width: 1460px;
+      background: rgba(34,197,94,0.12); border: 2px solid rgba(74,222,128,0.52);
+      border-radius: 26px; padding: 26px 40px; font-size: 32px; line-height: 1.35; color: #f0fdf4;
+    }
+    .guarantee strong { color: #86efac; }
+    .sub-pill {
+      position: absolute; bottom: 38px; left: 50%; width: 1620px; margin-left: -810px;
+      text-align: center; padding: 16px 34px; border-radius: 22px;
+      background: rgba(11,8,16,0.92); border: 2px solid rgba(246,212,236,0.4);
+      font-size: 32px; font-weight: 600; color: #f9fafb;
+    }
+  </style>
+  <div id="root" data-composition-id="s4-oferta-piloto-599" data-width="1920" data-height="1080">
+    <div class="wrap" data-hold="true">
+      <div id="dp4-badge" class="badge">Oferta Piloto Estrella · Dary Lashes</div>
+
+      <div class="price-stage">
+        <div class="old-wrap">
+          <div id="dp4-old" class="old-price" data-layout-allow-occlusion>$899</div>
+          <div id="dp4-slash" class="slash" data-layout-ignore></div>
+        </div>
+        <div id="dp4-arr" class="arrow">→</div>
+        <div id="dp4-new" class="new-box">
+          <div class="new-price">$599</div>
+          <div class="new-sub">MXN / mes · por 3 meses</div>
+        </div>
+      </div>
+
+      <div id="dp4-roi" class="roi-line">
+        Con <span class="gold">1 solo set Beauty ($600)</span> al mes, se paga solo · 0% afiliación
+      </div>
+
+      <div id="dp4-guar" class="guarantee">
+        <strong>Garantía total sin riesgo:</strong> si no estás conforme con el resultado, se pone en pausa y puedes restablecer cuando quieras — <strong>sin cambios y con cero costo.</strong>
+      </div>
+    </div>
+
+    <div id="dp4-sub1" class="clip sub-pill" data-start="0.35" data-duration="13.8">
+      Estudio piloto en Monterrey: tachamos <span style="color:#fda4af;">$899</span> → solo <span class="gold">$599 MXN/mes por 3 meses</span>.
+    </div>
+    <div id="dp4-sub2" class="clip sub-pill" data-start="14.5" data-duration="13.0">
+      Si no estás conforme: <span style="color:#86efac;">pausa y restablece sin cambios y con cero costo</span>.
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#dp4-badge", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.45 }, 0.15);
+    tl.fromTo("#dp4-old", { opacity: 0, scale: 0.88 }, { opacity: 1, scale: 1, duration: 0.6, ease: "expo.out" }, 2.2);
+    tl.fromTo("#dp4-slash", { opacity: 0, scaleX: 0, rotation: -12 }, { opacity: 1, scaleX: 1, rotation: -12, duration: 0.42, ease: "power4.out" }, 5.1);
+    tl.fromTo("#dp4-old", { opacity: 1 }, { opacity: 0.42, duration: 0.35, immediateRender: false }, 5.4);
+    tl.fromTo("#dp4-arr", { opacity: 0, x: -20 }, { opacity: 1, x: 0, duration: 0.38 }, 5.8);
+    tl.fromTo("#dp4-new", { opacity: 0, scale: 0.78 }, { opacity: 1, scale: 1, duration: 0.68, ease: "back.out(1.4)" }, 6.1);
+
+    tl.fromTo("#dp4-roi", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.55 }, 11.4);
+    tl.fromTo("#dp4-guar", { opacity: 0, y: 24, scale: 0.96 }, { opacity: 1, y: 0, scale: 1, duration: 0.65, ease: "back.out(1.2)" }, 17.5);
+
+    tl.fromTo("#dp4-sub1", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.35 }, 0.35);
+    tl.fromTo("#dp4-sub1", { opacity: 1 }, { opacity: 0, duration: 0.25, immediateRender: false }, 13.9);
+    tl.fromTo("#dp4-sub2", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.35 }, 14.55);
+    tl.fromTo("#dp4-sub2", { opacity: 1 }, { opacity: 0, duration: 0.28, immediateRender: false }, 27.3);
+    window.__timelines["s4-oferta-piloto-599"] = tl;
+  </script>
+</template>

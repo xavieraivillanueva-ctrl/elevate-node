@@ -1,0 +1,156 @@
+<template>
+  <style>
+    #root {
+      position: absolute; inset: 0; width: 1920px; height: 1080px; overflow: hidden;
+      background:
+        radial-gradient(circle at 86% 18%, rgba(200,150,36,0.14), transparent 44%),
+        linear-gradient(135deg, #f6f7fb 0%, #eaedf5 100%);
+      font-family: 'Inter', sans-serif; color: #0a1628;
+    }
+    .phase {
+      position: absolute; inset: 0; padding: 66px 104px 132px 104px;
+      display: flex; align-items: center; justify-content: space-between; gap: 76px;
+    }
+    .phone {
+      width: 600px; height: 820px; border-radius: 48px; background: #f4f6fa;
+      border: 12px solid #161b26; box-shadow: 0 36px 80px rgba(10,22,40,0.25);
+      padding: 28px; display: flex; flex-direction: column; gap: 16px;
+    }
+    .p-eyebrow { font-size: 28px; font-weight: 800; color: #a67511; text-transform: uppercase; letter-spacing: 0.08em; }
+    .p-title { font-family: 'Outfit', sans-serif; font-size: 40px; font-weight: 800; color: #0a1628; }
+    .barber-row {
+      background: #ffffff; border: 2px solid #cbd5e1; border-radius: 20px;
+      padding: 18px 22px; display: flex; justify-content: space-between; align-items: center;
+      font-size: 30px; font-weight: 700;
+    }
+    .barber-row.any { background: #0a1628; color: #ffffff; border-color: #d8b25a; border-width: 3px; }
+    .barber-row.off { background: #e2e8f0; color: #64748b; }
+    .slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 8px; }
+    .slot {
+      background: #ffffff; border: 2px solid #cbd5e1; border-radius: 16px;
+      padding: 18px 0; text-align: center; font-size: 30px; font-weight: 800;
+    }
+    .slot.sel { background: #0a1628; color: #f0d27d; border-color: #d8b25a; border-width: 3px; }
+    .slot.busy { background: #cbd5e1; color: #64748b; text-decoration: line-through; }
+    .copy { flex: 1; }
+    h1 {
+      font-family: 'Outfit', sans-serif; font-size: 64px; font-weight: 800;
+      line-height: 1.07; letter-spacing: -0.025em;
+    }
+    .gold-dark { color: #a67511; }
+    .bullet-card {
+      background: #ffffff; border: 2px solid #cbd5e1; border-radius: 22px;
+      padding: 24px 28px; margin-top: 22px; font-size: 31px; line-height: 1.32; color: #1e293b;
+    }
+    .push-card {
+      background: #0a1628; color: #ffffff; border: 2px solid #d8b25a; border-radius: 24px;
+      padding: 24px 30px; margin-top: 22px; font-size: 30px; line-height: 1.32;
+    }
+    .push-label { font-size: 28px; font-weight: 800; color: #f0d27d; margin-bottom: 6px; }
+    .spei-box {
+      background: #ffffff; border: 3px solid #d8b25a; border-radius: 22px;
+      padding: 22px 24px; font-size: 29px; line-height: 1.4;
+    }
+    .green-pill {
+      display: inline-block; background: #dcfce7; color: #166534; font-weight: 800;
+      padding: 6px 16px; border-radius: 999px; font-size: 28px;
+    }
+    .sub-pill {
+      position: absolute; bottom: 38px; left: 50%; width: 1580px; margin-left: -790px;
+      text-align: center; padding: 16px 34px; border-radius: 22px;
+      background: rgba(10,22,40,0.92); border: 2px solid rgba(216,178,90,0.45);
+      font-size: 32px; font-weight: 600; color: #f9fafb;
+    }
+  </style>
+  <div id="root" data-composition-id="s4-b2c-multibarbero-spei" data-width="1920" data-height="1080">
+    <!-- Phase A: Multi-barbero -->
+    <div id="s4-p1" class="clip phase" data-start="0" data-duration="16.8">
+      <div id="s4-ph1" class="phone">
+        <div class="p-eyebrow">Paso 2 de 3</div>
+        <div class="p-title">Elige tu barbero</div>
+        <div id="s4-bany" class="barber-row any"><span>Cualquier barbero</span><span style="color:#f0d27d;">✓</span></div>
+        <div class="barber-row"><span>Carlos M. (ejemplo)</span><span style="color:#15803d;">Silla 1</span></div>
+        <div class="barber-row"><span>Mateo R. (ejemplo)</span><span style="color:#15803d;">Silla 2</span></div>
+        <div class="barber-row off"><span>Andrés G. · Descanso</span><span>Silla 3</span></div>
+        <div class="p-eyebrow" style="margin-top:8px;">Horarios · 10 AM – 8 PM</div>
+        <div class="slots">
+          <div class="slot">10:00</div><div class="slot">11:30</div><div class="slot busy">12:30</div>
+          <div class="slot">15:00</div><div id="s4-slot-sel" class="slot sel">17:30</div><div class="slot">19:00</div>
+        </div>
+      </div>
+
+      <div id="s4-c1" class="copy">
+        <div class="p-eyebrow">Varios Empleados · Súper Fácil</div>
+        <h1>Acomoda <span class="gold-dark">todas tus sillas</span> sin empalmes.</h1>
+        <div id="s4-card1" class="bullet-card"><strong>Cualquier barbero disponible</strong> llena los huecos vacíos automáticamente.</div>
+        <div id="s4-card2" class="bullet-card">Respeta los <strong>2 días de descanso</strong> de cada barbero o aprendiz.</div>
+        <div id="s4-card3" class="bullet-card">Bloqueo <strong>anticolición real</strong> en base de datos.</div>
+      </div>
+    </div>
+
+    <!-- Phase B: SPEI 0% + Push reminders -->
+    <div id="s4-p2" class="clip phase" data-start="16.2" data-duration="15.2" data-hold="true" data-layout-allow-overlap>
+      <div id="s4-c2" class="copy">
+        <div class="p-eyebrow">Paso 3 de 3 · Confirmación</div>
+        <h1>Cobro <span class="gold-dark">SPEI 0%</span> y avisos automáticos.</h1>
+        <div id="s4-push1" class="push-card">
+          <div class="push-label">Aviso Push · 24 h antes ($0)</div>
+          "Tu Corte VIP es mañana a las 17:30 en The Men Gallery."
+        </div>
+        <div id="s4-push2" class="push-card">
+          <div class="push-label">Aviso Push · 2 h antes ($0)</div>
+          "¡Te esperamos pronto! Av. Paseo de los Leones 1613."
+        </div>
+      </div>
+
+      <div id="s4-ph2" class="phone">
+        <div class="p-eyebrow">Resumen de reserva</div>
+        <div class="p-title">Corte VIP · $199 MXN</div>
+        <div class="spei-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <strong>SPEI Directo</strong><span class="green-pill">0% comisión</span>
+          </div>
+          <div>CLABE ejemplo: <strong>0000 0000 0000 0000 00</strong></div>
+          <div style="color:#92400e;font-weight:700;margin-top:8px;">Concepto: Nombre y apellido</div>
+          <div style="color:#475569;margin-top:8px;">*CLABE ilustrativa ficticia</div>
+        </div>
+        <div class="bullet-card" style="margin-top:6px;background:#ecfdf5;border-color:#86efac;color:#14532d;">
+          También puedes aceptar <strong>pago directo en caja</strong>.
+        </div>
+        <div style="margin-top:auto;background:#0a1628;color:#f0d27d;border-radius:20px;padding:22px;text-align:center;font-size:32px;font-weight:800;">
+          ¡Cita Confirmada! ✓
+        </div>
+      </div>
+    </div>
+
+    <div id="s4-sub1" class="clip sub-pill" data-start="0.35" data-duration="15.8">
+      Elige <span style="color:#f0d27d;">Cualquier barbero disponible</span> o su favorito, sin empalmes ni mensajes de ida y vuelta.
+    </div>
+    <div id="s4-sub2" class="clip sub-pill" data-start="16.5" data-duration="14.3">
+      <span style="color:#f0d27d;">SPEI directo 0% comisión</span> y recordatorios automáticos 24 y 2 horas antes.
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    // Phase A
+    tl.fromTo("#s4-ph1", { opacity: 0, x: -50 }, { opacity: 1, x: 0, duration: 0.65, ease: "expo.out" }, 0.15);
+    tl.fromTo("#s4-c1", { opacity: 0, x: 40 }, { opacity: 1, x: 0, duration: 0.6, ease: "expo.out" }, 0.35);
+    tl.fromTo("#s4-card1", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, 4.2);
+    tl.fromTo("#s4-card2", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, 8.0);
+    tl.fromTo("#s4-card3", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, 11.4);
+    tl.fromTo("#s4-slot-sel", { scale: 1 }, { scale: 1.08, duration: 0.28, ease: "back.out(1.5)" }, 12.2);
+    tl.fromTo("#s4-p1", { opacity: 1 }, { opacity: 0, duration: 0.38, ease: "power2.in" }, 16.0);
+
+    // Phase B
+    tl.fromTo("#s4-c2", { opacity: 0, x: -40 }, { opacity: 1, x: 0, duration: 0.55, ease: "expo.out" }, 16.5);
+    tl.fromTo("#s4-ph2", { opacity: 0, x: 50 }, { opacity: 1, x: 0, duration: 0.6, ease: "expo.out" }, 16.6);
+    tl.fromTo("#s4-push1", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.48, ease: "back.out(1.2)" }, 22.8);
+    tl.fromTo("#s4-push2", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.48, ease: "back.out(1.2)" }, 25.0);
+
+    tl.fromTo("#s4-sub1", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.35 }, 0.35);
+    tl.fromTo("#s4-sub1", { opacity: 1 }, { opacity: 0, duration: 0.25 }, 15.9);
+    tl.fromTo("#s4-sub2", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.35 }, 16.55);
+    tl.fromTo("#s4-sub2", { opacity: 1 }, { opacity: 0, duration: 0.28 }, 30.6);
+    window.__timelines["s4-b2c-multibarbero-spei"] = tl;
+  </script>
+</template>

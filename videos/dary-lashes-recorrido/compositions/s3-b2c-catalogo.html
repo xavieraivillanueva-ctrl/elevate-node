@@ -1,0 +1,142 @@
+<template>
+  <style>
+    #root {
+      position: absolute; inset: 0; width: 1920px; height: 1080px; overflow: hidden;
+      background:
+        radial-gradient(circle at 12% 16%, rgba(246,212,236,0.34), transparent 44%),
+        radial-gradient(circle at 86% 84%, rgba(216,178,90,0.14), transparent 42%),
+        linear-gradient(135deg, #fdf9fd 0%, #f3edf5 100%);
+      font-family: 'Inter', sans-serif; color: #1e0f29;
+    }
+    .layout {
+      position: absolute; inset: 0; padding: 62px 98px 130px 98px;
+      display: flex; align-items: center; justify-content: space-between; gap: 70px;
+    }
+    .left { flex: 1; max-width: 970px; }
+    .eyebrow {
+      font-size: 28px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase;
+      color: #9e6d12; margin-bottom: 14px;
+    }
+    h1 { font-family: 'Outfit', sans-serif; font-size: 64px; font-weight: 800; line-height: 1.07; letter-spacing: -0.028em; }
+    .accent { color: #9e6d12; }
+    .desc { font-size: 31px; color: #443154; line-height: 1.38; margin-top: 18px; }
+    .cat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 28px; }
+    .pcard {
+      background: #ffffff; border: 2px solid #e7dceb; border-radius: 24px;
+      padding: 22px 26px; box-shadow: 0 10px 24px rgba(30,15,41,0.06);
+    }
+    .pcard.vip { background: #1e0f29; border-color: #d8b25a; color: #ffffff; }
+    .pcard.ret { background: linear-gradient(135deg, #fff6f9, #fde8f3); border-color: #e2a9cb; }
+    .pl { font-size: 28px; font-weight: 800; color: #9e6d12; }
+    .pcard.vip .pl { color: #f6d4ec; }
+    .pv { font-family: 'Outfit', sans-serif; font-size: 46px; font-weight: 900; margin-top: 4px; }
+    .pd { font-size: 28px; color: #5b456e; margin-top: 2px; }
+    .pcard.vip .pd { color: #f0d27d; }
+
+    .phone {
+      width: 590px; height: 830px; border-radius: 48px; background: #fbf8fc;
+      border: 12px solid #1f1428; box-shadow: 0 36px 80px rgba(30,15,41,0.24);
+      padding: 20px 24px; display: flex; flex-direction: column; gap: 13px;
+    }
+    .phone-head { background: #160c1f; border-radius: 24px; padding: 14px; text-align: center; }
+    .phone-head img { height: 92px; object-fit: contain; display: block; margin: 0 auto; }
+    .svc-row {
+      background: #ffffff; border: 2px solid #e6dbea; border-radius: 18px;
+      padding: 15px 22px; display: flex; justify-content: space-between; align-items: center;
+    }
+    .svc-row.vip-on { border-color: #d8b25a; background: #fffdf6; border-width: 3px; }
+    .svc-n { font-family: 'Outfit', sans-serif; font-size: 30px; font-weight: 800; color: #1e0f29; }
+    .svc-s { font-size: 28px; color: #645175; }
+    .svc-p { font-family: 'Outfit', sans-serif; font-size: 36px; font-weight: 900; color: #1e0f29; }
+    .phone-cta {
+      margin-top: auto; background: #1e0f29; color: #f6df9f; border-radius: 18px;
+      padding: 20px; text-align: center; font-size: 30px; font-weight: 800;
+    }
+    .sub-pill {
+      position: absolute; bottom: 38px; left: 50%; width: 1620px; margin-left: -810px;
+      text-align: center; padding: 16px 34px; border-radius: 22px;
+      background: rgba(25,13,34,0.94); border: 2px solid rgba(246,212,236,0.45);
+      font-size: 32px; font-weight: 600; color: #f9fafb;
+    }
+  </style>
+  <div id="root" data-composition-id="s3-b2c-catalogo" data-width="1920" data-height="1080">
+    <div class="layout">
+      <div class="left">
+        <div id="d3-ey" class="eyebrow">Experiencia de tu Clienta · Paso 1</div>
+        <h1 id="d3-h1">Tus <span class="accent">13 servicios</span> reales, elegantes y claros.</h1>
+        <p id="d3-desc" class="desc">Todo organizado por categoría, sin descargar ninguna app.</p>
+
+        <div class="cat-grid">
+          <div id="d3-c1" class="pcard">
+            <div class="pl">Beauty / Deluxe</div>
+            <div class="pv">$600 · $800</div>
+            <div class="pd">Clásico y volumen medio</div>
+          </div>
+          <div id="d3-c2" class="pcard vip">
+            <div class="pl">Glam VIP ★</div>
+            <div class="pv">$1,000 MXN</div>
+            <div class="pd">Volumen alto impacto</div>
+          </div>
+          <div id="d3-c3" class="pcard">
+            <div class="pl">Cejas &amp; Lifting</div>
+            <div class="pv">$150 – $350</div>
+            <div class="pd">Color, Laminado, HD, Lifting</div>
+          </div>
+          <div id="d3-c4" class="pcard ret">
+            <div class="pl">Retoques 2 y 3 sem</div>
+            <div class="pv">$250 – $550</div>
+            <div class="pd">Vinculados a cada set</div>
+          </div>
+        </div>
+      </div>
+
+      <div id="d3-phone" class="phone" data-hold="true">
+        <div class="phone-head">
+          <img src="assets/dary-lashes-logo-clean.png" alt="Dary Lashes" />
+        </div>
+        <div id="d3-r1" class="svc-row"><div><div class="svc-n">Beauty</div><div class="svc-s">90 min</div></div><div class="svc-p">$600</div></div>
+        <div id="d3-r2" class="svc-row"><div><div class="svc-n">Deluxe</div><div class="svc-s">120 min</div></div><div class="svc-p">$800</div></div>
+        <div id="d3-r3" class="svc-row vip-on"><div><div class="svc-n">Glam VIP ★</div><div class="svc-s">150 min</div></div><div class="svc-p">$1,000</div></div>
+        <div id="d3-r4" class="svc-row"><div><div class="svc-n">Ceja HD · Lifting</div><div class="svc-s">90 min</div></div><div class="svc-p">$350 / $300</div></div>
+        <div id="d3-r5" class="svc-row"><div><div class="svc-n">Retoques 14 / 21 días</div><div class="svc-s">Mantenimiento</div></div><div class="svc-p">$250+</div></div>
+        <div class="phone-cta">Elegir Fecha y Hora →</div>
+      </div>
+    </div>
+
+    <div id="d3-sub1" class="clip sub-pill" data-start="0.35" data-duration="14.5">
+      Abre un enlace con tu <span style="color:#f6d4ec;">logo oficial de Dary Lashes</span> y sus 13 servicios por categoría.
+    </div>
+    <div id="d3-sub2" class="clip sub-pill" data-start="15.2" data-duration="13.8">
+      <span style="color:#f0d27d;">Beauty $600 · Deluxe $800 · Glam $1,000</span> · Cejas, Lifting y retoques de 2 y 3 semanas.
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#d3-ey", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.45 }, 0.15);
+    tl.fromTo("#d3-h1", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.58, ease: "expo.out" }, 0.3);
+    tl.fromTo("#d3-desc", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.48 }, 0.65);
+    tl.fromTo("#d3-phone", { opacity: 0, x: 64, scale: 0.95 }, { opacity: 1, x: 0, scale: 1, duration: 0.72, ease: "expo.out" }, 0.45);
+
+    tl.fromTo("#d3-c1", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.48, ease: "back.out(1.2)" }, 11.2);
+    tl.fromTo("#d3-r1", { scale: 1 }, { scale: 1.03, duration: 0.24 }, 11.3);
+    tl.fromTo("#d3-r1", { scale: 1.03 }, { scale: 1, duration: 0.24, immediateRender: false }, 12.6);
+
+    tl.fromTo("#d3-c2", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5, ease: "back.out(1.3)" }, 14.8);
+    tl.fromTo("#d3-r3", { scale: 1 }, { scale: 1.04, duration: 0.26 }, 15.0);
+    tl.fromTo("#d3-r3", { scale: 1.04 }, { scale: 1, duration: 0.26, immediateRender: false }, 17.2);
+
+    tl.fromTo("#d3-c3", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.48, ease: "back.out(1.2)" }, 18.8);
+    tl.fromTo("#d3-r4", { scale: 1 }, { scale: 1.03, duration: 0.24 }, 19.0);
+    tl.fromTo("#d3-r4", { scale: 1.03 }, { scale: 1, duration: 0.24, immediateRender: false }, 22.0);
+
+    tl.fromTo("#d3-c4", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.48, ease: "back.out(1.2)" }, 24.4);
+    tl.fromTo("#d3-r5", { scale: 1 }, { scale: 1.03, duration: 0.24 }, 24.6);
+    tl.fromTo("#d3-r5", { scale: 1.03 }, { scale: 1, duration: 0.24, immediateRender: false }, 26.8);
+
+    tl.fromTo("#d3-sub1", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.35 }, 0.35);
+    tl.fromTo("#d3-sub1", { opacity: 1 }, { opacity: 0, duration: 0.25, immediateRender: false }, 14.6);
+    tl.fromTo("#d3-sub2", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.35 }, 15.25);
+    tl.fromTo("#d3-sub2", { opacity: 1 }, { opacity: 0, duration: 0.28, immediateRender: false }, 28.7);
+    window.__timelines["s3-b2c-catalogo"] = tl;
+  </script>
+</template>

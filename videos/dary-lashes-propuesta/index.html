@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <title>Elevate Node × Dary Lashes — Propuesta Comercial</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body {
+        width: 1920px; height: 1080px; overflow: hidden;
+        background: #0b0810; font-family: 'Inter', sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      #root { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #0b0810; }
+      .scene-host { position: absolute; inset: 0; width: 1920px; height: 1080px; }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="123.5" data-width="1920" data-height="1080" data-fps="30">
+      <div id="s1-socio-organico" class="scene-host" data-composition-id="s1-socio-organico" data-composition-src="compositions/s1-socio-organico.html" data-start="0" data-duration="15.8" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080" data-beat="hook"></div>
+      <div id="s2-comparativa-mercado" class="scene-host" data-composition-id="s2-comparativa-mercado" data-composition-src="compositions/s2-comparativa-mercado.html" data-start="15.8" data-duration="30.9" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080" data-beat="compare"></div>
+      <div id="s3-valor-899-organico" class="scene-host" data-composition-id="s3-valor-899-organico" data-composition-src="compositions/s3-valor-899-organico.html" data-start="46.7" data-duration="25.2" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080" data-beat="value"></div>
+      <div id="s4-oferta-piloto-599" class="scene-host" data-composition-id="s4-oferta-piloto-599" data-composition-src="compositions/s4-oferta-piloto-599.html" data-start="71.9" data-duration="28.4" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080" data-beat="offer"></div>
+      <div id="s5-finale-dary-gold" class="scene-host" data-composition-id="s5-finale-dary-gold" data-composition-src="compositions/s5-finale-dary-gold.html" data-start="100.3" data-duration="23.2" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080" data-beat="finale"></div>
+
+      <!-- Lane 2: Female Mexican Voiceover es-MX-DaliaNeural (-14 LUFS) -->
+      <audio id="vo-dp1" src="assets/vo-dp1.mp3" data-start="0.35" data-duration="14.832" data-track-index="2" data-volume="1"></audio>
+      <audio id="vo-dp2" src="assets/vo-dp2.mp3" data-start="16.15" data-duration="29.976" data-track-index="2" data-volume="1"></audio>
+      <audio id="vo-dp3" src="assets/vo-dp3.mp3" data-start="47.05" data-duration="24.216" data-track-index="2" data-volume="1"></audio>
+      <audio id="vo-dp4" src="assets/vo-dp4.mp3" data-start="72.25" data-duration="27.408" data-track-index="2" data-volume="1"></audio>
+      <audio id="vo-dp5" src="assets/vo-dp5.mp3" data-start="100.65" data-duration="15.264" data-track-index="2" data-volume="1"></audio>
+
+      <!-- Lane 3: Fresh Warm Boutique Lounge Music with ducking envelope -->
+      <audio
+        id="bgm-d2"
+        src="assets/bgm.mp3"
+        data-start="0"
+        data-duration="123.5"
+        data-track-index="3"
+        data-volume="1"
+        data-fade-in="1.2"
+        data-fade-out="2.8"
+        data-automation='{"version":1,"lanes":[{"target":"volume","points":[{"t":0,"v":0.28},{"t":0.35,"v":0.13},{"t":100.0,"v":0.13},{"t":100.5,"v":0.20},{"t":115.8,"v":0.16},{"t":116.4,"v":0.34},{"t":120.8,"v":0.30},{"t":123.5,"v":0.0}]}]}'
+      ></audio>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = gsap.timeline({ paused: true });
+    </script>
+  </body>
+</html>

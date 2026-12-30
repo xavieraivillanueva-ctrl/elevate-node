@@ -1,0 +1,129 @@
+<template>
+  <style>
+    #root {
+      position: absolute; inset: 0; width: 1920px; height: 1080px; overflow: hidden;
+      background:
+        radial-gradient(circle at 80% 15%, rgba(216,178,90,0.14), transparent 44%),
+        #090b10;
+      font-family: 'Inter', sans-serif; color: #ffffff;
+    }
+    .phase { position: absolute; inset: 0; padding: 62px 92px 130px 92px; display: flex; flex-direction: column; }
+    h1 { font-family: 'Outfit', sans-serif; font-size: 58px; font-weight: 800; letter-spacing: -0.025em; }
+    .gold { color: #e7c97e; }
+    .green { color: #4ade80; }
+    .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px; margin-top: 30px; }
+    .kpi {
+      background: #12151e; border: 2px solid rgba(255,255,255,0.11); border-radius: 24px; padding: 26px 28px;
+    }
+    .kpi.gold { border-color: rgba(216,178,90,0.52); background: rgba(216,178,90,0.10); }
+    .kpi-l { font-size: 28px; font-weight: 700; color: #cbd5e1; }
+    .kpi-v { font-family: 'Outfit', sans-serif; font-size: 54px; font-weight: 900; margin-top: 6px; }
+    .table-box {
+      margin-top: 28px; background: #12151e; border: 2px solid rgba(255,255,255,0.12);
+      border-radius: 26px; padding: 28px 34px;
+    }
+    .tb-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+    .tb-title { font-family: 'Outfit', sans-serif; font-size: 34px; font-weight: 800; }
+    .btn-xls { background: #d8b25a; color: #090b10; font-size: 28px; font-weight: 800; padding: 12px 24px; border-radius: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 31px; }
+    th { text-align: left; color: #94a3b8; padding: 12px 0; border-bottom: 2px solid rgba(255,255,255,0.1); font-size: 28px; }
+    td { padding: 18px 0; border-bottom: 1px solid rgba(255,255,255,0.07); font-weight: 700; }
+    .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 30px; margin-top: 62px; }
+    .step-card {
+      background: #12151e; border: 2px solid rgba(216,178,90,0.42); border-radius: 28px; padding: 40px 34px;
+    }
+    .step-num {
+      display: inline-flex; width: 68px; height: 68px; border-radius: 18px;
+      background: rgba(216,178,90,0.2); color: #f0d27d; font-family: 'Outfit', sans-serif;
+      font-size: 38px; font-weight: 900; align-items: center; justify-content: center;
+    }
+    .step-t { font-family: 'Outfit', sans-serif; font-size: 38px; font-weight: 800; margin-top: 22px; }
+    .step-p { font-size: 30px; color: #cbd5e1; margin-top: 12px; line-height: 1.35; }
+    .sub-pill {
+      position: absolute; bottom: 38px; left: 50%; width: 1600px; margin-left: -800px;
+      text-align: center; padding: 16px 34px; border-radius: 22px;
+      background: rgba(7,8,12,0.92); border: 2px solid rgba(216,178,90,0.4);
+      font-size: 32px; font-weight: 600; color: #f9fafb;
+    }
+  </style>
+  <div id="root" data-composition-id="s6-finanzas-y-pasos" data-width="1920" data-height="1080">
+    <!-- Phase A: Finanzas 50/50 -->
+    <div id="s6-pa" class="clip phase" data-start="0" data-duration="17.8">
+      <h1 id="s6-h1">Cuentas claras <span class="gold">50/50 + propinas</span> en 1 clic.</h1>
+      <div class="kpis">
+        <div id="s6-k1" class="kpi"><div class="kpi-l">Cortes demo</div><div class="kpi-v">54</div></div>
+        <div id="s6-k2" class="kpi"><div class="kpi-l">Venta bruta</div><div class="kpi-v">$8,646</div></div>
+        <div id="s6-k3" class="kpi gold"><div class="kpi-l">Barberos 50%</div><div class="kpi-v gold">$4,323</div></div>
+        <div id="s6-k4" class="kpi"><div class="kpi-l">Negocio 50%</div><div class="kpi-v green">$4,323</div></div>
+      </div>
+
+      <div id="s6-tbl" class="table-box">
+        <div class="tb-head">
+          <div class="tb-title">Desglose semanal (ejemplo ilustrativo)</div>
+          <div id="s6-xls" class="btn-xls">Exportar Excel .csv</div>
+        </div>
+        <table>
+          <thead><tr><th>Barbero</th><th>Cortes</th><th>Venta</th><th>Su 50%</th><th style="text-align:right;">Negocio 50%</th></tr></thead>
+          <tbody>
+            <tr><td>Carlos M. (ejemplo)</td><td>28</td><td>$4,672</td><td class="gold">$2,336</td><td style="text-align:right;">$2,336</td></tr>
+            <tr><td>Mateo R. (ejemplo)</td><td>26</td><td>$3,974</td><td class="gold">$1,987</td><td style="text-align:right;">$1,987</td></tr>
+            <tr><td class="green">Total semanal</td><td>54</td><td>$8,646</td><td class="gold">$4,323</td><td style="text-align:right;" class="green">$4,323</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Phase B: 3 pasos -->
+    <div id="s6-pb" class="clip phase" data-start="17.2" data-duration="14.9" data-hold="true" data-layout-allow-overlap>
+      <div style="text-align:center;margin-top:26px;">
+        <h1 style="font-size:66px;">Empezar toma solo <span class="gold">3 pasos</span></h1>
+      </div>
+      <div class="steps">
+        <div id="s6-st1" class="step-card">
+          <div class="step-num">1</div>
+          <div class="step-t">Listo en 24 horas</div>
+          <div class="step-p">Cargamos su logo, precios ($99, $149, $199) y barberos.</div>
+        </div>
+        <div id="s6-st2" class="step-card">
+          <div class="step-num">2</div>
+          <div class="step-t">Enlace y QR</div>
+          <div class="step-p">Lo comparten en redes, WhatsApp y mostrador.</div>
+        </div>
+        <div id="s6-st3" class="step-card">
+          <div class="step-num">3</div>
+          <div class="step-t">Día uno operando</div>
+          <div class="step-p">Soporte personal y acompañamiento directo.</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="s6-sub1" class="clip sub-pill" data-start="0.35" data-duration="16.7">
+      Cada corte se suma solo: esquema <span class="gold">50/50 + propinas</span> descargable en Excel con un clic.
+    </div>
+    <div id="s6-sub2" class="clip sub-pill" data-start="17.5" data-duration="13.8">
+      Cargamos todo en <span class="gold">24 horas</span>, comparten su enlace y QR... y operan desde el día uno.
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#s6-h1", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.55, ease: "expo.out" }, 0.15);
+    tl.fromTo("#s6-k1", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.42 }, 0.6);
+    tl.fromTo("#s6-k2", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.42 }, 0.9);
+    tl.fromTo("#s6-k3", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.42 }, 1.2);
+    tl.fromTo("#s6-k4", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.42 }, 1.5);
+    tl.fromTo("#s6-tbl", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.6, ease: "power4.out" }, 3.8);
+    tl.fromTo("#s6-xls", { scale: 1 }, { scale: 1.09, duration: 0.28, ease: "back.out(1.6)" }, 12.6);
+    tl.fromTo("#s6-xls", { scale: 1.09 }, { scale: 1, duration: 0.28, ease: "power2.inOut" }, 14.0);
+    tl.fromTo("#s6-pa", { opacity: 1 }, { opacity: 0, duration: 0.35, ease: "power2.in" }, 17.0);
+
+    tl.fromTo("#s6-st1", { opacity: 0, y: 34 }, { opacity: 1, y: 0, duration: 0.52, ease: "back.out(1.2)" }, 18.2);
+    tl.fromTo("#s6-st2", { opacity: 0, y: 34 }, { opacity: 1, y: 0, duration: 0.52, ease: "back.out(1.2)" }, 22.0);
+    tl.fromTo("#s6-st3", { opacity: 0, y: 34 }, { opacity: 1, y: 0, duration: 0.52, ease: "back.out(1.2)" }, 26.0);
+
+    tl.fromTo("#s6-sub1", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.35 }, 0.35);
+    tl.fromTo("#s6-sub1", { opacity: 1 }, { opacity: 0, duration: 0.25 }, 16.9);
+    tl.fromTo("#s6-sub2", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.35 }, 17.55);
+    tl.fromTo("#s6-sub2", { opacity: 1 }, { opacity: 0, duration: 0.28 }, 31.1);
+    window.__timelines["s6-finanzas-y-pasos"] = tl;
+  </script>
+</template>

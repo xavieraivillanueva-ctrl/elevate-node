@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <title>Elevate Node × The Men Gallery — Propuesta Comercial</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body {
+        width: 1920px; height: 1080px; overflow: hidden;
+        background: #06070a; font-family: 'Inter', sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      #root { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #06070a; }
+      .scene-host { position: absolute; inset: 0; width: 1920px; height: 1080px; }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="129.0" data-width="1920" data-height="1080" data-fps="30">
+      <div id="s1-socio-organico" class="scene-host" data-composition-id="s1-socio-organico" data-composition-src="compositions/s1-socio-organico.html" data-start="0" data-duration="13.4" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080" data-beat="hook"></div>
+      <div id="s2-comparativa-mercado" class="scene-host" data-composition-id="s2-comparativa-mercado" data-composition-src="compositions/s2-comparativa-mercado.html" data-start="13.4" data-duration="31.8" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080" data-beat="compare"></div>
+      <div id="s3-valor-899-organico" class="scene-host" data-composition-id="s3-valor-899-organico" data-composition-src="compositions/s3-valor-899-organico.html" data-start="45.2" data-duration="31.9" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080" data-beat="value"></div>
+      <div id="s4-oferta-piloto-599" class="scene-host" data-composition-id="s4-oferta-piloto-599" data-composition-src="compositions/s4-oferta-piloto-599.html" data-start="77.1" data-duration="30.0" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080" data-beat="offer"></div>
+      <div id="s5-finale-tmg-gold" class="scene-host" data-composition-id="s5-finale-tmg-gold" data-composition-src="compositions/s5-finale-tmg-gold.html" data-start="107.1" data-duration="21.9" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080" data-beat="finale"></div>
+
+      <!-- Lane 2: Voiceover es-MX-JorgeNeural (-14 LUFS) -->
+      <audio id="vo-p1" src="assets/vo-p1.mp3" data-start="0.35" data-duration="12.48" data-track-index="2" data-volume="1"></audio>
+      <audio id="vo-p2" src="assets/vo-p2.mp3" data-start="13.75" data-duration="30.768" data-track-index="2" data-volume="1"></audio>
+      <audio id="vo-p3" src="assets/vo-p3.mp3" data-start="45.55" data-duration="30.888" data-track-index="2" data-volume="1"></audio>
+      <audio id="vo-p4" src="assets/vo-p4.mp3" data-start="77.45" data-duration="29.064" data-track-index="2" data-volume="1"></audio>
+      <audio id="vo-p5" src="assets/vo-p5.mp3" data-start="107.45" data-duration="14.496" data-track-index="2" data-volume="1"></audio>
+
+      <!-- Lane 3: Background Music with ducking envelope -->
+      <audio
+        id="bgm-v2"
+        src="assets/bgm.mp3"
+        data-start="0"
+        data-duration="129.0"
+        data-track-index="3"
+        data-volume="1"
+        data-fade-in="1.2"
+        data-fade-out="2.8"
+        data-automation='{"version":1,"lanes":[{"target":"volume","points":[{"t":0,"v":0.28},{"t":0.35,"v":0.13},{"t":106.8,"v":0.13},{"t":107.3,"v":0.20},{"t":121.8,"v":0.16},{"t":122.4,"v":0.34},{"t":126.4,"v":0.30},{"t":129.0,"v":0.0}]}]}'
+      ></audio>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = gsap.timeline({ paused: true });
+    </script>
+  </body>
+</html>

@@ -46,7 +46,7 @@ function Prepare-VercelOutput($appDir) {
   $staticDir = "$outDir\static"
   Remove-Item -Recurse -Force $outDir -ErrorAction SilentlyContinue
   New-Item -ItemType Directory -Force -Path $staticDir | Out-Null
-  $configJson = '{"version":3,"routes":[{"src":"/assets/(.*)","headers":{"cache-control":"public, max-age=31536000, immutable"},"continue":true},{"handle":"filesystem"},{"src":"/(.*)","dest":"/index.html"}]}'
+  $configJson = '{"version":3,"routes":[{"src":"^/(index\\.html|sw\\.js)?$","headers":{"cache-control":"no-cache, no-store, must-revalidate"},"continue":true},{"src":"/assets/(.*)","headers":{"cache-control":"public, max-age=31536000, immutable"},"continue":true},{"handle":"filesystem"},{"src":"/(.*)","dest":"/index.html"}]}'
   $configJson | Set-Content -Path "$outDir\config.json" -Encoding utf8
   Copy-Item -Path "$appDir\dist\*" -Destination $staticDir -Recurse -Force
 }
