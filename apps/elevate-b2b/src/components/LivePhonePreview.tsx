@@ -318,16 +318,57 @@ export const LivePhonePreview: React.FC<LivePhonePreviewProps> = ({
             </header>
 
             <div className="p-3.5 space-y-3.5 pb-8">
-              {/* Hero / Portada (1:1 con BusinessPage) */}
+              {/* Portada Principal (SIEMPRE visible y 100% nítida, 1:1 con BusinessPage) */}
               <section className="rounded-3xl overflow-hidden shadow-md border border-white/80">
-                {banners.length > 0 && activeBanner ? (
+                <div
+                  className="relative h-40 flex flex-col justify-end p-4"
+                  style={{ backgroundColor: primaryCol, color: primaryTextCol }}
+                >
+                  {business.bannerUrl && (
+                    business.bannerMediaType === 'video' ? (
+                      <video src={business.bannerUrl} autoPlay muted loop playsInline controls={false} className="absolute inset-0 w-full h-full object-cover object-center opacity-100" />
+                    ) : (
+                      <img src={business.bannerUrl} alt={business.name} className="absolute inset-0 w-full h-full object-cover object-center opacity-100" />
+                    )
+                  )}
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent pointer-events-none" />
+                  <div className="relative z-10 flex items-end gap-3">
+                    {business.logoUrl ? (
+                      <img src={business.logoUrl} alt={business.name} className="w-11 h-11 rounded-2xl object-cover bg-white/95 p-0.5 shadow-md shrink-0" />
+                    ) : (
+                      <div
+                        className="w-11 h-11 rounded-2xl flex items-center justify-center shadow-md shrink-0"
+                        style={{ backgroundColor: accentCol, color: accentTextCol }}
+                      >
+                        <CategoryIcon iconKey={personality.iconKey} className="w-5 h-5" />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <h1 className="text-white font-bold text-lg leading-tight truncate drop-shadow-sm">{business.name || 'Nombre del negocio'}</h1>
+                      <p className="text-white/90 text-[11px] mt-0.5 truncate drop-shadow-sm">{business.subtitle || personality.label}</p>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              {/* Carrusel de Avisos / Flyers (100% nítido, sin recorte) */}
+              {banners.length > 0 && activeBanner && (
+                <section className="rounded-3xl overflow-hidden shadow-sm border border-[#0A1628]/10 bg-white">
                   <div className="relative">
-                    <div
-                      className="relative min-h-[168px] flex flex-col justify-end p-4"
-                      style={{ backgroundColor: primaryCol }}
-                    >
-                      {activeBannerMediaUrl && (
-                        activeBannerMediaType === 'video' ? (
+                    {activeBannerMediaUrl && (
+                      <div
+                        className="relative w-full h-56 overflow-hidden flex items-center justify-center"
+                        style={{ backgroundColor: primaryCol }}
+                      >
+                        {activeBannerMediaType !== 'video' && (
+                          <img
+                            src={activeBannerMediaUrl}
+                            alt=""
+                            aria-hidden="true"
+                            className="absolute inset-0 w-full h-full object-cover scale-110 blur-2xl opacity-45 pointer-events-none"
+                          />
+                        )}
+                        {activeBannerMediaType === 'video' ? (
                           <video
                             src={activeBannerMediaUrl}
                             autoPlay
@@ -335,64 +376,64 @@ export const LivePhonePreview: React.FC<LivePhonePreviewProps> = ({
                             loop
                             playsInline
                             controls={false}
-                            className="absolute inset-0 w-full h-full object-cover opacity-55"
+                            className="relative z-10 w-full h-full object-contain opacity-100"
                           />
                         ) : (
                           <img
                             src={activeBannerMediaUrl}
                             alt={activeBanner.title}
-                            className="absolute inset-0 w-full h-full object-cover opacity-55"
+                            className="relative z-10 w-full h-full object-contain opacity-100"
                           />
-                        )
-                      )}
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
-                      {banners.length > 1 && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => setBannerIdx(prev => (prev - 1 + banners.length) % banners.length)}
-                            className="absolute left-2 top-1/2 -translate-y-1/2 z-20 w-6 h-6 rounded-full bg-black/40 text-white flex items-center justify-center cursor-pointer"
-                            aria-label="Anterior aviso"
-                          >
-                            <ChevronLeft className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setBannerIdx(prev => (prev + 1) % banners.length)}
-                            className="absolute right-2 top-1/2 -translate-y-1/2 z-20 w-6 h-6 rounded-full bg-black/40 text-white flex items-center justify-center cursor-pointer"
-                            aria-label="Siguiente aviso"
-                          >
-                            <ChevronRight className="w-3.5 h-3.5" />
-                          </button>
-                        </>
-                      )}
-                      <div className="relative z-10 flex items-end gap-3">
-                        {business.logoUrl && (
-                          <img src={business.logoUrl} alt={business.name} className="w-11 h-11 rounded-2xl object-cover bg-white/95 p-0.5 shadow-md shrink-0" />
                         )}
-                        <div className="min-w-0">
-                          {activeBanner.tag && (
-                            <span
-                              className="inline-block px-2 py-0.5 text-[9px] font-bold rounded-full mb-1"
-                              style={{ backgroundColor: accentCol, color: accentTextCol }}
+                        {banners.length > 1 && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setBannerIdx(prev => (prev - 1 + banners.length) % banners.length)}
+                              className="absolute left-2 top-1/2 -translate-y-1/2 z-20 w-6 h-6 rounded-full bg-black/45 text-white flex items-center justify-center cursor-pointer"
+                              aria-label="Anterior aviso"
                             >
-                              {activeBanner.tag}
-                            </span>
-                          )}
-                          <h1 className="text-white font-bold text-lg leading-tight whitespace-pre-line drop-shadow-sm">
-                            {activeBanner.title || business.name || 'Tu negocio'}
-                          </h1>
-                          <p className="text-white/85 text-[11px] mt-0.5">{activeBanner.subtitle}</p>
-                          {activeBanner.price && (
-                            <p className="font-bold text-xs mt-0.5 tabular-nums" style={{ color: accentCol }}>
-                              {activeBanner.price}
-                            </p>
-                          )}
-                        </div>
+                              <ChevronLeft className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setBannerIdx(prev => (prev + 1) % banners.length)}
+                              className="absolute right-2 top-1/2 -translate-y-1/2 z-20 w-6 h-6 rounded-full bg-black/45 text-white flex items-center justify-center cursor-pointer"
+                              aria-label="Siguiente aviso"
+                            >
+                              <ChevronRight className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        )}
                       </div>
-                    </div>
+                    )}
+                    {(activeBanner.tag || activeBanner.title || activeBanner.subtitle || activeBanner.price) && (
+                      <div className="px-3.5 py-2.5 bg-white border-t border-[#0A1628]/8">
+                        {activeBanner.tag && (
+                          <span
+                            className="inline-block px-2 py-0.5 text-[9px] font-bold rounded-full mb-1"
+                            style={{ backgroundColor: accentCol, color: accentTextCol }}
+                          >
+                            {activeBanner.tag}
+                          </span>
+                        )}
+                        {activeBanner.title && (
+                          <h2 className="text-[#0A1628] font-bold text-sm leading-snug whitespace-pre-line">
+                            {activeBanner.title}
+                          </h2>
+                        )}
+                        {activeBanner.subtitle && (
+                          <p className="text-[#5C6D85] text-[11px] mt-0.5">{activeBanner.subtitle}</p>
+                        )}
+                        {activeBanner.price && (
+                          <p className="font-bold text-xs mt-0.5 tabular-nums text-[#0A1628]">
+                            {activeBanner.price}
+                          </p>
+                        )}
+                      </div>
+                    )}
                     {banners.length > 1 && (
-                      <div className="flex justify-center gap-1.5 py-2 bg-white/85 backdrop-blur-md">
+                      <div className="flex justify-center gap-1.5 py-2 bg-white border-t border-[#0A1628]/5">
                         {banners.map((b, i) => (
                           <button
                             key={b.id || i}
@@ -409,38 +450,8 @@ export const LivePhonePreview: React.FC<LivePhonePreviewProps> = ({
                       </div>
                     )}
                   </div>
-                ) : (
-                  <div
-                    className="relative min-h-[158px] flex flex-col justify-end p-4"
-                    style={{ backgroundColor: primaryCol, color: primaryTextCol }}
-                  >
-                    {business.bannerUrl && (
-                      business.bannerMediaType === 'video' ? (
-                        <video src={business.bannerUrl} autoPlay muted loop playsInline controls={false} className="absolute inset-0 w-full h-full object-cover opacity-55" />
-                      ) : (
-                        <img src={business.bannerUrl} alt={business.name} className="absolute inset-0 w-full h-full object-cover opacity-55" />
-                      )
-                    )}
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent" />
-                    <div className="relative z-10 flex items-end gap-3">
-                      {business.logoUrl ? (
-                        <img src={business.logoUrl} alt={business.name} className="w-11 h-11 rounded-2xl object-cover bg-white/95 p-0.5 shadow-md shrink-0" />
-                      ) : (
-                        <div
-                          className="w-11 h-11 rounded-2xl flex items-center justify-center shadow-md shrink-0"
-                          style={{ backgroundColor: accentCol, color: accentTextCol }}
-                        >
-                          <CategoryIcon iconKey={personality.iconKey} className="w-5 h-5" />
-                        </div>
-                      )}
-                      <div className="min-w-0">
-                        <h1 className="text-white font-bold text-lg leading-tight truncate">{business.name || 'Nombre del negocio'}</h1>
-                        <p className="text-white/85 text-[11px] mt-0.5 truncate">{business.subtitle || personality.label}</p>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </section>
+                </section>
+              )}
 
               {/* Info del negocio + Cómo llegar */}
               <section className="bg-white/80 backdrop-blur-xl border border-white/90 rounded-3xl p-4 shadow-sm space-y-2.5 text-xs">

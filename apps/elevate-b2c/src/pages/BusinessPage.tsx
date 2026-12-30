@@ -4,7 +4,7 @@ import {
   Loader2, Crown, BellRing, CreditCard, Store, AlertTriangle, Copy,
   Lock, ShieldCheck, Tag, Landmark, Upload, CheckCircle2, Info,
   Download, Settings2, LayoutGrid, List, Maximize2, Images, Users,
-  SlidersHorizontal, RotateCcw
+  SlidersHorizontal, RotateCcw, X
 } from 'lucide-react'
 import { ElevateLogo } from '../components/ElevateLogo'
 import { CategoryIcon } from '../components/CategoryIcon'
@@ -274,6 +274,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   })
   const [selectedTime, setSelectedTime] = useState<string | null>(null)
   const [bannerIdx, setBannerIdx] = useState(0)
+  const [zoomBanner, setZoomBanner] = useState<{ url: string; title: string; subtitle?: string; isVideo?: boolean } | null>(null)
   const bannerScrollRef = useRef<HTMLDivElement>(null)
   const bannerPausedRef = useRef(false)
   const bannerCount = biz.banners.length
@@ -2936,9 +2937,54 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
       </header>
 
       <main className="flex-1 max-w-3xl mx-auto w-full px-4 sm:px-6 pt-4 pb-32 space-y-5">
-        {/* Hero / Portada del Negocio (Cine Editorial 3D + Carrusel vivo) */}
+        {/* Encabezado / Portada Principal (SIEMPRE visible y 100% nítida) */}
         <section className="cinema-hero-stage overflow-hidden">
-          {biz.banners.length > 0 ? (
+          <div
+            className="relative h-56 sm:h-72 flex flex-col justify-end p-5 sm:p-6"
+            style={{ backgroundColor: primaryCol, color: primaryTextCol }}
+          >
+            {biz.bannerUrl && (
+              biz.bannerMediaType === 'video' ? (
+                <video
+                  src={biz.bannerUrl}
+                  autoPlay
+                  muted
+                  loop
+                  playsInline
+                  preload="metadata"
+                  className="absolute inset-0 w-full h-full object-cover object-center opacity-100"
+                />
+              ) : (
+                <img
+                  src={biz.bannerUrl}
+                  alt={biz.name}
+                  className="absolute inset-0 w-full h-full object-cover object-center opacity-100"
+                />
+              )
+            )}
+            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent pointer-events-none" />
+            <div className="relative z-10 flex items-end gap-3.5">
+              {biz.logoUrl ? (
+                <img src={biz.logoUrl} alt={biz.name} className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl object-cover bg-white/95 p-0.5 shadow-md shrink-0" />
+              ) : (
+                <div
+                  className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center shadow-md shrink-0"
+                  style={{ backgroundColor: accentCol, color: accentTextCol }}
+                >
+                  <CategoryIcon iconKey={catInfo?.iconKey || 'store'} className="w-5 h-5" />
+                </div>
+              )}
+              <div className="min-w-0">
+                <h1 className="text-white font-bold text-xl sm:text-2xl leading-tight truncate drop-shadow-sm">{biz.name}</h1>
+                <p className="text-white/90 text-xs sm:text-sm mt-0.5 truncate drop-shadow-sm">{catInfo?.label || 'Reservas en línea'}</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Carrusel de Avisos / Flyers (100% nítido, sin traslucidez ni recorte) */}
+        {biz.banners.length > 0 && (
+          <section className="glass-card-light rounded-3xl overflow-hidden border border-[#0A1628]/10 shadow-sm">
             <div
               className="relative group"
               onMouseEnter={() => { bannerPausedRef.current = true }}
@@ -2954,52 +3000,94 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                     setBannerIdx(Math.round(el.scrollLeft / el.clientWidth))
                   }
                 }}
-                className="flex overflow-x-auto scrollbar-none snap-x scroll-smooth"
+                className="flex overflow-x-auto scrollbar-none snap-x snap-mandatory scroll-smooth"
               >
-                {biz.banners.map((banner) => (
-                  <div
-                    key={banner.id}
-                    className="snap-start shrink-0 w-full min-h-[195px] relative flex flex-col justify-end p-5 sm:p-6"
-                    style={{ backgroundColor: primaryCol, color: primaryTextCol }}
-                  >
-                    {(banner.imageUrl || biz.bannerUrl) && (
-                      <div className="absolute inset-0 overflow-hidden">
-                        {(banner.mediaType === 'video' || (!banner.imageUrl && biz.bannerMediaType === 'video')) ? (
-                          <video
-                            src={banner.imageUrl || biz.bannerUrl}
-                            autoPlay muted loop playsInline controls={false}
-                            className="w-full h-full object-cover opacity-55"
-                          />
-                        ) : (
-                          <img src={banner.imageUrl || biz.bannerUrl} alt={banner.title} className="w-full h-full object-cover opacity-50" />
-                        )}
-                      </div>
-                    )}
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
-                    <div className="relative z-10 flex items-end gap-3.5">
-                      {biz.logoUrl && (
-                        <img src={biz.logoUrl} alt={biz.name} className="w-12 h-12 rounded-2xl object-cover bg-white/95 p-0.5 shadow-md shrink-0" />
-                      )}
-                      <div className="min-w-0">
-                        {banner.tag && (
-                          <span
-                            className="inline-block px-2.5 py-0.5 text-[10px] font-bold rounded-full mb-1.5"
-                            style={{ backgroundColor: accentCol, color: accentTextCol }}
+                {biz.banners.map((banner) => {
+                  const mediaUrl = banner.imageUrl || biz.bannerUrl
+                  const isVideo = banner.mediaType === 'video' || (!banner.imageUrl && biz.bannerMediaType === 'video')
+                  const hasFooterText = Boolean(banner.tag || banner.title || banner.subtitle || banner.price)
+                  return (
+                    <div key={banner.id} className="snap-start shrink-0 w-full flex flex-col">
+                      {mediaUrl && (
+                        <div
+                          className="relative w-full h-[300px] sm:h-[380px] overflow-hidden flex items-center justify-center cursor-zoom-in"
+                          style={{ backgroundColor: primaryCol }}
+                          onClick={() => setZoomBanner({
+                            url: mediaUrl,
+                            title: banner.title || biz.name,
+                            subtitle: banner.subtitle || undefined,
+                            isVideo,
+                          })}
+                        >
+                          {!isVideo && (
+                            <img
+                              src={mediaUrl}
+                              alt=""
+                              aria-hidden="true"
+                              className="absolute inset-0 w-full h-full object-cover scale-110 blur-2xl opacity-45 pointer-events-none"
+                            />
+                          )}
+                          {isVideo ? (
+                            <video
+                              src={mediaUrl}
+                              autoPlay
+                              muted
+                              loop
+                              playsInline
+                              controls={false}
+                              className="relative z-10 w-full h-full object-contain opacity-100"
+                            />
+                          ) : (
+                            <img
+                              src={mediaUrl}
+                              alt={banner.title || biz.name}
+                              className="relative z-10 w-full h-full object-contain opacity-100"
+                            />
+                          )}
+                          <button
+                            type="button"
+                            aria-label="Ampliar aviso"
+                            onClick={e => {
+                              e.stopPropagation()
+                              setZoomBanner({
+                                url: mediaUrl,
+                                title: banner.title || biz.name,
+                                subtitle: banner.subtitle || undefined,
+                                isVideo,
+                              })
+                            }}
+                            className="absolute top-3 right-3 z-20 w-8 h-8 rounded-full bg-black/45 hover:bg-black/70 backdrop-blur-md text-white flex items-center justify-center transition cursor-pointer"
                           >
-                            {banner.tag}
-                          </span>
-                        )}
-                        <h1 className="text-white font-bold text-xl leading-tight whitespace-pre-line drop-shadow-sm">{banner.title}</h1>
-                        <p className="text-white/85 text-xs mt-1">{banner.subtitle}</p>
-                        {banner.price && (
-                          <p className="font-bold text-sm mt-1 tabular-nums" style={{ color: accentCol }}>
-                            {banner.price}
-                          </p>
-                        )}
-                      </div>
+                            <Maximize2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
+                      {hasFooterText && (
+                        <div className="px-4 py-3 sm:px-5 sm:py-3.5 bg-white/95 border-t border-[#0A1628]/8">
+                          {banner.tag && (
+                            <span
+                              className="inline-block px-2.5 py-0.5 text-[10px] font-bold rounded-full mb-1.5"
+                              style={{ backgroundColor: accentCol, color: accentTextCol }}
+                            >
+                              {banner.tag}
+                            </span>
+                          )}
+                          {banner.title && (
+                            <h2 className="text-[#0A1628] font-bold text-base leading-snug whitespace-pre-line">{banner.title}</h2>
+                          )}
+                          {banner.subtitle && (
+                            <p className="text-[#5C6D85] text-xs mt-0.5 leading-relaxed">{banner.subtitle}</p>
+                          )}
+                          {banner.price && (
+                            <p className="font-bold text-sm mt-1 tabular-nums text-[#0A1628]">
+                              {banner.price}
+                            </p>
+                          )}
+                        </div>
+                      )}
                     </div>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
 
               {biz.banners.length > 1 && (
@@ -3008,7 +3096,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                     type="button"
                     aria-label="Aviso anterior"
                     onClick={() => goToBanner(bannerIdx - 1)}
-                    className="absolute left-2.5 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-black/40 hover:bg-black/65 backdrop-blur-md text-white flex items-center justify-center transition cursor-pointer"
+                    className="absolute left-2.5 top-[150px] sm:top-[190px] -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-black/45 hover:bg-black/70 backdrop-blur-md text-white flex items-center justify-center transition cursor-pointer"
                   >
                     <ChevronLeft className="w-4 h-4" />
                   </button>
@@ -3016,11 +3104,11 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                     type="button"
                     aria-label="Siguiente aviso"
                     onClick={() => goToBanner(bannerIdx + 1)}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-black/40 hover:bg-black/65 backdrop-blur-md text-white flex items-center justify-center transition cursor-pointer"
+                    className="absolute right-2.5 top-[150px] sm:top-[190px] -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-black/45 hover:bg-black/70 backdrop-blur-md text-white flex items-center justify-center transition cursor-pointer"
                   >
                     <ChevronRight className="w-4 h-4" />
                   </button>
-                  <div className="flex justify-center gap-1.5 py-2.5 bg-white/85 backdrop-blur-md">
+                  <div className="flex justify-center gap-1.5 py-2.5 bg-white/95 border-t border-[#0A1628]/5">
                     {biz.banners.map((b, i) => (
                       <button
                         key={b.id || i}
@@ -3038,38 +3126,48 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                 </>
               )}
             </div>
-          ) : (
-            <div
-              className="relative min-h-[175px] flex flex-col justify-end p-5 sm:p-6"
-              style={{ backgroundColor: primaryCol, color: primaryTextCol }}
+          </section>
+        )}
+
+        {/* Lightbox para ver flyers del carrusel en pantalla completa */}
+        {zoomBanner && (
+          <div
+            className="fixed inset-0 z-[95] bg-black/90 backdrop-blur-md flex flex-col items-center justify-center p-4"
+            onClick={() => setZoomBanner(null)}
+          >
+            <button
+              type="button"
+              aria-label="Cerrar vista ampliada"
+              onClick={() => setZoomBanner(null)}
+              className="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
             >
-              {biz.bannerUrl && (
-                biz.bannerMediaType === 'video' ? (
-                  <video src={biz.bannerUrl} autoPlay muted loop playsInline preload="metadata" className="absolute inset-0 w-full h-full object-cover opacity-55" />
-                ) : (
-                  <img src={biz.bannerUrl} alt={biz.name} className="absolute inset-0 w-full h-full object-cover opacity-55" />
-                )
+              <X className="w-5 h-5" />
+            </button>
+            <div className="max-w-3xl w-full flex flex-col items-center gap-3" onClick={e => e.stopPropagation()}>
+              {zoomBanner.isVideo ? (
+                <video
+                  src={zoomBanner.url}
+                  controls
+                  autoPlay
+                  playsInline
+                  className="max-w-full max-h-[82vh] object-contain rounded-2xl"
+                />
+              ) : (
+                <img
+                  src={zoomBanner.url}
+                  alt={zoomBanner.title}
+                  className="max-w-full max-h-[82vh] object-contain rounded-2xl"
+                />
               )}
-              <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent" />
-              <div className="relative z-10 flex items-end gap-3.5">
-                {biz.logoUrl ? (
-                  <img src={biz.logoUrl} alt={biz.name} className="w-12 h-12 rounded-2xl object-cover bg-white/95 p-0.5 shadow-md shrink-0" />
-                ) : (
-                  <div
-                    className="w-12 h-12 rounded-2xl flex items-center justify-center shadow-md shrink-0"
-                    style={{ backgroundColor: accentCol, color: accentTextCol }}
-                  >
-                    <CategoryIcon iconKey={catInfo?.iconKey || 'store'} className="w-5 h-5" />
-                  </div>
-                )}
-                <div className="min-w-0">
-                  <h1 className="text-white font-bold text-xl leading-tight truncate">{biz.name}</h1>
-                  <p className="text-white/85 text-xs mt-0.5 truncate">{catInfo?.label || 'Reservas en línea'}</p>
+              {(zoomBanner.title || zoomBanner.subtitle) && (
+                <div className="text-center max-w-lg px-2">
+                  {zoomBanner.title && <p className="text-white font-bold text-base">{zoomBanner.title}</p>}
+                  {zoomBanner.subtitle && <p className="text-white/80 text-xs mt-0.5">{zoomBanner.subtitle}</p>}
                 </div>
-              </div>
+              )}
             </div>
-          )}
-        </section>
+          </div>
+        )}
 
         {/* Información del Negocio */}
         <section className="glass-card-light rounded-3xl p-5">
