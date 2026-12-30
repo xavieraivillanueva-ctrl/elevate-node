@@ -4,7 +4,9 @@ import App from './App'
 import { installChunkRecoveryListeners } from './lib/chunkRecovery'
 import { installGlobalErrorReporter } from './lib/elevateTelemetry'
 import { AppErrorBoundary } from './components/AppErrorBoundary'
+import { applyB2CTheme, getStoredB2CTheme } from './data/b2cThemes'
 
+applyB2CTheme(getStoredB2CTheme(), false)
 installChunkRecoveryListeners()
 installGlobalErrorReporter('b2c')
 

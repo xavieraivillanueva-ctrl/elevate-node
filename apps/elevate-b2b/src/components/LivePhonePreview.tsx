@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import {
   MapPin, Clock, Wifi, Battery, Crown, Calendar, Tag, Navigation,
-  ChevronLeft, ChevronRight, Star, RefreshCw, ExternalLink, Smartphone, Globe,
+  ChevronLeft, ChevronRight, Star, RefreshCw, ExternalLink, Smartphone, Globe, Pause,
 } from 'lucide-react'
 import { ElevateLogo } from './ElevateLogo'
 import { CategoryIcon } from './CategoryIcon'
@@ -143,15 +143,17 @@ export const LivePhonePreview: React.FC<LivePhonePreviewProps> = ({
     }
   }, [activeBannerFocusId, banners])
 
-  // Unified carousel timing: 10s on Portada (slide 0), 3s per flyer (slides 1..N)
+  const [previewCarouselPaused, setPreviewCarouselPaused] = useState(false)
+
+  // Unified carousel timing: 10s on Portada (slide 0), 5s per flyer (slides 1..N)
   useEffect(() => {
-    if (!isActive || previewMode !== 'draft' || totalSlides <= 1 || activeBannerFocusId) return
-    const delayMs = safeSlideIdx === 0 ? 10000 : 3000
+    if (!isActive || previewMode !== 'draft' || totalSlides <= 1 || activeBannerFocusId || previewCarouselPaused) return
+    const delayMs = safeSlideIdx === 0 ? 10000 : 5000
     const timer = window.setTimeout(() => {
       setBannerIdx(prev => (prev + 1) % totalSlides)
     }, delayMs)
     return () => window.clearTimeout(timer)
-  }, [isActive, previewMode, safeSlideIdx, totalSlides, activeBannerFocusId])
+  }, [isActive, previewMode, safeSlideIdx, totalSlides, activeBannerFocusId, previewCarouselPaused])
 
   const activeServices = services.filter(s => s.isActive !== false)
   const retouchModuleEnabled = business.retouchCyclesEnabled !== false
@@ -320,22 +322,35 @@ export const LivePhonePreview: React.FC<LivePhonePreviewProps> = ({
             </header>
 
             <div className="p-3.5 space-y-3.5 pb-8">
-              {/* Carrusel Unificado: Portada Principal (10s) → Flyers (3s c/u) → Portada (10s) */}
+              {/* Carrusel Unificado: Portada Principal (10s) → Flyers (5s c/u) → Portada (10s) · Toca para pausar */}
               <section className="rounded-3xl overflow-hidden shadow-md border border-white/80 bg-white">
-                <div className="relative">
+                <div
+                  className="relative cursor-pointer"
+                  onClick={() => {
+                    if (totalSlides > 1) setPreviewCarouselPaused(prev => !prev)
+                  }}
+                >
+                  {totalSlides > 1 && previewCarouselPaused && (
+                    <span className="absolute top-2.5 left-2.5 z-20 px-2 py-0.5 rounded-full bg-black/65 text-white text-[9px] font-semibold flex items-center gap-1">
+                      <Pause className="w-2.5 h-2.5 text-[#F4D584]" /> Pausado
+                    </span>
+                  )}
                   {safeSlideIdx === 0 || !activeBanner ? (
                     <div
-                      className="relative h-56 flex flex-col justify-end p-4"
+                      className="relative h-56 flex flex-col justify-end p-4 overflow-hidden"
                       style={{ backgroundColor: primaryCol, color: primaryTextCol }}
                     >
+                      {business.bannerUrl && business.bannerMediaType !== 'video' && (
+                        <img src={business.bannerUrl} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover scale-110 blur-2xl opacity-45 pointer-events-none" />
+                      )}
                       {business.bannerUrl && (
                         business.bannerMediaType === 'video' ? (
-                          <video src={business.bannerUrl} autoPlay muted loop playsInline controls={false} className="absolute inset-0 w-full h-full object-cover object-center opacity-100" />
+                          <video src={business.bannerUrl} autoPlay muted loop playsInline controls={false} className="absolute inset-0 w-full h-full object-contain object-center opacity-100" />
                         ) : (
-                          <img src={business.bannerUrl} alt={business.name} className="absolute inset-0 w-full h-full object-cover object-center opacity-100" />
+                          <img src={business.bannerUrl} alt={business.name} className="absolute inset-0 w-full h-full object-contain object-center opacity-100" />
                         )
                       )}
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent pointer-events-none" />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent pointer-events-none" />
                       <div className="relative z-10 flex items-end gap-3">
                         {business.logoUrl ? (
                           <img src={business.logoUrl} alt={business.name} className="w-11 h-11 rounded-2xl object-cover bg-white/95 p-0.5 shadow-md shrink-0" />

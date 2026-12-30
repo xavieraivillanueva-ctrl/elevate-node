@@ -1,7 +1,7 @@
 ﻿import React, { useState, useEffect, useRef } from 'react'
 import {
   User, Mail, Phone, Camera, Bell, BellOff, Smartphone,
-  LogOut, Loader2, Download, LogIn, Check, Copy, Hash, Crop
+  LogOut, Loader2, Download, LogIn, Check, Copy, Hash, Crop, Palette
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { ElevateLogo } from '../components/ElevateLogo'
@@ -9,6 +9,13 @@ import { IOSPushGuide } from '../components/IOSPushGuide'
 import { ImageCropEditorModal } from '../components/ImageCropEditorModal'
 import { useIOSInstallState } from '../hooks/useIOSInstallState'
 import { translateUserError } from '../lib/uiUtils'
+import {
+  B2C_THEMES,
+  applyB2CTheme,
+  getStoredB2CTheme,
+  isValidB2CTheme,
+  type B2CThemeId,
+} from '../data/b2cThemes'
 import {
   getClientPushStatus,
   subscribeClientWebPush,
@@ -55,6 +62,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [pushStatus, setPushStatus] = useState<ClientPushStatus>(() => getClientPushStatus())
   const [pushBusy, setPushBusy] = useState(false)
   const [pushMsg, setPushMsg] = useState<string | null>(null)
+  const [activeTheme, setActiveTheme] = useState<B2CThemeId>(() => getStoredB2CTheme())
+  const [themeSavedMsg, setThemeSavedMsg] = useState(false)
   const [showIOSGuideModal, setShowIOSGuideModal] = useState(false)
   const iosState = useIOSInstallState('elevate_b2c_ios_pwa_dismissed')
   const [clientFolios, setClientFolios] = useState<Array<{
@@ -86,6 +95,10 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       else if (meta.name) setFullName(meta.name)
       if (meta.phone) setPhone(meta.phone)
       if (meta.avatar_url || meta.picture) setAvatarUrl(meta.avatar_url || meta.picture)
+      if (isValidB2CTheme(meta.app_theme)) {
+        setActiveTheme(meta.app_theme)
+        applyB2CTheme(meta.app_theme, true)
+      }
     })
 
     const syncPrompt = () => setInstallPrompt((window as any).__elevateInstallPrompt || null)
@@ -219,6 +232,20 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     }
   }
 
+  const handleSelectTheme = async (themeId: B2CThemeId) => {
+    setActiveTheme(themeId)
+    applyB2CTheme(themeId, true)
+    setThemeSavedMsg(true)
+    setTimeout(() => setThemeSavedMsg(false), 2200)
+    if (userId) {
+      try {
+        await supabase.auth.updateUser({ data: { app_theme: themeId } })
+      } catch {
+        // Local theme already persisted
+      }
+    }
+  }
+
   const handleSignOut = async () => {
     await supabase.auth.signOut()
     if (onRequestLogin) {
@@ -335,6 +362,58 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             </div>
           </div>
         )}
+
+        {/* Apariencia de la app (10 temas) */}
+        <div className="glass-card-light rounded-3xl p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Palette className="w-4 h-4 text-[#C89624]" />
+              <div>
+                <h3 className="text-sm font-bold text-[#0A1628] leading-tight">Apariencia de la app (10 temas)</h3>
+                <p className="text-[11px] text-[#5C6D85]">Elige tu estilo favorito; cambia al instante.</p>
+              </div>
+            </div>
+            {themeSavedMsg && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <Check className="w-3 h-3" /> Guardado
+              </span>
+            )}
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+            {B2C_THEMES.map(theme => {
+              const isActive = activeTheme === theme.id
+              const p = theme.preview
+              return (
+                <button
+                  key={theme.id}
+                  type="button"
+                  data-preserve-theme
+                  onClick={() => void handleSelectTheme(theme.id)}
+                  className="flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-xl border transition cursor-pointer hover:-translate-y-0.5"
+                  style={{
+                    backgroundColor: p.card,
+                    borderColor: isActive ? p.accent : 'rgba(148,163,184,0.28)',
+                    boxShadow: isActive ? `0 0 0 1px ${p.accent}` : 'none',
+                  }}
+                >
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="flex items-center -space-x-1 shrink-0">
+                      <span className="w-3 h-3 rounded-full border border-white/40" style={{ backgroundColor: p.bg }} />
+                      <span className="w-3 h-3 rounded-full border border-white/40" style={{ backgroundColor: p.accent }} />
+                      <span className="w-3 h-3 rounded-full border border-white/40" style={{ backgroundColor: p.accentHi }} />
+                    </span>
+                    <span className="text-[11px] font-bold truncate" style={{ color: p.text }}>
+                      {theme.name}
+                    </span>
+                  </div>
+                  {isActive && (
+                    <Check className="w-3.5 h-3.5 shrink-0" style={{ color: p.accent }} />
+                  )}
+                </button>
+              )
+            })}
+          </div>
+        </div>
 
         {/* Sub-pestañas (Tarjetas guardadas y Saldo suspendidos por privacidad/cumplimiento) */}
         <div className="grid grid-cols-2 gap-1.5 glass-card-light p-1.5 rounded-2xl">

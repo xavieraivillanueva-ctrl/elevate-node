@@ -46,7 +46,7 @@ export function useLiveBusinesses() {
         `)
         .eq('is_open', true)
         .is('archived_at', null)
-        .order('created_at', { ascending: false })
+        .order('name', { ascending: true })
 
       if (error || !data) {
         setBusinesses([])
@@ -111,6 +111,10 @@ export function useLiveBusinesses() {
           staff,
         }
       })
+
+      mapped.sort((a, b) =>
+        (a.name || '').localeCompare(b.name || '', 'es', { sensitivity: 'base' })
+      )
 
       setBusinesses(mapped)
     } catch {

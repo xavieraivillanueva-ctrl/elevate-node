@@ -4,7 +4,7 @@ import {
   Loader2, Crown, BellRing, CreditCard, Store, AlertTriangle, Copy,
   Lock, ShieldCheck, Tag, Landmark, Upload, CheckCircle2, Info,
   Download, Settings2, LayoutGrid, List, Maximize2, Images, Users,
-  SlidersHorizontal, RotateCcw, X, Camera, Gift
+  SlidersHorizontal, RotateCcw, X, Camera, Gift, Pause, Play
 } from 'lucide-react'
 import { ElevateLogo } from '../components/ElevateLogo'
 import { CategoryIcon } from '../components/CategoryIcon'
@@ -346,11 +346,14 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   const [selectedDirectPromoId, setSelectedDirectPromoId] = useState<string | null>(null)
   const [referralCodeInput, setReferralCodeInput] = useState('')
   const [claimedReferrerBanner, setClaimedReferrerBanner] = useState<string | null>(null)
+  const [carouselLockedPaused, setCarouselLockedPaused] = useState(false)
+  const isCarouselFrozen = carouselPaused || carouselLockedPaused
   const bannerScrollRef = useRef<HTMLDivElement>(null)
   const heroTotalSlides = 1 + biz.banners.length
 
   useEffect(() => {
     setBannerIdx(0)
+    setCarouselLockedPaused(false)
     const el = bannerScrollRef.current
     if (el) el.scrollTo({ left: 0, behavior: 'auto' })
   }, [biz.id])
@@ -366,13 +369,13 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   }
 
   useEffect(() => {
-    if (step !== 'home' || heroTotalSlides <= 1 || showWelcomeSplash || Boolean(zoomBanner) || carouselPaused) return
-    const delayMs = bannerIdx === 0 ? 10000 : 3000
+    if (step !== 'home' || heroTotalSlides <= 1 || showWelcomeSplash || Boolean(zoomBanner) || isCarouselFrozen) return
+    const delayMs = bannerIdx === 0 ? 10000 : 5000
     const timer = window.setTimeout(() => {
       goToBanner(bannerIdx + 1)
     }, delayMs)
     return () => window.clearTimeout(timer)
-  }, [step, heroTotalSlides, bannerIdx, showWelcomeSplash, zoomBanner, carouselPaused])
+  }, [step, heroTotalSlides, bannerIdx, showWelcomeSplash, zoomBanner, isCarouselFrozen])
 
   const [homeTab, setHomeTab] = useState<'servicios' | 'promociones'>(() => {
     try {
@@ -3483,7 +3486,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
       </header>
 
       <main className="flex-1 max-w-3xl mx-auto w-full px-4 sm:px-6 pt-4 pb-32 space-y-5">
-        {/* Carrusel Unificado: Portada Principal (10s) → Flyers (3s c/u) → Portada (10s) */}
+        {/* Carrusel Unificado: Portada Principal (10s) → Flyers (5s c/u) → Portada (10s) · Toca para pausar */}
         <section className="cinema-hero-stage overflow-hidden bg-white/95">
           <div
             className="relative group"
@@ -3492,6 +3495,20 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
             onTouchStart={() => setCarouselPaused(true)}
             onTouchEnd={() => setCarouselPaused(false)}
           >
+            {heroTotalSlides > 1 && carouselLockedPaused && (
+              <button
+                type="button"
+                onClick={e => {
+                  e.stopPropagation()
+                  setCarouselLockedPaused(false)
+                }}
+                className="absolute top-3 left-3 z-20 px-2.5 py-1 rounded-full bg-black/65 hover:bg-black/80 backdrop-blur-md text-white text-[11px] font-semibold flex items-center gap-1.5 shadow-md cursor-pointer transition"
+              >
+                <Pause className="w-3 h-3 text-[#F4D584]" />
+                <span>Pausado · Toca para seguir</span>
+                <Play className="w-3 h-3 text-[#F4D584]" />
+              </button>
+            )}
             <div
               ref={bannerScrollRef}
               onScroll={e => {
@@ -3506,11 +3523,22 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
               }}
               className="flex overflow-x-auto scrollbar-none snap-x snap-mandatory scroll-smooth"
             >
-              {/* Slide 0: Portada Principal */}
+              {/* Slide 0: Portada Principal (sin zoom recortado: imagen completa object-contain + fondo ambiente) */}
               <div
-                className="snap-start shrink-0 w-full relative h-[300px] sm:h-[380px] flex flex-col justify-end p-5 sm:p-6 overflow-hidden"
+                onClick={() => {
+                  if (heroTotalSlides > 1) setCarouselLockedPaused(prev => !prev)
+                }}
+                className={`snap-start shrink-0 w-full relative h-[300px] sm:h-[380px] flex flex-col justify-end p-5 sm:p-6 overflow-hidden ${heroTotalSlides > 1 ? 'cursor-pointer' : ''}`}
                 style={{ backgroundColor: primaryCol, color: primaryTextCol }}
               >
+                {biz.bannerUrl && biz.bannerMediaType !== 'video' && (
+                  <img
+                    src={biz.bannerUrl}
+                    alt=""
+                    aria-hidden="true"
+                    className="absolute inset-0 w-full h-full object-cover scale-110 blur-2xl opacity-45 pointer-events-none"
+                  />
+                )}
                 {biz.bannerUrl && (
                   biz.bannerMediaType === 'video' ? (
                     <video
@@ -3520,17 +3548,17 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                       loop
                       playsInline
                       preload="metadata"
-                      className="absolute inset-0 w-full h-full object-cover object-center opacity-100"
+                      className="absolute inset-0 w-full h-full object-contain object-center opacity-100"
                     />
                   ) : (
                     <img
                       src={biz.bannerUrl}
                       alt={biz.name}
-                      className="absolute inset-0 w-full h-full object-cover object-center opacity-100"
+                      className="absolute inset-0 w-full h-full object-contain object-center opacity-100"
                     />
                   )
                 )}
-                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent pointer-events-none" />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent pointer-events-none" />
                 <div className="relative z-10 flex items-end gap-3.5">
                   {biz.logoUrl ? (
                     <img src={biz.logoUrl} alt={biz.name} className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl object-cover bg-white/95 p-0.5 shadow-md shrink-0" />
@@ -3549,8 +3577,8 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                 </div>
               </div>
 
-              {/* Slides 1..N: Flyers del Carrusel (clic para hacer válida la promoción) */}
-              {biz.banners.map((banner, bIdx) => {
+              {/* Slides 1..N: Flyers del Carrusel (toca la imagen para pausar/reanudar; botón inferior activa promoción) */}
+              {biz.banners.map((banner) => {
                 const mediaUrl = banner.imageUrl || biz.bannerUrl
                 const isVideo = banner.mediaType === 'video' || (!banner.imageUrl && biz.bannerMediaType === 'video')
                 return (
@@ -3558,7 +3586,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                     key={banner.id}
                     className="snap-start shrink-0 w-full relative h-[300px] sm:h-[380px] overflow-hidden flex items-center justify-center cursor-pointer"
                     style={{ backgroundColor: primaryCol }}
-                    onClick={() => handleActivateCarouselBanner(banner, bIdx)}
+                    onClick={() => setCarouselLockedPaused(prev => !prev)}
                   >
                     {mediaUrl && !isVideo && (
                       <img
@@ -3630,15 +3658,15 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                   <ChevronRight className="w-4 h-4" />
                 </button>
 
-                {/* Barra sutil de progreso (10s portada / 3s cada flyer) */}
+                {/* Barra sutil de progreso (10s portada / 5s cada flyer) */}
                 <div className="h-[2.5px] w-full bg-[#0A1628]/8 overflow-hidden">
-                  {step === 'home' && !showWelcomeSplash && !zoomBanner && !carouselPaused ? (
+                  {step === 'home' && !showWelcomeSplash && !zoomBanner && !isCarouselFrozen ? (
                     <div
                       key={`hero-prog-${bannerIdx}-${heroTotalSlides}`}
                       className="h-full"
                       style={{
                         background: `linear-gradient(90deg, ${primaryCol}, ${accentCol})`,
-                        animation: `splashBarFill ${bannerIdx === 0 ? 10 : 3}s linear forwards`,
+                        animation: `splashBarFill ${bannerIdx === 0 ? 10 : 5}s linear forwards`,
                       }}
                     />
                   ) : (
@@ -3652,7 +3680,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                 {/* Pie limpio para el flyer activo (sin tapar la imagen) */}
                 {bannerIdx > 0 && (() => {
                   const activeFlyer = biz.banners[bannerIdx - 1]
-                  if (!activeFlyer || !(activeFlyer.tag || activeFlyer.title || activeFlyer.subtitle || activeFlyer.price)) {
+                  if (!activeFlyer) {
                     return null
                   }
                   return (
