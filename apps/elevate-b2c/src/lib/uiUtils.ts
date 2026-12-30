@@ -42,8 +42,17 @@ export function translateUserError(raw?: string | null, fallback = 'No pudimos c
   if (msg.includes('card_declined') || msg.includes('insufficient_funds')) {
     return 'Tu tarjeta fue rechazada. Verifica los datos o intenta con otro método de pago.'
   }
-  if (msg.includes('row-level security') || msg.includes('permission denied') || msg.includes('jwt')) {
-    return 'Tu sesión expiró o no tiene permiso para esta acción.'
+  if (
+    msg.includes('jwt') ||
+    msg.includes('pgrst301') ||
+    msg.includes('pgrst303') ||
+    msg.includes('invalid claim') ||
+    msg.includes('not authenticated')
+  ) {
+    return 'Tu sesión expiró o se está reconectando. Recarga la página o inicia sesión nuevamente.'
+  }
+  if (msg.includes('row-level security') || msg.includes('permission denied')) {
+    return 'No tienes permiso para realizar esta acción.'
   }
   if (msg.includes('database error') || msg.includes('relation') || msg.includes('column') || msg.includes('postgrest') || msg.includes('stripe')) {
     return fallback

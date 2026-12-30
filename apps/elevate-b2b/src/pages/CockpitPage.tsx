@@ -212,6 +212,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     linkedBusinesses,
     selectBusiness,
     needsSetup,
+    sessionExpired,
     createInitialBusiness,
     acceptLegalTerms,
     upgradeToPro,
@@ -235,6 +236,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     updateBannerUrl,
     updateStorefrontConfig,
     updateAutoReturnReminders,
+    refetch: refetchConfig,
   } = useBusinessConfig(undefined, { isDemoMode })
 
   const isBusinessOpen = business ? business.isOpen : false
@@ -1176,8 +1178,59 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     )
   }
 
-  // Real authenticated user without linked business yet
-  if (!isDemoMode && (needsSetup || !business)) {
+  // Real authenticated user whose business could NOT be loaded due to expired JWT / transient network error
+  // (NEVER show "Vincula tu primer negocio" for an error — only when needsSetup is explicitly confirmed true)
+  if (!isDemoMode && !business && !needsSetup) {
+    return (
+      <div className="min-h-screen obsidian-bg flex flex-col items-center justify-center px-4 py-10">
+        <div className="mb-6">
+          <ElevateLogo variant="dark" size="md" showTagline tagline="RECONECTANDO TU PANEL" />
+        </div>
+        <div className="w-full max-w-md glass-card rounded-3xl p-6 sm:p-8 space-y-5 text-center">
+          <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-400/35 text-amber-300 flex items-center justify-center mx-auto">
+            <AlertTriangle className="w-6 h-6" />
+          </div>
+          <div className="space-y-1.5">
+            <h1 className="text-xl font-bold text-white">
+              {sessionExpired ? 'Tu sesión expiró' : 'Reconectando con tu negocio'}
+            </h1>
+            <p className="text-xs text-[#9AA3B8] leading-relaxed">
+              {sessionExpired
+                ? 'Por seguridad cerramos tu sesión tras inactividad. Vuelve a iniciar sesión para entrar directo a tu panel.'
+                : (configError || 'Hubo una interrupción momentánea de conexión o actualización. Tu negocio sigue seguro.')}
+            </p>
+          </div>
+          <div className="space-y-2.5 pt-1">
+            {!sessionExpired && (
+              <button
+                type="button"
+                onClick={() => void refetchConfig()}
+                className="w-full py-3.5 rounded-xl btn-gold text-xs uppercase tracking-wider cursor-pointer"
+              >
+                Reintentar conexión
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={async () => {
+                try { await supabase.auth.signOut() } catch {}
+              }}
+              className={`w-full py-3.5 rounded-xl text-xs uppercase tracking-wider cursor-pointer transition ${
+                sessionExpired
+                  ? 'btn-gold'
+                  : 'glass-subcard text-[#E8EDF5] hover:border-white/30'
+              }`}
+            >
+              Volver a iniciar sesión
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // Real authenticated user confirmed without any linked business yet
+  if (!isDemoMode && needsSetup && !business) {
     const selectedSetupVertical = getVerticalPersonality(setupVerticalKey, setupVerticalKey)
     const isAssistedPilotVertical = selectedSetupVertical.availability === 'assisted_pilot'
     return (

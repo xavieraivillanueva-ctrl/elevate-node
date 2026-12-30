@@ -39,7 +39,16 @@ export function translateUserError(raw?: string | null, fallback = 'Ocurrió un 
   if (msg.includes('network') || msg.includes('failed to fetch')) {
     return 'Sin conexión estable. Verifica tu internet e intenta otra vez.'
   }
-  if (msg.includes('row-level security') || msg.includes('permission denied') || msg.includes('jwt') || msg.includes('42501')) {
+  if (
+    msg.includes('jwt') ||
+    msg.includes('pgrst301') ||
+    msg.includes('pgrst303') ||
+    msg.includes('invalid claim') ||
+    msg.includes('not authenticated')
+  ) {
+    return 'Tu sesión expiró o se está reconectando. Toca "Reintentar" o inicia sesión nuevamente.'
+  }
+  if (msg.includes('row-level security') || msg.includes('permission denied') || msg.includes('42501')) {
     return 'No tienes permiso para realizar esta acción en este negocio.'
   }
   if (msg.includes('duplicate key') || msg.includes('unique constraint')) {

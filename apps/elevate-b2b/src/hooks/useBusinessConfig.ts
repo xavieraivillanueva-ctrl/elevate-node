@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { supabase } from '../lib/supabase'
 import { DEFAULT_WORKING_HOURS, getDefaultVerticalModules, type BusinessModulesEnabled, type BusinessUiLabels, type DepositType, type MediaType, type PlanTier, type VerticalKey, type VerticalModulesConfig, type WorkingHours } from '../types'
 import { getVerticalPersonality } from '../data/verticalPersonalities'
@@ -179,15 +179,38 @@ function mapRowToBusinessConfig(data: any): BusinessConfig {
   }
 }
 
+const LINKED_BIZ_CACHE_PREFIX = 'elevate_b2b_has_linked_biz_'
+
+function isAuthOrJwtError(err: any): boolean {
+  const msg = String(err?.message || err?.error_description || err || '').toLowerCase()
+  const code = String(err?.code || err?.status || '').toLowerCase()
+  return (
+    code === 'pgrst301' ||
+    code === 'pgrst303' ||
+    code === '401' ||
+    msg.includes('jwt') ||
+    msg.includes('expired') ||
+    msg.includes('pgrst301') ||
+    msg.includes('pgrst303') ||
+    msg.includes('invalid claim') ||
+    msg.includes('not authenticated') ||
+    msg.includes('session_not_found')
+  )
+}
+
 export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: boolean }) {
   const isDemoMode = Boolean(options?.isDemoMode)
   const [business, setBusiness] = useState<BusinessConfig | null>(() => (isDemoMode ? DEMO_BUSINESS : null))
   const [linkedBusinesses, setLinkedBusinesses] = useState<BusinessConfig[]>(() => (isDemoMode ? [DEMO_BUSINESS] : []))
   const [selectedBusinessId, setSelectedBusinessId] = useState<string | undefined>(businessId)
   const [needsSetup, setNeedsSetup] = useState(false)
+  const [sessionExpired, setSessionExpired] = useState(false)
   const [loading, setLoading] = useState(!isDemoMode)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const businessRef = useRef<BusinessConfig | null>(business)
+  businessRef.current = business
+  const lastUserIdRef = useRef<string | null>(null)
 
   const demoGuard = () => {
     if (!isDemoMode) return false
@@ -195,45 +218,80 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
     return true
   }
 
-  const fetchConfig = useCallback(async (overrideId?: string) => {
+  const fetchConfig = useCallback(async (overrideId?: string, attempt = 0): Promise<void> => {
     if (isDemoMode) {
       setBusiness(DEMO_BUSINESS)
       setLinkedBusinesses([DEMO_BUSINESS])
       setNeedsSetup(false)
+      setSessionExpired(false)
       setLoading(false)
       setError(null)
       return
     }
 
-    setLoading(true)
-    setError(null)
-    setNeedsSetup(false)
+    if (attempt === 0) {
+      setLoading(true)
+      setError(null)
+      setSessionExpired(false)
+    }
 
     try {
-      const { data: userData } = await supabase.auth.getUser()
-      const userId = userData?.user?.id
+      let { data: sessionData } = await supabase.auth.getSession()
+      let currentSession = sessionData?.session || null
 
+      // Auto-refresh proactively if token is expired or within 60s of expiring
+      if (currentSession?.expires_at && currentSession.expires_at * 1000 <= Date.now() + 60_000) {
+        try {
+          const { data: refData, error: refErr } = await supabase.auth.refreshSession()
+          if (!refErr && refData?.session) {
+            currentSession = refData.session
+          } else if (refErr && isAuthOrJwtError(refErr)) {
+            setSessionExpired(true)
+            setNeedsSetup(false)
+            setError('Tu sesión expiró por inactividad. Vuelve a iniciar sesión para entrar a tu negocio.')
+            return
+          }
+        } catch {
+          // Offline during refresh; let subsequent call surface network error cleanly
+        }
+      }
+
+      const userId = currentSession?.user?.id
       if (!userId) {
-        setBusiness(null)
-        setLinkedBusinesses([])
-        setLoading(false)
+        // Double-check with server only if session cache is empty
+        const { data: userData, error: userErr } = await supabase.auth.getUser()
+        if (userErr || !userData?.user?.id) {
+          if (userErr && isAuthOrJwtError(userErr)) {
+            setSessionExpired(true)
+            setError('Tu sesión expiró por inactividad. Vuelve a iniciar sesión para entrar a tu negocio.')
+          }
+          setNeedsSetup(false)
+          return
+        }
+      }
+
+      const resolvedUserId = userId || (await supabase.auth.getUser()).data?.user?.id
+      if (!resolvedUserId) {
+        setNeedsSetup(false)
         return
       }
+      lastUserIdRef.current = resolvedUserId
 
       const { data: ownerRows, error: ownerError } = await supabase
         .from('business_owners')
         .select('business_id')
-        .eq('user_id', userId)
+        .eq('user_id', resolvedUserId)
 
       if (ownerError) throw ownerError
 
       const ownedIds = (ownerRows || []).map((r: any) => r.business_id).filter(Boolean)
 
       if (ownedIds.length === 0) {
+        // Never send a previously verified partner straight to onboarding on a suspicious empty read
         setBusiness(null)
         setLinkedBusinesses([])
         setNeedsSetup(true)
-        setLoading(false)
+        try { localStorage.removeItem(`${LINKED_BIZ_CACHE_PREFIX}${resolvedUserId}`) } catch {}
         return
       }
 
@@ -262,18 +320,71 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
         (urlSlug && mapped.find(b => (b.slug || '').toLowerCase() === urlSlug)) ||
         mapped[0] ||
         null
+
       setBusiness(chosen)
-      if (!chosen) setNeedsSetup(true)
+      setNeedsSetup(!chosen && ownedIds.length === 0)
+      setSessionExpired(false)
+      if (chosen) {
+        try { localStorage.setItem(`${LINKED_BIZ_CACHE_PREFIX}${resolvedUserId}`, chosen.id) } catch {}
+      }
     } catch (err: any) {
-      setError(translateUserError(err?.message, 'No pudimos cargar la información de tu negocio.'))
+      if (attempt === 0 && isAuthOrJwtError(err)) {
+        try {
+          const { data: refData, error: refErr } = await supabase.auth.refreshSession()
+          if (!refErr && refData?.session) {
+            await fetchConfig(overrideId, 1)
+            return
+          }
+          setSessionExpired(true)
+          setNeedsSetup(false)
+          setError('Tu sesión expiró por inactividad. Vuelve a iniciar sesión para entrar a tu negocio.')
+          return
+        } catch {
+          setSessionExpired(true)
+          setNeedsSetup(false)
+          setError('Tu sesión expiró por inactividad. Vuelve a iniciar sesión para entrar a tu negocio.')
+          return
+        }
+      }
+      // On any transient/network/server error: NEVER send the partner to onboarding
+      setNeedsSetup(false)
+      if (!businessRef.current) {
+        setError(translateUserError(err?.message, 'No pudimos cargar la información de tu negocio. Toca "Reintentar conexión".'))
+      }
     } finally {
-      setLoading(false)
+      if (attempt === 0) {
+        setLoading(false)
+      }
     }
   }, [isDemoMode, selectedBusinessId, businessId])
 
   useEffect(() => {
-    fetchConfig()
+    void fetchConfig()
   }, [fetchConfig])
+
+  // Auto-recover automatically when Supabase refreshes the JWT or signs back in
+  useEffect(() => {
+    if (isDemoMode) return
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT') {
+        if (lastUserIdRef.current) {
+          try { localStorage.removeItem(`${LINKED_BIZ_CACHE_PREFIX}${lastUserIdRef.current}`) } catch {}
+        }
+        setBusiness(null)
+        setLinkedBusinesses([])
+        setNeedsSetup(false)
+        setSessionExpired(false)
+        setError(null)
+        return
+      }
+      if ((event === 'TOKEN_REFRESHED' || event === 'SIGNED_IN') && !businessRef.current) {
+        void fetchConfig()
+      }
+    })
+    return () => subscription.unsubscribe()
+  }, [isDemoMode, fetchConfig])
 
   const selectBusiness = (id: string) => {
     setSelectedBusinessId(id)
@@ -1005,6 +1116,7 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
     linkedBusinesses,
     selectBusiness,
     needsSetup,
+    sessionExpired,
     createInitialBusiness,
     acceptLegalTerms,
     upgradeToPro,

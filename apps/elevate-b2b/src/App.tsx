@@ -99,14 +99,42 @@ export default function App() {
   const [authUrlError, setAuthUrlError] = useState<string>(() => consumeAuthUrlError() || '')
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session)
-      if (session) {
+    let active = true
+
+    const ensureFreshSession = async (currentSession: any) => {
+      if (!currentSession?.expires_at) return currentSession
+      const msLeft = currentSession.expires_at * 1000 - Date.now()
+      if (msLeft > 60_000) return currentSession
+      try {
+        const { data: refData, error: refErr } = await supabase.auth.refreshSession()
+        if (!refErr && refData?.session) return refData.session
+      } catch {
+        // Offline or transient refresh error: keep current session so UI can retry gracefully
+      }
+      return currentSession
+    }
+
+    supabase.auth.getSession().then(async ({ data: { session: initialSession } }) => {
+      const freshSession = await ensureFreshSession(initialSession)
+      if (!active) return
+      setSession(freshSession)
+      if (freshSession) {
         setIsDemoMode(false)
         setAuthUrlError('')
       }
       setLoading(false)
     })
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') return
+      supabase.auth.getSession().then(({ data: { session: cur } }) => {
+        if (!cur?.expires_at) return
+        if (cur.expires_at * 1000 - Date.now() <= 120_000) {
+          void supabase.auth.refreshSession().catch(() => {})
+        }
+      })
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
 
     const {
       data: { subscription },
@@ -128,7 +156,11 @@ export default function App() {
       }
     })
 
-    return () => subscription.unsubscribe()
+    return () => {
+      active = false
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      subscription.unsubscribe()
+    }
   }, [])
 
   const handleUpdateRecoveredPassword = async (e: React.FormEvent) => {
