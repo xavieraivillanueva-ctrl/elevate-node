@@ -6,6 +6,7 @@ import { translateUserError } from '../lib/uiUtils'
 import { Eye, EyeOff, Lock, Mail, ArrowRight, Building2, Check, Compass, ShieldCheck } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { LEGAL_VERSION_B2B } from '../lib/legalConstants'
+import { applyB2BTheme, isValidB2BTheme } from '../data/b2bThemes'
 import type { VerticalKey } from '../types'
 
 interface LoginPageProps {
@@ -66,6 +67,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
             subtitle: (data as any).subtitle || null,
             logoUrl: typeof theme.logo_url === 'string' && theme.logo_url.trim() ? theme.logo_url.trim() : null,
           })
+          if (isValidB2BTheme(theme.b2b_theme)) {
+            applyB2BTheme(theme.b2b_theme, false)
+          }
         })
     } catch {
       // ignore

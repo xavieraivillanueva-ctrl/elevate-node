@@ -457,19 +457,28 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   const avatarFileRefs = useRef<{ [key: string]: HTMLInputElement | null }>({})
   const [bannerSuccess, setBannerSuccess] = useState(false)
   const [logoSuccess, setLogoSuccess] = useState(false)
-  const [activeB2BTheme, setActiveB2BTheme] = useState<B2BThemeId>(() => getStoredB2BTheme())
+  const [activeB2BTheme, setActiveB2BTheme] = useState<B2BThemeId>(() =>
+    getStoredB2BTheme(isDemoMode ? 'demo' : business?.id)
+  )
   const [themeSavedMsg, setThemeSavedMsg] = useState(false)
 
   useEffect(() => {
-    if (business?.b2bTheme && isValidB2BTheme(business.b2bTheme)) {
+    const scopeId = isDemoMode ? 'demo' : business?.id
+    if (!scopeId) return
+    if (!isDemoMode && business?.b2bTheme && isValidB2BTheme(business.b2bTheme)) {
       setActiveB2BTheme(business.b2bTheme)
-      applyB2BTheme(business.b2bTheme, true)
+      applyB2BTheme(business.b2bTheme, { persistLocal: true, businessId: scopeId })
+    } else {
+      const scopedTheme = getStoredB2BTheme(scopeId)
+      setActiveB2BTheme(scopedTheme)
+      applyB2BTheme(scopedTheme, { persistLocal: true, businessId: scopeId })
     }
-  }, [business?.b2bTheme])
+  }, [business?.id, business?.b2bTheme, isDemoMode])
 
   const handleSelectB2BTheme = async (themeId: B2BThemeId) => {
+    const scopeId = isDemoMode ? 'demo' : business?.id
     setActiveB2BTheme(themeId)
-    applyB2BTheme(themeId, true)
+    applyB2BTheme(themeId, { persistLocal: Boolean(scopeId), businessId: scopeId })
     if (!isDemoMode && business?.id) {
       const ok = await updateStorefrontConfig({ b2bTheme: themeId })
       if (ok) {
@@ -4714,7 +4723,9 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   <Palette className="w-4 h-4 text-[#D8B25A]" />
                   <div>
                     <h3 className="text-sm font-bold text-white leading-tight">Apariencia del panel (10 temas)</h3>
-                    <p className="text-[11px] text-[#8B93A7]">Toca un tema para ver el cambio en tiempo real.</p>
+                    <p className="text-[11px] text-[#8B93A7]">
+                      Preferencia exclusiva de <strong className="text-[#E8EDF5]">{business?.name || 'este negocio'}</strong> — no afecta a otros socios.
+                    </p>
                   </div>
                 </div>
                 {themeSavedMsg && (

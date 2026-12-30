@@ -14,6 +14,7 @@ import {
   applyB2CTheme,
   getStoredB2CTheme,
   isValidB2CTheme,
+  resetB2CThemeForGuest,
   type B2CThemeId,
 } from '../data/b2cThemes'
 import {
@@ -62,8 +63,15 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [pushStatus, setPushStatus] = useState<ClientPushStatus>(() => getClientPushStatus())
   const [pushBusy, setPushBusy] = useState(false)
   const [pushMsg, setPushMsg] = useState<string | null>(null)
-  const [activeTheme, setActiveTheme] = useState<B2CThemeId>(() => getStoredB2CTheme())
+  const themeScope = userId || 'guest'
+  const [activeTheme, setActiveTheme] = useState<B2CThemeId>(() => getStoredB2CTheme(themeScope))
   const [themeSavedMsg, setThemeSavedMsg] = useState(false)
+
+  useEffect(() => {
+    const scoped = getStoredB2CTheme(themeScope)
+    setActiveTheme(scoped)
+    applyB2CTheme(scoped, { persistLocal: false, userId: themeScope })
+  }, [themeScope])
   const [showIOSGuideModal, setShowIOSGuideModal] = useState(false)
   const iosState = useIOSInstallState('elevate_b2c_ios_pwa_dismissed')
   const [clientFolios, setClientFolios] = useState<Array<{
@@ -96,8 +104,9 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       if (meta.phone) setPhone(meta.phone)
       if (meta.avatar_url || meta.picture) setAvatarUrl(meta.avatar_url || meta.picture)
       if (isValidB2CTheme(meta.app_theme)) {
+        const scope = session?.user?.id || 'guest'
         setActiveTheme(meta.app_theme)
-        applyB2CTheme(meta.app_theme, true)
+        applyB2CTheme(meta.app_theme, { persistLocal: true, userId: scope })
       }
     })
 
@@ -243,7 +252,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
   const handleSelectTheme = async (themeId: B2CThemeId) => {
     setActiveTheme(themeId)
-    applyB2CTheme(themeId, true)
+    applyB2CTheme(themeId, { persistLocal: true, userId: themeScope })
     setThemeSavedMsg(true)
     setTimeout(() => setThemeSavedMsg(false), 2200)
     if (userId) {
@@ -256,6 +265,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   }
 
   const handleSignOut = async () => {
+    resetB2CThemeForGuest()
     await supabase.auth.signOut()
     if (onRequestLogin) {
       onRequestLogin()

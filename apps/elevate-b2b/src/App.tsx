@@ -5,6 +5,7 @@ import { StaffMobilePortal, readStoredStaffSession } from './components/StaffMob
 import { supabase } from './lib/supabase'
 import { lazyWithRetry } from './lib/chunkRecovery'
 import { translateUserError, consumeAuthUrlError } from './lib/uiUtils'
+import { applyB2BTheme, getStoredB2BTheme, resetB2BThemeForLoggedOut } from './data/b2bThemes'
 
 const CockpitPage = lazyWithRetry(() => import('./pages/CockpitPage').then(m => ({ default: m.CockpitPage })))
 const LegalPage = lazyWithRetry(() => import('./pages/LegalPage').then(m => ({ default: m.LegalPage })))
@@ -203,6 +204,17 @@ export default function App() {
   }
 
   useEffect(() => {
+    if (loading) return
+    if (staffModeParams.active) {
+      applyB2BTheme(getStoredB2BTheme(staffModeParams.businessId), false)
+      return
+    }
+    if (!session && !isDemoMode) {
+      resetB2BThemeForLoggedOut()
+    }
+  }, [loading, session, isDemoMode, staffModeParams.active, staffModeParams.businessId])
+
+  useEffect(() => {
     const onPopState = () => setLegalDoc(getLegalDocFromUrl())
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
@@ -341,6 +353,7 @@ export default function App() {
           initialSection={initialSection}
           isDemoMode={isDemoMode && !session}
           onLogout={async () => {
+            resetB2BThemeForLoggedOut()
             writeStoredDemoMode(false)
             setIsDemoMode(false)
             setInitialSection('cockpit')

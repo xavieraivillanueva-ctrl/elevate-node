@@ -8,6 +8,12 @@ import { lazyWithRetry } from './lib/chunkRecovery'
 import { translateUserError, consumeAuthUrlError } from './lib/uiUtils'
 import { useIOSInstallState } from './hooks/useIOSInstallState'
 import { subscribeClientWebPush } from './lib/pushSubscription'
+import {
+  applyB2CTheme,
+  getStoredB2CTheme,
+  isValidB2CTheme,
+  resetB2CThemeForGuest,
+} from './data/b2cThemes'
 
 const BusinessPage = lazyWithRetry(() => import('./pages/BusinessPage').then(m => ({ default: m.BusinessPage })))
 const AppointmentsPage = lazyWithRetry(() => import('./pages/AppointmentsPage').then(m => ({ default: m.AppointmentsPage })))
@@ -394,6 +400,10 @@ export default function App() {
         try { localStorage.setItem('elevate_b2c_phone', metaPhone) } catch {}
       }
 
+      const metaTheme = sessionUser?.user_metadata?.app_theme
+      const nextTheme = isValidB2CTheme(metaTheme) ? metaTheme : getStoredB2CTheme(sessionUser.id)
+      applyB2CTheme(nextTheme, { persistLocal: true, userId: sessionUser.id })
+
       setUser({
         id: sessionUser.id,
         email: sessionUser.email || '',
@@ -428,6 +438,7 @@ export default function App() {
       if (session?.user) {
         applyAuthenticatedSession(session.user)
       } else if (currentBiz) {
+        resetB2CThemeForGuest()
         savePendingBiz(currentBiz)
         directBizRef.current = currentBiz
         selectedBizRef.current = currentBiz
@@ -436,6 +447,7 @@ export default function App() {
         setUser(null)
         setView('login')
       } else {
+        resetB2CThemeForGuest()
         setUser(prev => prev || { email: '', isGuest: true })
         setView(prev => (prev === 'login' ? 'login' : 'lobby'))
       }
@@ -459,6 +471,7 @@ export default function App() {
         }
         applyAuthenticatedSession(session.user)
       } else if (currentBiz) {
+        resetB2CThemeForGuest()
         savePendingBiz(currentBiz)
         directBizRef.current = currentBiz
         selectedBizRef.current = currentBiz
@@ -467,6 +480,7 @@ export default function App() {
         setUser(null)
         setView('login')
       } else {
+        resetB2CThemeForGuest()
         setUser(prev => prev || { email: '', isGuest: true })
         setView(prev => (prev === 'login' ? 'login' : 'lobby'))
       }

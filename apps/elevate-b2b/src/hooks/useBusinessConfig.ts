@@ -714,11 +714,13 @@ export function useBusinessConfig(businessId?: string, options?: { isDemoMode?: 
     if (demoGuard() || !business?.id) return false
     setSaving(true)
     try {
-      const { data: currentData } = await supabase
+      const { data: currentData, error: readError } = await supabase
         .from('businesses')
         .select('theme_config')
         .eq('id', business.id)
         .single()
+
+      if (readError) throw readError
 
       const updatedTheme = {
         ...(currentData?.theme_config || {}),

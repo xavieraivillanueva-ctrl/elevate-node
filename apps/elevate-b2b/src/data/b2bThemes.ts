@@ -25,6 +25,8 @@ export interface B2BThemePreset {
 
 export const DEFAULT_B2B_THEME: B2BThemeId = 'obsidian-gold'
 export const B2B_THEME_STORAGE_KEY = 'elevate_b2b_theme'
+export const B2B_THEME_STORAGE_PREFIX = 'elevate_b2b_theme_biz_'
+export const B2B_ACTIVE_BIZ_THEME_KEY = 'elevate_b2b_theme_active_biz'
 
 export const B2B_THEMES: B2BThemePreset[] = [
   {
@@ -99,28 +101,56 @@ export function getB2BThemePreset(themeId: B2BThemeId): B2BThemePreset {
   return B2B_THEMES.find(t => t.id === themeId) || B2B_THEMES[0]
 }
 
-export function getStoredB2BTheme(): B2BThemeId {
+export function getStoredB2BTheme(businessId?: string | null): B2BThemeId {
   if (typeof window === 'undefined') return DEFAULT_B2B_THEME
   try {
-    const raw = window.localStorage.getItem(B2B_THEME_STORAGE_KEY)
-    return isValidB2BTheme(raw) ? raw : DEFAULT_B2B_THEME
+    const cleanScope = typeof businessId === 'string' ? businessId.trim() : ''
+    if (cleanScope) {
+      const scoped = window.localStorage.getItem(`${B2B_THEME_STORAGE_PREFIX}${cleanScope}`)
+      return isValidB2BTheme(scoped) ? scoped : DEFAULT_B2B_THEME
+    }
+    const activeBizId = window.localStorage.getItem(B2B_ACTIVE_BIZ_THEME_KEY)
+    if (activeBizId) {
+      const scoped = window.localStorage.getItem(`${B2B_THEME_STORAGE_PREFIX}${activeBizId}`)
+      return isValidB2BTheme(scoped) ? scoped : DEFAULT_B2B_THEME
+    }
+    return DEFAULT_B2B_THEME
   } catch {
     return DEFAULT_B2B_THEME
   }
 }
 
-export function applyB2BTheme(themeId: B2BThemeId, persistLocal = true): void {
+export function applyB2BTheme(
+  themeId: B2BThemeId,
+  options: boolean | { persistLocal?: boolean; businessId?: string | null } = true,
+): void {
   const safeTheme = isValidB2BTheme(themeId) ? themeId : DEFAULT_B2B_THEME
   const preset = getB2BThemePreset(safeTheme)
   if (typeof document !== 'undefined') {
     document.documentElement.setAttribute('data-b2b-theme', safeTheme)
     document.documentElement.style.colorScheme = preset.mode
   }
-  if (persistLocal && typeof window !== 'undefined') {
+  const persistLocal = typeof options === 'boolean' ? options : Boolean(options?.persistLocal)
+  const businessId = typeof options === 'object' ? (options?.businessId || '').trim() : ''
+  if (persistLocal && businessId && typeof window !== 'undefined') {
     try {
-      window.localStorage.setItem(B2B_THEME_STORAGE_KEY, safeTheme)
+      window.localStorage.setItem(`${B2B_THEME_STORAGE_PREFIX}${businessId}`, safeTheme)
+      window.localStorage.setItem(B2B_ACTIVE_BIZ_THEME_KEY, businessId)
+      window.localStorage.removeItem(B2B_THEME_STORAGE_KEY)
     } catch {
       // Ignore storage quota or private mode restrictions
     }
   }
+}
+
+export function resetB2BThemeForLoggedOut(): void {
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.removeItem(B2B_ACTIVE_BIZ_THEME_KEY)
+      window.localStorage.removeItem(B2B_THEME_STORAGE_KEY)
+    } catch {
+      // ignore
+    }
+  }
+  applyB2BTheme(DEFAULT_B2B_THEME, false)
 }

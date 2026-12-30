@@ -25,6 +25,8 @@ export interface B2CThemePreset {
 
 export const DEFAULT_B2C_THEME: B2CThemeId = 'alabaster-studio'
 export const B2C_THEME_STORAGE_KEY = 'elevate_b2c_theme'
+export const B2C_THEME_STORAGE_PREFIX = 'elevate_b2c_theme_user_'
+export const B2C_ACTIVE_USER_THEME_KEY = 'elevate_b2c_theme_active_user'
 
 export const B2C_THEMES: B2CThemePreset[] = [
   {
@@ -99,17 +101,29 @@ export function getB2CThemePreset(themeId: B2CThemeId): B2CThemePreset {
   return B2C_THEMES.find(t => t.id === themeId) || B2C_THEMES[0]
 }
 
-export function getStoredB2CTheme(): B2CThemeId {
+export function getStoredB2CTheme(userId?: string | null): B2CThemeId {
   if (typeof window === 'undefined') return DEFAULT_B2C_THEME
   try {
-    const raw = window.localStorage.getItem(B2C_THEME_STORAGE_KEY)
-    return isValidB2CTheme(raw) ? raw : DEFAULT_B2C_THEME
+    const cleanScope = typeof userId === 'string' ? userId.trim() : ''
+    if (cleanScope) {
+      const scoped = window.localStorage.getItem(`${B2C_THEME_STORAGE_PREFIX}${cleanScope}`)
+      return isValidB2CTheme(scoped) ? scoped : DEFAULT_B2C_THEME
+    }
+    const activeUserId = window.localStorage.getItem(B2C_ACTIVE_USER_THEME_KEY)
+    if (activeUserId) {
+      const scoped = window.localStorage.getItem(`${B2C_THEME_STORAGE_PREFIX}${activeUserId}`)
+      return isValidB2CTheme(scoped) ? scoped : DEFAULT_B2C_THEME
+    }
+    return DEFAULT_B2C_THEME
   } catch {
     return DEFAULT_B2C_THEME
   }
 }
 
-export function applyB2CTheme(themeId: B2CThemeId, persistLocal = true): void {
+export function applyB2CTheme(
+  themeId: B2CThemeId,
+  options: boolean | { persistLocal?: boolean; userId?: string | null } = true,
+): void {
   const safeTheme = isValidB2CTheme(themeId) ? themeId : DEFAULT_B2C_THEME
   const preset = getB2CThemePreset(safeTheme)
   if (typeof document !== 'undefined') {
@@ -117,11 +131,27 @@ export function applyB2CTheme(themeId: B2CThemeId, persistLocal = true): void {
     document.documentElement.setAttribute('data-b2c-mode', preset.mode)
     document.documentElement.style.colorScheme = preset.mode
   }
-  if (persistLocal && typeof window !== 'undefined') {
+  const persistLocal = typeof options === 'boolean' ? options : Boolean(options?.persistLocal)
+  const userId = typeof options === 'object' ? (options?.userId || '').trim() : ''
+  if (persistLocal && userId && typeof window !== 'undefined') {
     try {
-      window.localStorage.setItem(B2C_THEME_STORAGE_KEY, safeTheme)
+      window.localStorage.setItem(`${B2C_THEME_STORAGE_PREFIX}${userId}`, safeTheme)
+      window.localStorage.setItem(B2C_ACTIVE_USER_THEME_KEY, userId)
+      window.localStorage.removeItem(B2C_THEME_STORAGE_KEY)
     } catch {
       // Ignore storage restrictions
     }
   }
+}
+
+export function resetB2CThemeForGuest(): void {
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.removeItem(B2C_ACTIVE_USER_THEME_KEY)
+      window.localStorage.removeItem(B2C_THEME_STORAGE_KEY)
+    } catch {
+      // ignore
+    }
+  }
+  applyB2CTheme(getStoredB2CTheme('guest'), false)
 }
