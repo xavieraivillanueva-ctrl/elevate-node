@@ -2310,41 +2310,79 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                     <div className="grid grid-cols-4 gap-2">
                       {timeSlots.map(slot => {
                         const active = selectedTime === slot.time
+                        const showLaser = slot.available && (slot.isRecommended || active)
+
+                        const slotBadge = slot.available && slot.isExtra ? (
+                          <span className={`text-[8px] font-bold uppercase tracking-wide ${active ? 'opacity-95' : 'text-amber-600'}`}>
+                            Extra
+                          </span>
+                        ) : slot.available && slot.isRecommended ? (
+                          <span
+                            className="text-[8px] font-extrabold uppercase tracking-wide"
+                            style={{ color: active ? primaryTextCol : 'var(--b2c-accent)' }}
+                          >
+                            {slot.recommendReason === 'ajuste_exacto' ? 'Exacto' : 'Ideal'}
+                          </span>
+                        ) : !slot.available && slot.reason ? (
+                          <span className="text-[8px] font-medium no-underline uppercase opacity-80">
+                            {slot.reason === 'sin_tiempo'
+                              ? 'No cabe'
+                              : slot.reason === 'bloqueado'
+                                ? 'Bloq.'
+                                : slot.reason === 'ocupado'
+                                  ? 'Ocup.'
+                                  : 'Pas.'}
+                          </span>
+                        ) : null
+
+                        if (showLaser) {
+                          return (
+                            <div
+                              key={slot.time}
+                              className={`fx-laser-slot ${active ? 'fx-laser-slot-selected' : ''}`}
+                            >
+                              <button
+                                onClick={() => setSelectedTime(slot.time)}
+                                style={active ? { backgroundColor: primaryCol, color: primaryTextCol } : undefined}
+                                className={`min-h-[48px] w-full py-2 px-1 text-xs font-bold transition flex flex-col items-center justify-center tabular-nums cursor-pointer ${
+                                  active ? 'shadow-sm' : 'fx-laser-slot-inner hover:opacity-95'
+                                }`}
+                              >
+                                <span>{slot.time}</span>
+                                {slotBadge}
+                              </button>
+                            </div>
+                          )
+                        }
+
                         return (
                           <button
                             key={slot.time}
                             disabled={!slot.available}
                             onClick={() => slot.available && setSelectedTime(slot.time)}
-                            style={active ? { backgroundColor: primaryCol, color: primaryTextCol, borderColor: primaryCol } : undefined}
-                            className={`py-2.5 px-1 rounded-xl text-xs font-semibold border transition flex flex-col items-center tabular-nums ${
+                            className={`min-h-[48px] py-2 px-1 rounded-xl text-xs font-semibold border transition flex flex-col items-center justify-center tabular-nums ${
                               !slot.available
                                 ? 'bg-slate-100 text-slate-300 border-transparent line-through cursor-not-allowed'
-                                : active
-                                  ? 'shadow-sm cursor-pointer'
-                                  : 'bg-white/80 text-[#0A1628] border-[#0A1628]/10 hover:border-[#0A1628]/35 cursor-pointer'
+                                : 'bg-white/80 text-[#0A1628] border-[#0A1628]/10 hover:border-[#0A1628]/35 cursor-pointer'
                             }`}
                           >
                             <span>{slot.time}</span>
-                            {slot.available && slot.isExtra && (
-                              <span className="text-[8px] font-bold uppercase tracking-wide text-amber-600">
-                                Extra
-                              </span>
-                            )}
-                            {!slot.available && slot.reason && (
-                              <span className="text-[8px] font-medium no-underline uppercase opacity-80">
-                                {slot.reason === 'sin_tiempo'
-                                  ? 'No cabe'
-                                  : slot.reason === 'bloqueado'
-                                    ? 'Bloq.'
-                                    : slot.reason === 'ocupado'
-                                      ? 'Ocup.'
-                                      : 'Pas.'}
-                              </span>
-                            )}
+                            {slotBadge}
                           </button>
                         )
                       })}
                     </div>
+                    {timeSlots.some(s => s.available && s.isRecommended) && (
+                      <p className="text-[11px] text-[#5C6D85] text-center leading-snug px-1 flex items-center justify-center gap-1.5">
+                        <span
+                          className="inline-block w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: 'var(--b2c-accent)', boxShadow: '0 0 8px var(--b2c-accent)' }}
+                        />
+                        <span>
+                          Los horarios con marco brillante (<strong className="text-[#0A1628]">Ideal</strong>) se ajustan mejor a la duración de tu servicio sin dejar huecos.
+                        </span>
+                      </p>
+                    )}
                     {timeSlots.some(s => s.reason === 'sin_tiempo') && (() => {
                       const mins = bookingMode === 'group' && !isMultiStaff && groupTotalDuration
                         ? Math.max(15, groupTotalDuration)

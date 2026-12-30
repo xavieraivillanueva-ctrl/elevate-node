@@ -10,6 +10,8 @@ export interface TimeSlotOption {
   available: boolean
   reason?: 'ocupado' | 'bloqueado' | 'sin_tiempo' | 'pasado'
   isExtra?: boolean
+  isRecommended?: boolean
+  recommendReason?: 'ajuste_exacto' | 'hueco_ideal' | 'mejor_horario'
 }
 
 function parseTimeToMinutes(hhmm: string): number {
@@ -242,6 +244,141 @@ export function useAvailability({
         }
 
         generated.push({ time: timeLabel, available: true, isExtra })
+      }
+    }
+
+    // 4. Detectar horarios óptimos ("Ideal" / "Exacto") según duración del servicio y huecos reales
+    const availableIndices: number[] = []
+    for (let i = 0; i < generated.length; i++) {
+      if (generated[i].available) availableIndices.push(i)
+    }
+
+    if (availableIndices.length > 0) {
+      const maxRec = availableIndices.length <= 2 ? 1 : availableIndices.length <= 5 ? 2 : 3
+      const obstacles = [...busyIntervals, ...blockedIntervals].sort((a, b) => a.start - b.start)
+      const minSpacing = Math.min(60, totalBlock)
+
+      type Candidate = {
+        idx: number
+        t: number
+        score: number
+        reason: 'ajuste_exacto' | 'hueco_ideal' | 'mejor_horario'
+      }
+
+      let chosen: Candidate[] = []
+
+      if (obstacles.length > 0) {
+        const scored: Candidate[] = []
+        for (const idx of availableIndices) {
+          const t = parseTimeToMinutes(generated[idx].time)
+          const slotEnd = t + totalBlock
+          const win = mergedWindows.find(w => t >= w.start && t + minWindowForEndCheck <= w.end)
+
+          let prevObs: { start: number; end: number } | undefined
+          let nextObs: { start: number; end: number } | undefined
+          for (const obs of obstacles) {
+            if (obs.end <= t) prevObs = obs
+            if (!nextObs && obs.start >= slotEnd) nextObs = obs
+          }
+
+          const gapBeforeObs = prevObs ? t - prevObs.end : Number.POSITIVE_INFINITY
+          const gapAfterObs = nextObs ? nextObs.start - slotEnd : Number.POSITIVE_INFINITY
+          const gapToClose = win ? win.end - slotEnd : Number.POSITIVE_INFINITY
+          const gapFromOpen = win ? t - win.start : Number.POSITIVE_INFINITY
+
+          let score = 0
+          let reason: 'ajuste_exacto' | 'hueco_ideal' | 'mejor_horario' = 'mejor_horario'
+
+          if (gapBeforeObs <= 30 && gapAfterObs <= 30) {
+            score += 150
+            reason = 'ajuste_exacto'
+          } else if (gapAfterObs <= 30) {
+            score += gapAfterObs <= 15 ? 110 : 95
+            reason = 'hueco_ideal'
+          } else if (gapBeforeObs <= 30) {
+            score += gapBeforeObs <= 15 ? 105 : 90
+            reason = 'hueco_ideal'
+          }
+
+          if (gapFromOpen === 0) {
+            score += 45
+          }
+          if (gapToClose >= 0 && gapToClose <= 30) {
+            score += 55
+            if (reason === 'mejor_horario') reason = 'hueco_ideal'
+          }
+
+          if (gapAfterObs > 30 && gapAfterObs < Math.min(totalBlock, 60)) {
+            score -= 35
+          }
+          if (gapBeforeObs > 30 && gapBeforeObs < Math.min(totalBlock, 60)) {
+            score -= 35
+          }
+
+          if (score >= 60) {
+            scored.push({ idx, t, score, reason })
+          }
+        }
+
+        scored.sort((a, b) => (b.score !== a.score ? b.score - a.score : a.t - b.t))
+
+        for (const cand of scored) {
+          if (chosen.length >= maxRec) break
+          if (scored.length > maxRec && chosen.some(c => Math.abs(c.t - cand.t) < minSpacing)) continue
+          chosen.push(cand)
+        }
+        if (chosen.length < maxRec) {
+          for (const cand of scored) {
+            if (chosen.length >= maxRec) break
+            if (!chosen.some(c => c.idx === cand.idx)) chosen.push(cand)
+          }
+        }
+      }
+
+      if (chosen.length === 0) {
+        const firstIdx = availableIndices[0]
+        const firstT = parseTimeToMinutes(generated[firstIdx].time)
+        const lastIdx = availableIndices[availableIndices.length - 1]
+        const lastT = parseTimeToMinutes(generated[lastIdx].time)
+        const stepMins = Math.max(60, Math.ceil(totalBlock / 30) * 30)
+
+        const pickClosest = (targetT: number, exclude: Set<number>): number | null => {
+          let bestIdx: number | null = null
+          let bestDiff = Number.POSITIVE_INFINITY
+          for (const idx of availableIndices) {
+            if (exclude.has(idx)) continue
+            const diff = Math.abs(parseTimeToMinutes(generated[idx].time) - targetT)
+            if (diff < bestDiff) {
+              bestDiff = diff
+              bestIdx = idx
+            }
+          }
+          return bestIdx
+        }
+
+        const picked = new Set<number>([firstIdx])
+        chosen.push({ idx: firstIdx, t: firstT, score: 1, reason: 'mejor_horario' })
+
+        if (maxRec >= 2) {
+          const midTarget = availableIndices.length > 2
+            ? Math.min(lastT - 30, Math.max(firstT + stepMins, Math.round((firstT + lastT) / 2)))
+            : lastT
+          const midIdx = pickClosest(midTarget, picked)
+          if (midIdx !== null) {
+            picked.add(midIdx)
+            chosen.push({ idx: midIdx, t: parseTimeToMinutes(generated[midIdx].time), score: 1, reason: 'mejor_horario' })
+          }
+        }
+
+        if (maxRec >= 3 && !picked.has(lastIdx)) {
+          picked.add(lastIdx)
+          chosen.push({ idx: lastIdx, t: lastT, score: 1, reason: 'mejor_horario' })
+        }
+      }
+
+      for (const c of chosen) {
+        generated[c.idx].isRecommended = true
+        generated[c.idx].recommendReason = c.reason
       }
     }
 

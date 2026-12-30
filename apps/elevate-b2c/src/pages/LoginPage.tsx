@@ -10,6 +10,7 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 
 interface LoginPageProps {
   onGuestLogin?: () => void
+  onBackToDirectory?: () => void
   initialError?: string
   targetBusinessSlug?: string | null
 }
@@ -24,6 +25,7 @@ interface BizPreview {
 
 export const LoginPage: React.FC<LoginPageProps> = ({
   onGuestLogin,
+  onBackToDirectory,
   initialError = '',
   targetBusinessSlug = null,
 }) => {
@@ -414,6 +416,16 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     >
                       <Compass className="w-3.5 h-3.5 text-[#C89624]" />
                       <span>Explorar negocios sin cuenta</span>
+                    </button>
+                  )}
+
+                  {targetBusinessSlug && onBackToDirectory && (
+                    <button
+                      type="button"
+                      onClick={onBackToDirectory}
+                      className="w-full py-2.5 rounded-xl bg-[#0A1628]/[0.04] hover:bg-[#0A1628]/[0.08] border border-[#0A1628]/10 text-[#132238] text-xs font-semibold flex items-center justify-center gap-2 transition cursor-pointer"
+                    >
+                      <span>← Volver al directorio de negocios</span>
                     </button>
                   )}
                 </div>

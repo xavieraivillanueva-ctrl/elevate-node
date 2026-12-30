@@ -331,6 +331,24 @@ export default function App() {
         }
         return
       }
+      if (snap.view === 'login' && !getDirectBusinessFromUrl()) {
+        savePendingBiz(null)
+        directBizRef.current = null
+        selectedBizRef.current = null
+        setDirectBiz(null)
+        setSelectedBiz(null)
+        isGuestRef.current = true
+        setUser({ email: '', isGuest: true })
+        setTab('inicio')
+        setView('lobby')
+        savePersistedNavState({ view: 'lobby', selectedBiz: null, tab: 'inicio', isGuest: true })
+        try {
+          window.history.replaceState({}, '', '/')
+        } catch {
+          // ignore
+        }
+        return
+      }
       if (snap.view === 'business' && businessStepBackRef.current && businessStepBackRef.current()) {
         return
       }
@@ -491,6 +509,24 @@ export default function App() {
     setTab('inicio')
     setView('lobby')
     savePersistedNavState({ view: 'lobby', selectedBiz: null, tab: 'inicio', isGuest: Boolean(user?.isGuest) })
+    try {
+      window.history.replaceState({}, '', '/')
+    } catch {
+      // ignore
+    }
+  }
+
+  const handleExitLoginToLobby = () => {
+    savePendingBiz(null)
+    directBizRef.current = null
+    selectedBizRef.current = null
+    setDirectBiz(null)
+    setSelectedBiz(null)
+    isGuestRef.current = true
+    setUser({ email: '', isGuest: true })
+    setTab('inicio')
+    setView('lobby')
+    savePersistedNavState({ view: 'lobby', selectedBiz: null, tab: 'inicio', isGuest: true })
     try {
       window.history.replaceState({}, '', '/')
     } catch {
@@ -709,6 +745,7 @@ export default function App() {
     return (
       <LoginPage
         onGuestLogin={handleGuestLogin}
+        onBackToDirectory={handleExitLoginToLobby}
         initialError={authUrlError}
         targetBusinessSlug={selectedBiz || directBiz || readPendingBiz()}
       />
@@ -799,7 +836,7 @@ export default function App() {
                       onClick={() => handleChangeTab(item.id)}
                       className={`relative z-10 flex flex-col items-center justify-center gap-1 py-2 rounded-xl transition-colors duration-200 cursor-pointer active:scale-95 ${
                         isActive
-                          ? 'text-[#F4D584]'
+                          ? 'b2c-dock-btn-active'
                           : 'text-[#5C6D85] hover:text-[#0A1628]'
                       }`}
                     >
