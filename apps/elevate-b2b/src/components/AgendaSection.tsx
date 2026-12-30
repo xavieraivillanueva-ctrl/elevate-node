@@ -1094,20 +1094,10 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                                 <span>Ver captura del depósito</span>
                               </button>
                             ) : (
-                              <div className="mt-1 space-y-1.5">
+                              <div className="mt-1">
                                 <p className="text-[11px] text-amber-200/85 leading-snug">
                                   La clienta apartó el espacio temporalmente {appt.speiHoldExpiresAt ? `(hasta ${new Date(appt.speiHoldExpiresAt).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })})` : '(60 min)'}, pero aún no sube su captura de transferencia.
                                 </p>
-                                {appt.manageToken && (
-                                  <button
-                                    type="button"
-                                    onClick={() => void copyPaymentLink(appt.manageToken)}
-                                    className="px-2.5 py-1 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] border border-amber-300/30 text-[11px] font-semibold text-amber-100 inline-flex items-center gap-1.5 cursor-pointer"
-                                  >
-                                    <Copy className="w-3 h-3 text-[#D8B25A]" />
-                                    <span>Copiar enlace para subir captura</span>
-                                  </button>
-                                )}
                               </div>
                             )}
                           </div>
