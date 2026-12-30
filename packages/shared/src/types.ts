@@ -130,6 +130,7 @@ export interface BusinessReviewItem {
   authorAvatarUrl?: string | null;
   rating: number;
   comment?: string | null;
+  photoUrl?: string | null;
   serviceId?: string | null;
   serviceName?: string | null;
   specialistId?: string | null;
@@ -299,6 +300,7 @@ export interface Promotion {
   mediaUrl?: string;
   mediaType: MediaType;
   validUntil?: string | null;
+  requiresIdVerification?: boolean;
   isActive: boolean;
   sortOrder: number;
   createdAt?: string;

@@ -230,3 +230,62 @@ button, a, [role="button"] {
 
 .scrollbar-none { -ms-overflow-style: none; scrollbar-width: none; }
 .scrollbar-none::-webkit-scrollbar { display: none; }
+
+/* Studio Welcome Splash — Estilo 02: Destellos & Pétalos de Luz (3s) */
+@keyframes splashLogoRise {
+  0% { opacity: 0; transform: translateY(22px) scale(0.86); filter: blur(8px); }
+  65% { opacity: 1; transform: translateY(-2px) scale(1.02); filter: blur(0); }
+  100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
+@keyframes splashTextFadeUp {
+  0% { opacity: 0; transform: translateY(14px); letter-spacing: 0.34em; }
+  100% { opacity: 1; transform: translateY(0); letter-spacing: 0.18em; }
+}
+@keyframes splashSubFadeUp {
+  0% { opacity: 0; transform: translateY(10px); }
+  100% { opacity: 0.88; transform: translateY(0); }
+}
+@keyframes splashSpinSlow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes splashBlurExit {
+  0% { opacity: 1; transform: scale(1); filter: blur(0); }
+  100% { opacity: 0; transform: scale(1.12); filter: blur(18px); }
+}
+@keyframes splashFadeExit {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes splashBarFill {
+  from { width: 0%; }
+  to { width: 100%; }
+}
+
+.splash-logo-rise { animation: splashLogoRise 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.splash-text-up { opacity: 0; animation: splashTextFadeUp 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.45s forwards; }
+.splash-sub-up { opacity: 0; animation: splashSubFadeUp 0.65s ease-out 0.85s forwards; }
+.splash-spin-slow { animation: splashSpinSlow 6s linear infinite; }
+.splash-bar { animation: splashBarFill 3s linear forwards; }
+.splash-exit-blur { animation: splashBlurExit 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.splash-medallion {
+  background: linear-gradient(145deg, rgba(255,255,255,0.16), rgba(255,255,255,0.04));
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 20px 50px rgba(0,0,0,0.45), inset 0 1px 1px rgba(255,255,255,0.35);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splash-logo-rise,
+  .splash-text-up,
+  .splash-sub-up,
+  .splash-spin-slow,
+  .splash-bar {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+  }
+  .splash-bar { width: 100% !important; }
+  .splash-exit-blur { animation: splashFadeExit 0.25s ease-out forwards !important; }
+}

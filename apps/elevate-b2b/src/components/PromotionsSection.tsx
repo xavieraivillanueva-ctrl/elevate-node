@@ -49,6 +49,8 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
   const [discountLabel, setDiscountLabel] = useState('')
   const [durationPreset, setDurationPreset] = useState<DurationPreset>('15d')
   const [validUntil, setValidUntil] = useState(() => addDaysIso(15))
+  const [requiresIdVerification, setRequiresIdVerification] = useState(false)
+  const [idFlagTouched, setIdFlagTouched] = useState(false)
   const [mediaUrl, setMediaUrl] = useState('')
   const [mediaType, setMediaType] = useState<MediaType>('image')
   const [demoNotice, setDemoNotice] = useState<string | null>(null)
@@ -64,6 +66,8 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
     setDiscountLabel('')
     setDurationPreset('15d')
     setValidUntil(addDaysIso(15))
+    setRequiresIdVerification(false)
+    setIdFlagTouched(false)
     setMediaUrl('')
     setMediaType('image')
     setShowForm(false)
@@ -85,6 +89,8 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
     }
     setMediaUrl(p.mediaUrl || '')
     setMediaType(p.mediaType || 'image')
+    setRequiresIdVerification(Boolean(p.requiresIdVerification))
+    setIdFlagTouched(true)
     setShowForm(true)
   }
 
@@ -136,6 +142,7 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
           mediaUrl: mediaUrl || null,
           mediaType,
           validUntil: validUntil || null,
+          requiresIdVerification,
         })
       : await createPromotion({
           title,
@@ -145,6 +152,7 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
           mediaUrl: mediaUrl || undefined,
           mediaType,
           validUntil: validUntil || null,
+          requiresIdVerification,
         })
     if (ok) {
       resetForm()
@@ -282,6 +290,24 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
             className="w-full glass-input rounded-xl px-3 py-2 text-xs"
           />
 
+          <label className="flex items-start gap-2.5 glass-subcard rounded-xl px-3.5 py-2.5 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={requiresIdVerification}
+              onChange={e => {
+                setIdFlagTouched(true)
+                setRequiresIdVerification(e.target.checked)
+              }}
+              className="mt-0.5 w-4 h-4 accent-[#D8B25A] shrink-0"
+            />
+            <span className="text-xs text-white font-semibold leading-snug">
+              Requiere identificación oficial (ej. promoción de cumpleaños)
+              <span className="block text-[11px] font-normal text-[#8B93A7]">
+                Al agendar, la clienta deberá tomar foto o subir su INE desde galería para que la valides en Agenda.
+              </span>
+            </span>
+          </label>
+
           <div className="flex flex-wrap items-center gap-3">
             <input
               ref={fileRef}
@@ -374,6 +400,11 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
                   {p.discountLabel && (
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#D8B25A] text-[#0B0C10]">
                       {p.discountLabel}
+                    </span>
+                  )}
+                  {p.requiresIdVerification && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-400/35">
+                      Requiere INE/ID
                     </span>
                   )}
                 </div>

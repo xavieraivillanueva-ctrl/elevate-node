@@ -12,6 +12,12 @@ import { translateUserError } from '../lib/uiUtils'
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+export interface PromoVerificationPayload {
+  promotionId?: string | null
+  promoLabel: string
+  idDocumentPath: string
+}
+
 export interface BookingPayload {
   businessId: string
   businessSlug: string
@@ -37,6 +43,7 @@ export interface BookingPayload {
   creditAppliedAmount?: number
   stripeSessionId?: string | null
   manageToken?: string
+  promoVerification?: PromoVerificationPayload | null
 }
 
 export type BookingState = 'idle' | 'loading' | 'success' | 'error'
@@ -115,7 +122,16 @@ export function useBooking() {
     }
 
     const finalToken = (rpcRes.manage_token as string) || token
-    setAppointmentId((rpcRes.appointment_id as string) || `cita-${Date.now()}`)
+    const finalApptId = (rpcRes.appointment_id as string) || null
+    if (finalApptId && payload.promoVerification?.idDocumentPath) {
+      await supabase.rpc('attach_appointment_promo_verification', {
+        p_appointment_id: finalApptId,
+        p_promo_label: payload.promoVerification.promoLabel,
+        p_id_document_path: payload.promoVerification.idDocumentPath,
+        p_promotion_id: payload.promoVerification.promotionId || null,
+      })
+    }
+    setAppointmentId(finalApptId || `cita-${Date.now()}`)
     setManageToken(finalToken)
     setAppointmentFolio((rpcRes.appointment_folio as string) || null)
     setClientFolio((rpcRes.client_folio as string) || null)
@@ -134,6 +150,7 @@ export function useBooking() {
     guests: GroupBookingGuestInput[]
     speiOption?: SpeiPaymentOption
     speiReceiptUrl?: string | null
+    promoVerification?: PromoVerificationPayload | null
   }): Promise<GroupBookingResult | null> => {
     setState('loading')
     setError(null)
@@ -201,6 +218,14 @@ export function useBooking() {
     setGroupResult(mapped)
     setClientFolio(mapped.clientFolio || null)
     if (mapped.appointments[0]) {
+      if (payload.promoVerification?.idDocumentPath) {
+        await supabase.rpc('attach_appointment_promo_verification', {
+          p_appointment_id: mapped.appointments[0].appointmentId,
+          p_promo_label: payload.promoVerification.promoLabel,
+          p_id_document_path: payload.promoVerification.idDocumentPath,
+          p_promotion_id: payload.promoVerification.promotionId || null,
+        })
+      }
       setAppointmentId(mapped.appointments[0].appointmentId)
       setManageToken(mapped.appointments[0].manageToken)
       setAppointmentFolio(mapped.appointments[0].appointmentFolio || null)

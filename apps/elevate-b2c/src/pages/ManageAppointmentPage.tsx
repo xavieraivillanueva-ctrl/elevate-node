@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import {
   Calendar, Clock, MapPin, User, CheckCircle2, XCircle,
-  Loader2, ArrowLeft, AlertTriangle, Upload,
+  Loader2, ArrowLeft, AlertTriangle, Upload, Camera, X, ImagePlus,
   Landmark, Copy, Banknote, Star, ExternalLink
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
@@ -81,6 +81,7 @@ interface ManagedAppointment {
   existing_review?: {
     rating: number
     comment?: string | null
+    photo_url?: string | null
     routed_to_google: boolean
     business_reply?: string | null
     business_replied_at?: string | null
@@ -165,9 +166,23 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
   const [manageUserId, setManageUserId] = useState<string | undefined>(undefined)
   const [reviewRating, setReviewRating] = useState<number>(0)
   const [reviewComment, setReviewComment] = useState('')
+  const [reviewPhotoFile, setReviewPhotoFile] = useState<File | null>(null)
+  const [reviewPhotoPreview, setReviewPhotoPreview] = useState<string | null>(null)
   const [reviewSubmitting, setReviewSubmitting] = useState(false)
   const [reviewError, setReviewError] = useState<string | null>(null)
-  const [reviewSubmitted, setReviewSubmitted] = useState<{ rating: number; routedToGoogle: boolean; googleUrl?: string | null } | null>(null)
+  const [reviewSubmitted, setReviewSubmitted] = useState<{ rating: number; routedToGoogle: boolean; googleUrl?: string | null; photoUrl?: string | null } | null>(null)
+
+  useEffect(() => {
+    if (!reviewPhotoFile) {
+      setReviewPhotoPreview(null)
+      return
+    }
+    const objUrl = URL.createObjectURL(reviewPhotoFile)
+    setReviewPhotoPreview(objUrl)
+    return () => {
+      URL.revokeObjectURL(objUrl)
+    }
+  }, [reviewPhotoFile])
   const interactiveOpenRef = useRef(false)
   const rescheduleSectionRef = useRef<HTMLDivElement>(null)
   const cancelSectionRef = useRef<HTMLDivElement>(null)
@@ -1001,6 +1016,7 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                   ? {
                       rating: appt.existing_review.rating,
                       routedToGoogle: appt.existing_review.routed_to_google,
+                      photoUrl: appt.existing_review.photo_url || null,
                       googleUrl: appt.reputation_shield_enabled && appt.existing_review.rating >= 4
                         ? appt.google_reviews_url
                         : null,
@@ -1041,6 +1057,18 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                         <p>
                           Lamentamos que tu experiencia no haya sido perfecta. Tu comentario fue enviado a la gerencia de <strong>{appt.business_name}</strong> para darte seguimiento personal.
                         </p>
+                      )}
+                      {done.photoUrl && (
+                        <div className="pt-1 flex items-center gap-3">
+                          <img
+                            src={done.photoUrl}
+                            alt="Tu foto de muestra enviada"
+                            className="w-16 h-16 rounded-xl object-cover border border-black/10 shrink-0"
+                          />
+                          <p className="text-[11px] font-semibold opacity-90">
+                            Tu foto de muestra ya se compartió con tu reseña.
+                          </p>
+                        </div>
                       )}
                       {appt.existing_review?.business_reply && (
                         <div className="mt-2 pt-2 border-t border-black/10 space-y-0.5">
@@ -1086,6 +1114,97 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                           placeholder={reviewRating <= 3 ? 'Cuéntanos qué podemos mejorar (mensaje privado para gerencia)...' : 'Comentario opcional...'}
                           className="w-full rounded-xl border border-[#0A1628]/15 bg-white px-3 py-2 text-xs text-[#0A1628]"
                         />
+
+                        {/* Foto de muestra opcional de cómo quedó el servicio */}
+                        <div className="rounded-xl bg-white/80 border border-[#0A1628]/10 p-3 space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-[11px] font-bold text-[#0A1628] flex items-center gap-1.5">
+                              <ImagePlus className="w-3.5 h-3.5 text-[#C89624]" />
+                              <span>Foto de muestra de cómo quedó (opcional)</span>
+                            </p>
+                          </div>
+                          {reviewPhotoPreview && reviewPhotoFile ? (
+                            <div className="flex items-center gap-3 bg-[#0A1628]/[0.03] rounded-xl p-2 border border-[#0A1628]/10">
+                              <img
+                                src={reviewPhotoPreview}
+                                alt="Vista previa de muestra"
+                                className="w-20 h-20 rounded-xl object-cover shrink-0 border border-[#0A1628]/10"
+                              />
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <p className="text-[11px] font-bold text-[#0A1628] truncate">{reviewPhotoFile.name}</p>
+                                <p className="text-[10px] text-emerald-700 font-semibold">
+                                  Foto lista para mostrarse con tu reseña
+                                </p>
+                                <button
+                                  type="button"
+                                  onClick={() => setReviewPhotoFile(null)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-[10px] font-bold cursor-pointer"
+                                >
+                                  <X className="w-3 h-3" />
+                                  <span>Quitar</span>
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="grid grid-cols-2 gap-2">
+                              <label className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-dashed border-[#0A1628]/20 bg-white hover:border-[#0A1628]/40 text-[11px] font-semibold text-[#0A1628] cursor-pointer transition">
+                                <Camera className="w-3.5 h-3.5 text-[#C89624]" />
+                                <span>Tomar foto</span>
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  capture="environment"
+                                  className="hidden"
+                                  onChange={async e => {
+                                    const raw = e.target.files?.[0] || null
+                                    e.target.value = ''
+                                    if (!raw) return
+                                    if (!raw.type.startsWith('image/') || raw.size > 15 * 1024 * 1024) {
+                                      setReviewError('Selecciona una imagen válida de máximo 15 MB.')
+                                      return
+                                    }
+                                    const processed = await compressReceiptImageIfNeeded(raw)
+                                    if (processed.size > 5 * 1024 * 1024) {
+                                      setReviewError('La imagen es demasiado pesada incluso optimizada (máximo 5 MB).')
+                                      return
+                                    }
+                                    setReviewError(null)
+                                    setReviewPhotoFile(processed)
+                                  }}
+                                />
+                              </label>
+                              <label className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-dashed border-[#0A1628]/20 bg-white hover:border-[#0A1628]/40 text-[11px] font-semibold text-[#0A1628] cursor-pointer transition">
+                                <Upload className="w-3.5 h-3.5 text-[#C89624]" />
+                                <span>Subir de galería</span>
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  className="hidden"
+                                  onChange={async e => {
+                                    const raw = e.target.files?.[0] || null
+                                    e.target.value = ''
+                                    if (!raw) return
+                                    if (!raw.type.startsWith('image/') || raw.size > 15 * 1024 * 1024) {
+                                      setReviewError('Selecciona una imagen válida de máximo 15 MB.')
+                                      return
+                                    }
+                                    const processed = await compressReceiptImageIfNeeded(raw)
+                                    if (processed.size > 5 * 1024 * 1024) {
+                                      setReviewError('La imagen es demasiado pesada incluso optimizada (máximo 5 MB).')
+                                      return
+                                    }
+                                    setReviewError(null)
+                                    setReviewPhotoFile(processed)
+                                  }}
+                                />
+                              </label>
+                            </div>
+                          )}
+                          <p className="text-[10px] text-[#5C6D85]">
+                            Si lo deseas, comparte cómo te quedó. También puedes enviar solo tu calificación o comentario.
+                          </p>
+                        </div>
+
                         {reviewError && <p className="text-[11px] text-rose-600 font-medium">{reviewError}</p>}
                         <button
                           type="button"
@@ -1093,10 +1212,27 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                           onClick={async () => {
                             setReviewSubmitting(true)
                             setReviewError(null)
+                            let uploadedPhotoUrl: string | null = null
+                            if (reviewPhotoFile) {
+                              const extRaw = reviewPhotoFile.name.split('.').pop()?.toLowerCase() || 'jpg'
+                              const safeExt = ['jpg', 'jpeg', 'png', 'webp'].includes(extRaw) ? extRaw : 'jpg'
+                              const path = `review-photos/${appt.business_id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${safeExt}`
+                              const { error: upErr } = await supabase.storage
+                                .from('elevate-media')
+                                .upload(path, reviewPhotoFile, { contentType: reviewPhotoFile.type || 'image/jpeg', upsert: false })
+                              if (upErr) {
+                                setReviewSubmitting(false)
+                                setReviewError('No pudimos subir tu foto de muestra. Intenta de nuevo o envía tu reseña sin foto.')
+                                return
+                              }
+                              const { data: pub } = supabase.storage.from('elevate-media').getPublicUrl(path)
+                              uploadedPhotoUrl = pub.publicUrl
+                            }
                             const { data, error } = await supabase.rpc('submit_appointment_review', {
                               p_token: appt.manage_token,
                               p_rating: reviewRating,
                               p_comment: reviewComment.trim() || null,
+                              p_photo_url: uploadedPhotoUrl,
                             })
                             setReviewSubmitting(false)
                             if (error || !data?.ok) {
@@ -1107,6 +1243,7 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                               rating: reviewRating,
                               routedToGoogle: Boolean(data.routed_to_google),
                               googleUrl: data.google_reviews_url || null,
+                              photoUrl: (data.photo_url as string) || uploadedPhotoUrl,
                             })
                           }}
                           className="w-full py-2.5 rounded-xl bg-[#0A1628] text-[#F4D584] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"

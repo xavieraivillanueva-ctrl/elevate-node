@@ -4,7 +4,7 @@ import {
   Loader2, Crown, BellRing, CreditCard, Store, AlertTriangle, Copy,
   Lock, ShieldCheck, Tag, Landmark, Upload, CheckCircle2, Info,
   Download, Settings2, LayoutGrid, List, Maximize2, Images, Users,
-  SlidersHorizontal, RotateCcw, X
+  SlidersHorizontal, RotateCcw, X, Camera, Gift
 } from 'lucide-react'
 import { ElevateLogo } from '../components/ElevateLogo'
 import { CategoryIcon } from '../components/CategoryIcon'
@@ -15,6 +15,7 @@ import { ServiceExpressModal, getServiceGallery } from '../components/ServiceExp
 import { BookingModeSelector } from '../components/BookingModeSelector'
 import { GroupBookingBuilder } from '../components/GroupBookingBuilder'
 import { ReviewsModal, PartialStars } from '../components/ReviewsModal'
+import { StudioWelcomeSplash } from '../components/StudioWelcomeSplash'
 import { useBusinessReviews, formatRatingComma, formatRelativeDateEs, getAuthorInitials } from '../hooks/useBusinessReviews'
 import { useIOSInstallState } from '../hooks/useIOSInstallState'
 import { downloadAppointmentICS } from '../lib/calendarIcs'
@@ -31,7 +32,7 @@ import {
   type ServiceEligibility,
   type StaffMember,
 } from '../types'
-import { useBooking } from '../hooks/useBooking'
+import { useBooking, type PromoVerificationPayload } from '../hooks/useBooking'
 import { useLiveBusiness } from '../hooks/useLiveBusiness'
 import { useAvailability, getDaySchedule, registerWaitlist } from '../hooks/useAvailability'
 import { supabase, supabaseUrl, supabaseAnonKey } from '../lib/supabase'
@@ -225,7 +226,29 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   const [bookingMode, setBookingMode] = useState<BookingMode>('individual')
   const [groupGuests, setGroupGuests] = useState<GroupBookingGuestInput[]>([])
   const [reviewsOpen, setReviewsOpen] = useState(false)
+  const [showWelcomeSplash, setShowWelcomeSplash] = useState(false)
+  const splashTriggeredForSlugRef = useRef<string | null>(null)
   const reviewsHook = useBusinessReviews(biz.id || undefined)
+
+  useEffect(() => {
+    if (bizLoading || !biz.id || !biz.slug || !UUID_REGEX.test(biz.id)) return
+    if (splashTriggeredForSlugRef.current === biz.slug) return
+    let alreadySeen = false
+    try {
+      alreadySeen = sessionStorage.getItem(`elevate_b2c_splash_seen_${biz.slug}`) === '1'
+    } catch {
+      alreadySeen = false
+    }
+    splashTriggeredForSlugRef.current = biz.slug
+    if (!alreadySeen) {
+      setShowWelcomeSplash(true)
+      try {
+        sessionStorage.setItem(`elevate_b2c_splash_seen_${biz.slug}`, '1')
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }, [bizLoading, biz.id, biz.slug])
   const activeSteps: readonly Step[] = bookingMode === 'group'
     ? (isMultiStaff && biz.staff.length > 0
         ? ['mode', 'step1', 'step2', 'step3', 'step4', 'step5']
@@ -410,6 +433,91 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   const [speiReceiptUrl, setSpeiReceiptUrl] = useState<string | null>(null)
   const [speiBusy, setSpeiBusy] = useState(false)
   const [speiPlan, setSpeiPlan] = useState<'deposit' | 'full'>('deposit')
+  const [selectedPromoIdKey, setSelectedPromoIdKey] = useState<string | null>(null)
+  const [promoIdFile, setPromoIdFile] = useState<File | null>(null)
+  const [promoIdPreviewUrl, setPromoIdPreviewUrl] = useState<string | null>(null)
+  const [uploadedPromoIdPath, setUploadedPromoIdPath] = useState<string | null>(null)
+  const [promoIdError, setPromoIdError] = useState<string | null>(null)
+  const [uploadingPromoId, setUploadingPromoId] = useState(false)
+
+  useEffect(() => {
+    if (!promoIdFile) {
+      setPromoIdPreviewUrl(null)
+      return
+    }
+    const objUrl = URL.createObjectURL(promoIdFile)
+    setPromoIdPreviewUrl(objUrl)
+    return () => {
+      URL.revokeObjectURL(objUrl)
+    }
+  }, [promoIdFile])
+
+  const handleSelectPromoIdFile = async (raw: File | null) => {
+    if (!raw) {
+      setPromoIdFile(null)
+      setUploadedPromoIdPath(null)
+      return
+    }
+    if (!raw.type.startsWith('image/') || raw.size > 15 * 1024 * 1024) {
+      setPromoIdError('Toma o sube una imagen válida de máximo 15 MB.')
+      return
+    }
+    const processed = await compressReceiptImageIfNeeded(raw)
+    if (processed.size > 8 * 1024 * 1024) {
+      setPromoIdError('La imagen es demasiado pesada incluso optimizada (máximo 8 MB).')
+      return
+    }
+    setPromoIdError(null)
+    setUploadedPromoIdPath(null)
+    setPromoIdFile(processed)
+  }
+
+  const resolvePromoVerificationPayload = async (): Promise<{ ok: boolean; payload?: PromoVerificationPayload }> => {
+    if (!selectedPromoIdKey) return { ok: true, payload: undefined }
+    const promo = idVerificationPromos.find(p => p.key === selectedPromoIdKey)
+    if (!promo) return { ok: true, payload: undefined }
+    if (!promoIdFile && !uploadedPromoIdPath) {
+      setPromoIdError('Toma o sube una foto de tu identificación oficial para aplicar esta promoción.')
+      setSlotConflictMsg('Adjunta tu identificación oficial para aplicar la promoción de cumpleaños.')
+      return { ok: false }
+    }
+    if (!userId) {
+      setPromoIdError('Inicia sesión para adjuntar tu identificación de forma privada.')
+      return { ok: false }
+    }
+    let finalPath = uploadedPromoIdPath
+    if (!finalPath && promoIdFile) {
+      setUploadingPromoId(true)
+      try {
+        const extRaw = promoIdFile.name.split('.').pop()?.toLowerCase() || 'jpg'
+        const safeExt = ['jpg', 'jpeg', 'png', 'webp'].includes(extRaw) ? extRaw : 'jpg'
+        const storagePath = `${biz.id}/${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${safeExt}`
+        const { error: upErr } = await supabase.storage
+          .from('id-verifications')
+          .upload(storagePath, promoIdFile, { contentType: promoIdFile.type || 'image/jpeg', upsert: false })
+        if (upErr) {
+          setPromoIdError('No pudimos subir tu identificación. Intenta con otra foto.')
+          return { ok: false }
+        }
+        finalPath = storagePath
+        setUploadedPromoIdPath(storagePath)
+      } finally {
+        setUploadingPromoId(false)
+      }
+    }
+    if (!finalPath) {
+      setPromoIdError('No pudimos validar tu archivo de identificación.')
+      return { ok: false }
+    }
+    return {
+      ok: true,
+      payload: {
+        promotionId: promo.promotionId,
+        promoLabel: promo.label,
+        idDocumentPath: finalPath,
+      },
+    }
+  }
   const [confirmedMethodLabel, setConfirmedMethodLabel] = useState<string>('Confirmado')
   const [confirmedCreditToken] = useState<string | null>(null)
 
@@ -540,6 +648,31 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
   }, [bizLoading, activePromotions.length, homeTab])
 
   const retouchModuleEnabled = biz.enabledModules?.retouchCycles !== false
+
+  const idVerificationPromos = useMemo(() => {
+    const items: Array<{ key: string; promotionId: string | null; label: string; subtitle: string }> = []
+    for (const p of activePromotions) {
+      if (p.requiresIdVerification || /cumple|birthday|ine|identificaci[oó]n/i.test(`${p.title} ${p.description || ''}`)) {
+        items.push({
+          key: `promo:${p.id}`,
+          promotionId: p.id,
+          label: p.title,
+          subtitle: p.discountLabel || p.description || 'Requiere identificación oficial para validar fecha',
+        })
+      }
+    }
+    ;(biz.banners || []).forEach((b, idx) => {
+      if (/cumple|birthday/i.test(`${b.title || ''} ${b.subtitle || ''} ${b.tag || ''}`)) {
+        items.push({
+          key: `banner:${idx}`,
+          promotionId: null,
+          label: b.title || 'Promoción de cumpleaños',
+          subtitle: b.subtitle || 'Presenta tu identificación para validar tu fecha de cumpleaños',
+        })
+      }
+    })
+    return items
+  }, [activePromotions, biz.banners])
   const hasAnyRetouches = useMemo(
     () => retouchModuleEnabled && biz.services.some(s => s.serviceKind === 'retouch_2w' || s.serviceKind === 'retouch_3w'),
     [retouchModuleEnabled, biz.services]
@@ -871,6 +1004,11 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
     setSpeiFile(null)
     setSpeiReceiptUrl(null)
     setSpeiPlan('deposit')
+    setSelectedPromoIdKey(null)
+    setPromoIdFile(null)
+    setUploadedPromoIdPath(null)
+    setPromoIdError(null)
+    setUploadingPromoId(false)
     resetBooking2()
   }
 
@@ -953,6 +1091,9 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
       return
     }
 
+    const promoRes = await resolvePromoVerificationPayload()
+    if (!promoRes.ok) return
+
     if (bookingMode === 'group') {
       const res = await insertGroupAppointment({
         businessId: biz.id,
@@ -963,6 +1104,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
         timeSlot: selectedTime,
         paymentMode: 'venue',
         guests: groupGuests,
+        promoVerification: promoRes.payload,
       })
       if (res) {
         setConfirmedMethodLabel(`Cita de grupo (${res.groupSize}) · Pago al asistir`)
@@ -987,6 +1129,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
       serviceFeeAmount: 0,
       remainingBalance: selectedService!.price,
       paymentStatus: 'en_local',
+      promoVerification: promoRes.payload,
     })
     if (token) {
       setConfirmedMethodLabel('Pago al asistir')
@@ -1045,6 +1188,9 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
         // ignore storage errors
       }
 
+      const promoRes = await resolvePromoVerificationPayload()
+      if (!promoRes.ok) return
+
       if (bookingMode === 'group') {
         const res = await insertGroupAppointment({
           businessId: biz.id,
@@ -1057,6 +1203,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
           guests: groupGuests,
           speiOption: effectiveSpeiPlan,
           speiReceiptUrl: uploadedReceiptUrl,
+          promoVerification: promoRes.payload,
         })
         if (res) {
           setConfirmedMethodLabel(
@@ -1093,6 +1240,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
         paymentStatus: 'pending_spei',
         speiReceiptUrl: uploadedReceiptUrl,
         speiHoldExpiresAt: holdExpires,
+        promoVerification: promoRes.payload,
       })
 
       if (token) {
@@ -1373,8 +1521,8 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
     />
   )
 
-  const effectiveDisplayRating = reviewsHook.summary.totalCount > 0 ? reviewsHook.summary.averageRating : biz.rating
-  const effectiveDisplayReviewCount = reviewsHook.summary.totalCount > 0 ? reviewsHook.summary.totalCount : biz.reviewCount
+  const effectiveDisplayRating = reviewsHook.summary.totalCount > 0 ? reviewsHook.summary.averageRating : 0
+  const effectiveDisplayReviewCount = reviewsHook.summary.totalCount
   const effectiveSatisfactionPct = effectiveDisplayRating > 0
     ? Math.round((Math.min(5, Math.max(0, effectiveDisplayRating)) / 5) * 100)
     : null
@@ -2219,6 +2367,130 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                 </div>
               )}
 
+              {/* Promoción de cumpleaños / con validación privada de identificación */}
+              {idVerificationPromos.length > 0 && (
+                <div className="glass-card-light rounded-2xl p-4 space-y-3 border border-[#D8B25A]/35">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Gift className="w-4 h-4 text-[#C89624] shrink-0" />
+                      <div>
+                        <p className="text-xs font-bold text-[#0A1628]">¿Aplicas promoción de cumpleaños?</p>
+                        <p className="text-[10px] text-[#5C6D85]">Opcional · Requiere foto privada de identificación oficial</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedPromoIdKey(null)
+                        setPromoIdError(null)
+                      }}
+                      className={`px-3 py-1.5 rounded-full text-[11px] font-bold border transition cursor-pointer ${
+                        !selectedPromoIdKey
+                          ? 'bg-[#0A1628] text-[#F4D584] border-[#0A1628]'
+                          : 'bg-white/80 text-[#5C6D85] border-[#0A1628]/15 hover:border-[#0A1628]/35'
+                      }`}
+                    >
+                      Sin promoción
+                    </button>
+                    {idVerificationPromos.map(promo => (
+                      <button
+                        key={promo.key}
+                        type="button"
+                        onClick={() => {
+                          setSelectedPromoIdKey(promo.key)
+                          setPromoIdError(null)
+                        }}
+                        className={`px-3 py-1.5 rounded-full text-[11px] font-bold border transition cursor-pointer inline-flex items-center gap-1.5 ${
+                          selectedPromoIdKey === promo.key
+                            ? 'bg-[#0A1628] text-[#F4D584] border-[#0A1628]'
+                            : 'bg-white/80 text-[#0A1628] border-[#D8B25A]/45 hover:border-[#C89624]'
+                        }`}
+                      >
+                        <Gift className="w-3 h-3" />
+                        <span className="truncate max-w-[180px]">{promo.label}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  {selectedPromoIdKey && (
+                    <div className="rounded-xl bg-amber-50/70 border border-amber-200/80 p-3 space-y-2.5">
+                      <p className="text-[11px] text-[#0A1628] leading-snug">
+                        Para validar tu fecha de cumpleaños, toma una foto o súbela desde tu galería. Solo <strong>{biz.name}</strong> podrá verla de forma privada para validar tu promoción.
+                      </p>
+
+                      {promoIdPreviewUrl && promoIdFile ? (
+                        <div className="flex items-center gap-3 bg-white rounded-xl p-2 border border-[#0A1628]/10">
+                          <img
+                            src={promoIdPreviewUrl}
+                            alt="Vista previa de identificación"
+                            className="w-16 h-16 rounded-lg object-cover shrink-0 border border-[#0A1628]/10"
+                          />
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <p className="text-[11px] font-bold text-[#0A1628] truncate">{promoIdFile.name}</p>
+                            <p className="text-[10px] text-emerald-700 font-semibold flex items-center gap-1">
+                              <Lock className="w-3 h-3" /> Guardado privado (solo para validación)
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPromoIdFile(null)
+                                setUploadedPromoIdPath(null)
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-[10px] font-bold cursor-pointer"
+                            >
+                              <X className="w-3 h-3" />
+                              <span>Quitar</span>
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-2 gap-2">
+                          <label className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-dashed border-[#0A1628]/25 bg-white hover:border-[#0A1628]/45 text-[11px] font-bold text-[#0A1628] cursor-pointer transition">
+                            <Camera className="w-3.5 h-3.5 text-[#C89624]" />
+                            <span>Tomar foto</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              capture="environment"
+                              className="hidden"
+                              onChange={async e => {
+                                const raw = e.target.files?.[0] || null
+                                e.target.value = ''
+                                await handleSelectPromoIdFile(raw)
+                              }}
+                            />
+                          </label>
+                          <label className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-dashed border-[#0A1628]/25 bg-white hover:border-[#0A1628]/45 text-[11px] font-bold text-[#0A1628] cursor-pointer transition">
+                            <Upload className="w-3.5 h-3.5 text-[#C89624]" />
+                            <span>Subir de galería</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={async e => {
+                                const raw = e.target.files?.[0] || null
+                                e.target.value = ''
+                                await handleSelectPromoIdFile(raw)
+                              }}
+                            />
+                          </label>
+                        </div>
+                      )}
+
+                      {promoIdError && (
+                        <p className="text-[11px] text-rose-600 font-semibold flex items-center gap-1">
+                          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                          <span>{promoIdError}</span>
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {!cardEnabled && speiEnabled && !allowVenueForThisBooking ? (
                 <div className="flex items-center justify-between gap-2 px-4 py-3 rounded-2xl border border-[#0A1628]/15 bg-white/80">
                   <div className="flex items-center gap-2.5">
@@ -2479,7 +2751,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
 
                   <button
                     type="button"
-                    disabled={speiBusy || bookingState === 'loading'}
+                    disabled={speiBusy || uploadingPromoId || bookingState === 'loading'}
                     onClick={handleConfirmSpeiDirect}
                     className="btn-cta w-full py-3.5 rounded-xl text-sm flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
                   >
@@ -2500,7 +2772,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                 <button
                   type="button"
                   onClick={handleConfirmPayAtVenue}
-                  disabled={bookingState === 'loading'}
+                  disabled={bookingState === 'loading' || uploadingPromoId}
                   className="btn-cta w-full py-4 rounded-xl text-sm flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
                 >
                   {bookingState === 'loading' ? (
@@ -2537,6 +2809,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                       const paidAmt = hasRequiredDeposit ? depositAmount : selectedService.price
                       const remAmt = hasRequiredDeposit ? remainingBalance : 0
                       const nextPayStatus = actualCaptureMode === 'manual' ? 'authorized' : 'captured'
+                      const promoRes = await resolvePromoVerificationPayload()
                       const token = await insertAppointment({
                         businessId: biz.id,
                         businessSlug: biz.slug,
@@ -2558,6 +2831,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                         stripePaymentIntentId: paymentIntentId,
                         stripeSessionId: paymentIntentId,
                         manageToken: pendingManageToken,
+                        promoVerification: promoRes.ok ? promoRes.payload : undefined,
                       })
                       if (token) {
                         setConfirmedMethodLabel(
@@ -2876,6 +3150,18 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
         </main>
         {expressModalEl}
         {reviewsModalEl}
+        {showWelcomeSplash && !bizLoading && biz.name && (
+          <StudioWelcomeSplash
+            slug={biz.slug}
+            businessName={biz.name}
+            logoUrl={biz.logoUrl}
+            tagline={catInfo?.label || 'Tu espacio, tu momento'}
+            verticalKey={biz.verticalKey || biz.category}
+            primaryColor={primaryCol}
+            accentColor={accentCol}
+            onFinish={() => setShowWelcomeSplash(false)}
+          />
+        )}
       </div>
     )
   }
@@ -3281,7 +3567,13 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
               {activePromotions.map(promo => (
                 <div
                   key={promo.id}
-                  onClick={() => { if (biz.isOpen) setStep('mode') }}
+                  onClick={() => {
+                    if (!biz.isOpen) return
+                    if (idVerificationPromos.some(p => p.key === `promo:${promo.id}`)) {
+                      setSelectedPromoIdKey(`promo:${promo.id}`)
+                    }
+                    setStep('mode')
+                  }}
                   className={`rounded-2xl border border-[#0A1628]/10 bg-white/85 overflow-hidden transition shadow-sm ${biz.isOpen ? 'cursor-pointer hover:border-[#0A1628]/30' : 'opacity-70 cursor-not-allowed'}`}
                 >
                   {promo.mediaUrl && (
@@ -3605,6 +3897,21 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                       <span className="text-[10px] text-[#7D8DA3] shrink-0">{formatRelativeDateEs(rv.createdAt)}</span>
                     </div>
                     {rv.comment && <p className="text-xs text-[#334155] line-clamp-2 leading-relaxed">{rv.comment}</p>}
+                    {rv.photoUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setReviewsOpen(true)}
+                        className="inline-block rounded-xl overflow-hidden border border-[#0A1628]/10 cursor-pointer hover:opacity-90 transition"
+                        aria-label={`Ver foto de muestra de ${rv.authorName}`}
+                      >
+                        <img
+                          src={rv.photoUrl}
+                          alt={`Foto de muestra de ${rv.authorName}`}
+                          className="w-20 h-20 object-cover block"
+                          loading="lazy"
+                        />
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>
@@ -3693,6 +4000,18 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
       </main>
       {expressModalEl}
       {reviewsModalEl}
+      {showWelcomeSplash && !bizLoading && biz.name && (
+        <StudioWelcomeSplash
+          slug={biz.slug}
+          businessName={biz.name}
+          logoUrl={biz.logoUrl}
+          tagline={catInfo?.label || 'Tu espacio, tu momento'}
+          verticalKey={biz.verticalKey || biz.category}
+          primaryColor={primaryCol}
+          accentColor={accentCol}
+          onFinish={() => setShowWelcomeSplash(false)}
+        />
+      )}
     </div>
   )
 }

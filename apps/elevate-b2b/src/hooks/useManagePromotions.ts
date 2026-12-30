@@ -45,6 +45,7 @@ export function useManagePromotions(businessId?: string) {
           mediaUrl: p.media_url || undefined,
           mediaType: (p.media_type || 'image') as MediaType,
           validUntil: p.valid_until || null,
+          requiresIdVerification: Boolean(p.requires_id_verification),
           isActive: Boolean(p.is_active),
           sortOrder: Number(p.sort_order ?? 0),
           createdAt: p.created_at,
@@ -87,6 +88,7 @@ export function useManagePromotions(businessId?: string) {
     mediaUrl?: string
     mediaType?: MediaType
     validUntil?: string | null
+    requiresIdVerification?: boolean
   }) => {
     if (!businessId || !UUID_REGEX.test(businessId)) return false
     setSaving(true)
@@ -103,6 +105,7 @@ export function useManagePromotions(businessId?: string) {
           media_url: payload.mediaUrl || null,
           media_type: payload.mediaType || 'image',
           valid_until: payload.validUntil || null,
+          requires_id_verification: Boolean(payload.requiresIdVerification),
           is_active: true,
         })
         .select('*')
@@ -129,6 +132,7 @@ export function useManagePromotions(businessId?: string) {
       mediaUrl?: string | null
       mediaType?: MediaType
       validUntil?: string | null
+      requiresIdVerification?: boolean
     }
   ) => {
     const cleanTitle = payload.title.trim()
@@ -145,6 +149,9 @@ export function useManagePromotions(businessId?: string) {
         promo_price: payload.promoPrice ?? null,
         discount_label: payload.discountLabel?.trim() || null,
         valid_until: payload.validUntil || null,
+      }
+      if (payload.requiresIdVerification !== undefined) {
+        updates.requires_id_verification = Boolean(payload.requiresIdVerification)
       }
       if (payload.mediaUrl !== undefined) {
         updates.media_url = payload.mediaUrl || null

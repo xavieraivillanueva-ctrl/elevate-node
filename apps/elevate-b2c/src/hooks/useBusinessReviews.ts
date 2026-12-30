@@ -63,6 +63,7 @@ function mapReviewRow(r: any): BusinessReviewItem {
     authorAvatarUrl: r.author_avatar_url || null,
     rating: Number(r.rating || 5),
     comment: r.comment || null,
+    photoUrl: r.photo_url || null,
     serviceId: r.service_id || null,
     serviceName: r.service_name || null,
     specialistId: r.specialist_id || null,

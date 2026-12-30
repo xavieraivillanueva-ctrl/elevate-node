@@ -128,6 +128,7 @@ export function useLiveBusiness(identifier: string = 'dary-lashes') {
           mediaUrl: p.media_url || undefined,
           mediaType: (p.media_type || 'image') as 'image' | 'video',
           validUntil: p.valid_until || null,
+          requiresIdVerification: Boolean(p.requires_id_verification),
           isActive: Boolean(p.is_active),
           sortOrder: Number(p.sort_order ?? 0),
           createdAt: p.created_at,

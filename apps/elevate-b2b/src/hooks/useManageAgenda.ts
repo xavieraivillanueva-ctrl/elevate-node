@@ -60,6 +60,11 @@ export interface B2BAppointment {
   finalAmountPaid: number
   noshowAutoCapturedAt?: string | null
   isWalkIn?: boolean
+  promotionId?: string | null
+  promoLabel?: string | null
+  promoIdDocumentPath?: string | null
+  promoVerificationStatus: 'none' | 'pending' | 'verified' | 'rejected'
+  promoVerifiedAt?: string | null
   paymentStatus: ExtendedPaymentStatus
   status: B2BAppointmentStatus
   createdAt: string
@@ -104,6 +109,7 @@ export function useManageAgenda(businessId?: string) {
             spei_receipt_url, spei_hold_expires_at, credit_applied_amount,
             final_payment_status, final_payment_method, final_spei_receipt_url, final_amount_paid,
             noshow_auto_captured_at, is_walk_in,
+            promotion_id, promo_label, promo_id_document_path, promo_verification_status, promo_verified_at,
             payment_status, status, created_at,
             services ( name, duration_minutes, buffer_minutes ),
             staff_specialists ( name )
@@ -175,6 +181,11 @@ export function useManageAgenda(businessId?: string) {
           finalAmountPaid: Number(a.final_amount_paid || 0),
           noshowAutoCapturedAt: a.noshow_auto_captured_at || null,
           isWalkIn: Boolean(a.is_walk_in),
+          promotionId: a.promotion_id || null,
+          promoLabel: a.promo_label || null,
+          promoIdDocumentPath: a.promo_id_document_path || null,
+          promoVerificationStatus: (a.promo_verification_status || 'none') as 'none' | 'pending' | 'verified' | 'rejected',
+          promoVerifiedAt: a.promo_verified_at || null,
           paymentStatus: (a.payment_status || 'pendiente') as ExtendedPaymentStatus,
           status: (a.status || 'confirmada') as B2BAppointmentStatus,
           createdAt: a.created_at,
@@ -712,6 +723,48 @@ export function useManageAgenda(businessId?: string) {
     }
   }
 
+  const reviewPromoVerification = async (
+    appointmentId: string,
+    approved: boolean,
+    deletePhotoAfter = false
+  ) => {
+    setSaving(true)
+    setError(null)
+    try {
+      const target = appointments.find(a => a.id === appointmentId)
+      if (deletePhotoAfter && target?.promoIdDocumentPath) {
+        await supabase.storage.from('id-verifications').remove([target.promoIdDocumentPath])
+      }
+      const { data, error: rpcErr } = await supabase.rpc('review_appointment_promo_verification', {
+        p_appointment_id: appointmentId,
+        p_approved: approved,
+        p_clear_document_path: deletePhotoAfter,
+      })
+      if (rpcErr || !data?.ok) {
+        throw new Error(data?.error || rpcErr?.message || 'No se pudo validar la promoción.')
+      }
+      const nextStatus = (approved ? 'verified' : 'rejected') as 'verified' | 'rejected'
+      setAppointments(prev =>
+        prev.map(a =>
+          a.id === appointmentId
+            ? {
+                ...a,
+                promoVerificationStatus: nextStatus,
+                promoVerifiedAt: new Date().toISOString(),
+                promoIdDocumentPath: deletePhotoAfter ? null : a.promoIdDocumentPath,
+              }
+            : a
+        )
+      )
+      return true
+    } catch (err: any) {
+      setError(translateUserError(err?.message, 'No se pudo actualizar la verificación de la promoción.'))
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return {
     appointments,
     blockedSlots,
@@ -724,6 +777,7 @@ export function useManageAgenda(businessId?: string) {
     markAttendanceOutcome,
     confirmCheckInWithCapture,
     reviewSpeiPayment,
+    reviewPromoVerification,
     requestFinalPayment,
     confirmFinalPaymentAndComplete,
     rejectFinalSpeiReceipt,

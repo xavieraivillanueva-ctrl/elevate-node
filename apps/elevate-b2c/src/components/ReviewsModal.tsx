@@ -97,6 +97,7 @@ export const ReviewsModal: React.FC<ReviewsModalProps> = ({
   const [searchOpen, setSearchOpen] = useState(false)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [sortOpen, setSortOpen] = useState(false)
+  const [lightboxPhoto, setLightboxPhoto] = useState<{ url: string; authorName: string; serviceName?: string | null } | null>(null)
 
   useEffect(() => {
     if (!open) return
@@ -111,19 +112,22 @@ export const ReviewsModal: React.FC<ReviewsModalProps> = ({
     if (!open) return
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !filtersOpen) {
-        if (sortOpen) setSortOpen(false)
+        if (lightboxPhoto) setLightboxPhoto(null)
+        else if (sortOpen) setSortOpen(false)
         else onClose()
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [open, filtersOpen, sortOpen, onClose])
+  }, [open, filtersOpen, sortOpen, lightboxPhoto, onClose])
 
   if (!open) return null
 
   const maxTotal = Math.max(1, summary.totalCount)
-  const effectiveRating = summary.totalCount > 0 ? summary.averageRating : fallbackRating
-  const effectiveCount = summary.totalCount > 0 ? summary.totalCount : fallbackReviewCount
+  const effectiveRating = summary.totalCount > 0 ? summary.averageRating : 0
+  const effectiveCount = summary.totalCount
+  void fallbackRating
+  void fallbackReviewCount
   const satisfactionPct = effectiveRating > 0
     ? Math.round((Math.min(5, Math.max(0, effectiveRating)) / 5) * 100)
     : null
@@ -457,6 +461,24 @@ export const ReviewsModal: React.FC<ReviewsModalProps> = ({
                       </p>
                     )}
 
+                    {rv.photoUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setLightboxPhoto({ url: rv.photoUrl!, authorName: rv.authorName, serviceName: rv.serviceName })}
+                        className="group relative inline-block rounded-2xl overflow-hidden border border-[#0A1628]/10 shadow-sm cursor-pointer hover:opacity-95 transition text-left"
+                      >
+                        <img
+                          src={rv.photoUrl}
+                          alt={`Foto de muestra de ${rv.authorName}`}
+                          className="max-h-56 w-auto max-w-full object-cover block"
+                          loading="lazy"
+                        />
+                        <span className="absolute bottom-2 left-2 px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-sm text-[10px] font-semibold text-white">
+                          Foto de muestra · Toca para ampliar
+                        </span>
+                      </button>
+                    )}
+
                     <p className="text-xs text-[#64748B] flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                       <span>{formatRelativeDateEs(rv.createdAt)}</span>
                       {rv.serviceName && (
@@ -515,6 +537,38 @@ export const ReviewsModal: React.FC<ReviewsModalProps> = ({
         appliedFilters={filters}
         onApply={next => onUpdateFilters(next)}
       />
+
+      {lightboxPhoto && (
+        <div
+          className="fixed inset-0 z-[95] bg-black/90 backdrop-blur-md flex flex-col items-center justify-center p-4"
+          onClick={() => setLightboxPhoto(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Foto de muestra de ${lightboxPhoto.authorName}`}
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxPhoto(null)}
+            aria-label="Cerrar imagen"
+            className="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <div className="max-w-3xl w-full flex flex-col items-center gap-3" onClick={e => e.stopPropagation()}>
+            <img
+              src={lightboxPhoto.url}
+              alt={`Foto de muestra de ${lightboxPhoto.authorName}`}
+              className="max-w-full max-h-[82vh] object-contain rounded-2xl shadow-2xl"
+            />
+            <div className="text-center">
+              <p className="text-sm font-bold text-white">{lightboxPhoto.authorName}</p>
+              {lightboxPhoto.serviceName && (
+                <p className="text-xs text-white/75 mt-0.5">{lightboxPhoto.serviceName}</p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </>
   )
 }
