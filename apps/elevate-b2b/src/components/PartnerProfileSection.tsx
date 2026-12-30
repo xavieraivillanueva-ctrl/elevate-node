@@ -238,7 +238,12 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
       const nextBank = (business.speiBankName || '').trim()
       setBankName(nextBank)
       setUseCustomBank(Boolean(nextBank) && !MEXICAN_BANKS.some(b => b.name.toLowerCase() === nextBank.toLowerCase()))
-      setBeneficiary(business.speiBeneficiary || partnerName || '')
+      setBeneficiary(
+        business.speiBeneficiary ||
+        (partnerName && !partnerName.includes('.') && !partnerName.includes('@') && partnerName.includes(' ')
+          ? partnerName
+          : '')
+      )
       setClabe(existingClabe)
       setMinAdvanceH(String(business.minAdvanceBookingHours ?? 2))
       setMaxAdvanceD(String(business.maxAdvanceBookingDays ?? 45))
@@ -1182,7 +1187,7 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
           {loadingReviews ? (
             <div className="py-4 flex justify-center"><Loader2 className="w-4 h-4 animate-spin text-[#D8B25A]" /></div>
           ) : reviews.length === 0 ? (
-            <p className="text-xs text-[#8B93A7]">Aún no se han recibido reseñas de clientes.</p>
+            <p className="text-xs text-[#8B93A7]">Aún no se han recibido reseñas de {personality.clientPlural.toLowerCase()}.</p>
           ) : (
             <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
               {reviews.map(rv => (
