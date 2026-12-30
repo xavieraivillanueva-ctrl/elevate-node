@@ -24,6 +24,7 @@ interface ClientsSectionProps {
   businessName: string
   businessSlug: string
   personality: VerticalPersonality
+  retouchCyclesEnabled?: boolean
   depositNewClientsOnly?: boolean
   isDemoMode?: boolean
   initialSelectedPhone?: string | null
@@ -60,6 +61,7 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
   businessName,
   businessSlug,
   personality,
+  retouchCyclesEnabled,
   depositNewClientsOnly = false,
   isDemoMode = false,
   initialSelectedPhone,
@@ -88,7 +90,7 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
   const [newCycle, setNewCycle] = useState('21')
   const [newIsExisting, setNewIsExisting] = useState(true)
 
-  const supportsRetouches = personality.supportsRetouches
+  const supportsRetouches = retouchCyclesEnabled ?? personality.supportsRetouches
   const showFrequentToggle = supportsRetouches || depositNewClientsOnly
   const frequentClients = useMemo(() => clients.filter(c => Boolean(c.isExistingClient)), [clients])
   const newClients = useMemo(() => clients.filter(c => !c.isExistingClient), [clients])

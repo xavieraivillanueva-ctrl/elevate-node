@@ -257,15 +257,20 @@ export const CockpitPage: React.FC<CockpitProps> = ({
 
   const isBusinessOpen = business ? business.isOpen : false
   const personality = getVerticalPersonality(business?.type, business?.verticalKey)
+  const activeModules: VerticalModulesConfig = {
+    ...getDefaultVerticalModules(business?.verticalKey || personality.id),
+    ...(business?.enabledModules || {}),
+  }
+  const retouchCyclesEnabled = activeModules.retouchCycles
   const categoryPreset = CATEGORY_PRESETS[personality.id] || CATEGORY_PRESETS.general
 
   const isBarberVertical = personality.id === 'barberia'
   const standardReminderPresets = isBarberVertical
     ? [10, 15, 21, 30]
-    : (personality.supportsRetouches ? [14, 15, 21, 30] : [15, 21, 30, 45])
+    : (retouchCyclesEnabled ? [14, 15, 21, 30] : [15, 21, 30, 45])
   const defaultStandardReminderDays = isBarberVertical
     ? 15
-    : (personality.supportsRetouches ? 21 : 30)
+    : (retouchCyclesEnabled ? 21 : 30)
   const effectiveStandardReminderDays = (business?.defaultReturnReminderDays && business.defaultReturnReminderDays > 0)
     ? business.defaultReturnReminderDays
     : defaultStandardReminderDays
@@ -363,7 +368,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     fetchClientHistory,
   } = useManageClients(business?.id)
 
-  const retouchDueCount = personality.supportsRetouches ? clients.filter(isClientDueForRetouch).length : 0
+  const retouchDueCount = retouchCyclesEnabled ? clients.filter(isClientDueForRetouch).length : 0
 
   const [editName, setEditName] = useState('')
   const [editAddress, setEditAddress] = useState('')
@@ -1115,7 +1120,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
       durationMinutes: Number(newSvcDuration) || 45,
       bufferMinutes: Math.max(0, Number(newSvcBuffer) || 0),
       isVip: newSvcVip,
-      serviceKind: personality.supportsRetouches ? newSvcKind : 'base',
+      serviceKind: retouchCyclesEnabled ? newSvcKind : 'base',
       parentServiceId: (newSvcKind === 'retouch_2w' || newSvcKind === 'retouch_3w') ? (newSvcParentId || null) : null,
       renewalCycleDays: Math.max(1, Number(newSvcRenewalDays) || 90),
       returnReminderDays: parsedReminderDays,
@@ -1184,11 +1189,6 @@ export const CockpitPage: React.FC<CockpitProps> = ({
   const buildStaffQrUrl = (sp: StaffSpecialist) => {
     const base = typeof window !== 'undefined' ? window.location.origin : 'https://elevate-b2b-nine.vercel.app'
     return `${base}/?staff_id=${encodeURIComponent(sp.id)}&biz=${encodeURIComponent(sp.businessId)}&qr_token=${encodeURIComponent(sp.qrPairingToken || '')}`
-  }
-
-  const activeModules: VerticalModulesConfig = {
-    ...getDefaultVerticalModules(business?.verticalKey || personality.id),
-    ...(business?.enabledModules || {}),
   }
 
   // Ordered Navigation Groups (dinámico según módulos del giro)
@@ -1619,7 +1619,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
     primaryColor: storefrontPrimaryColor,
     accentColor: storefrontAccentColor,
     ctaText: storefrontCtaText,
-    retouchCyclesEnabled: business?.enabledModules?.retouchCycles !== false,
+    retouchCyclesEnabled,
     locationVerified: business?.locationVerified,
     promoBanners: livePreviewBanners,
   }
@@ -2030,6 +2030,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 businessName={business?.name || 'Mi negocio'}
                 businessSlug={business?.slug || ''}
                 personality={personality}
+                retouchCyclesEnabled={retouchCyclesEnabled}
                 depositNewClientsOnly={Boolean(business?.depositNewClientsOnly)}
                 isDemoMode={isDemoMode}
                 initialSelectedPhone={selectedClientPhone}
@@ -3271,14 +3272,14 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                     <h3 className="text-sm font-bold text-white leading-snug">
                       {isBarberVertical
                         ? 'Recordatorios automáticos de corte'
-                        : personality.supportsRetouches
+                        : retouchCyclesEnabled
                           ? 'Recordatorios automáticos de retoque'
                           : 'Recordatorios automáticos de regreso'}
                     </h3>
                     <p className="text-xs text-[#9AA3B8] mt-0.5 leading-snug">
                       {isBarberVertical
                         ? 'Avisa automáticamente al cliente cuando pasen los días de su última visita (estándar barbería: 15 días).'
-                        : personality.supportsRetouches
+                        : retouchCyclesEnabled
                           ? 'Avisa automáticamente a tus clientas cuando ya toque su retoque (14–21 días).'
                           : 'Invita automáticamente a tus clientes a volver a agendar en 1 toque.'}
                     </p>
@@ -3565,7 +3566,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   </p>
                 </div>
 
-                {personality.supportsRetouches && (
+                {retouchCyclesEnabled && (
                   <>
                     <div>
                       <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">Tipo de servicio</label>

@@ -217,22 +217,46 @@ export interface VerticalModulesConfig {
 export const DEFAULT_VERTICAL_MODULES: Record<VerticalKey, VerticalModulesConfig> = {
   lashes:      { retouchCycles: true,  inventoryBom: true,  promotions: true,  clinicalNotes: true,  staffPortal: true },
   nails:       { retouchCycles: true,  inventoryBom: true,  promotions: true,  clinicalNotes: false, staffPortal: true },
-  estetica:    { retouchCycles: true,  inventoryBom: true,  promotions: true,  clinicalNotes: true,  staffPortal: true },
-  spa:         { retouchCycles: true,  inventoryBom: true,  promotions: true,  clinicalNotes: true,  staffPortal: true },
-  salon:       { retouchCycles: true,  inventoryBom: true,  promotions: true,  clinicalNotes: false, staffPortal: true },
+  estetica:    { retouchCycles: false, inventoryBom: true,  promotions: true,  clinicalNotes: true,  staffPortal: true },
+  spa:         { retouchCycles: false, inventoryBom: true,  promotions: true,  clinicalNotes: true,  staffPortal: true },
+  salon:       { retouchCycles: false, inventoryBom: true,  promotions: true,  clinicalNotes: false, staffPortal: true },
   barberia:    { retouchCycles: false, inventoryBom: true,  promotions: true,  clinicalNotes: false, staffPortal: true },
-  salud:       { retouchCycles: true,  inventoryBom: false, promotions: false, clinicalNotes: true,  staffPortal: true },
-  dental:      { retouchCycles: true,  inventoryBom: true,  promotions: false, clinicalNotes: true,  staffPortal: true },
-  veterinaria: { retouchCycles: true,  inventoryBom: true,  promotions: true,  clinicalNotes: true,  staffPortal: true },
+  salud:       { retouchCycles: false, inventoryBom: false, promotions: false, clinicalNotes: true,  staffPortal: true },
+  dental:      { retouchCycles: false, inventoryBom: true,  promotions: false, clinicalNotes: true,  staffPortal: true },
+  veterinaria: { retouchCycles: false, inventoryBom: true,  promotions: true,  clinicalNotes: true,  staffPortal: true },
   fitness:     { retouchCycles: false, inventoryBom: false, promotions: true,  clinicalNotes: false, staffPortal: true },
   consultoria: { retouchCycles: false, inventoryBom: false, promotions: false, clinicalNotes: true,  staffPortal: true },
   automotriz:  { retouchCycles: false, inventoryBom: true,  promotions: true,  clinicalNotes: true,  staffPortal: true },
   general:     { retouchCycles: false, inventoryBom: true,  promotions: true,  clinicalNotes: false, staffPortal: true },
 };
 
+export const DEFAULT_BUSINESS_MODULES_BY_VERTICAL: Record<VerticalKey, BusinessModulesEnabled> = {
+  // Familia 2 (Alto flujo / Sillas / Walk-ins)
+  barberia:    { multi_staff: true,  walk_ins: true,  retail_pos: false, commissions: true,  tech_notes: true },
+  salon:       { multi_staff: true,  walk_ins: true,  retail_pos: false, commissions: true,  tech_notes: true },
+  // Familia 1B (Spa y Estética multi-especialista)
+  spa:         { multi_staff: true,  walk_ins: false, retail_pos: false, commissions: false, tech_notes: true },
+  estetica:    { multi_staff: true,  walk_ins: false, retail_pos: false, commissions: false, tech_notes: true },
+  // Familia 1A (Pestañas y Uñas) y resto
+  lashes:      { multi_staff: false, walk_ins: false, retail_pos: false, commissions: false, tech_notes: true },
+  nails:       { multi_staff: false, walk_ins: false, retail_pos: false, commissions: false, tech_notes: true },
+  salud:       { multi_staff: false, walk_ins: false, retail_pos: false, commissions: false, tech_notes: true },
+  dental:      { multi_staff: false, walk_ins: false, retail_pos: false, commissions: false, tech_notes: true },
+  veterinaria: { multi_staff: false, walk_ins: false, retail_pos: false, commissions: false, tech_notes: true },
+  fitness:     { multi_staff: false, walk_ins: false, retail_pos: false, commissions: false, tech_notes: true },
+  consultoria: { multi_staff: false, walk_ins: false, retail_pos: false, commissions: false, tech_notes: true },
+  automotriz:  { multi_staff: false, walk_ins: false, retail_pos: false, commissions: false, tech_notes: true },
+  general:     { multi_staff: false, walk_ins: false, retail_pos: false, commissions: false, tech_notes: true },
+};
+
 export function getDefaultVerticalModules(verticalKey?: string | null): VerticalModulesConfig {
   const key = (verticalKey || 'general') as VerticalKey;
   return { ...(DEFAULT_VERTICAL_MODULES[key] || DEFAULT_VERTICAL_MODULES.general) };
+}
+
+export function getDefaultBusinessModulesEnabled(verticalKey?: string | null): BusinessModulesEnabled {
+  const key = (verticalKey || 'general') as VerticalKey;
+  return { ...(DEFAULT_BUSINESS_MODULES_BY_VERTICAL[key] || DEFAULT_BUSINESS_MODULES_BY_VERTICAL.general) };
 }
 
 export type NotificationType =

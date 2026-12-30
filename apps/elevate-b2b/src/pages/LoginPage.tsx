@@ -209,6 +209,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
       return
     }
 
+    if (selectedVertical.availability === 'assisted_pilot') {
+      setErrorMsg('Este giro está en Piloto Asistido. Elige un giro activo o toca "Usar Otro Negocio (Citas 1-a-1)" para comenzar hoy.')
+      return
+    }
+
     if (!acceptedLegal) {
       setErrorMsg('Debes aceptar el Contrato SaaS B2B, Anexo DPA y Aviso de Privacidad para continuar.')
       return
@@ -603,26 +608,40 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-60 overflow-y-auto pr-1">
                   {VERTICAL_LIST.map(vt => {
                     const isSelected = verticalKey === vt.id
+                    const isPilot = vt.availability === 'assisted_pilot'
                     return (
                       <button
                         key={vt.id}
                         type="button"
-                        onClick={() => setVerticalKey(vt.id)}
+                        onClick={() => {
+                          setVerticalKey(vt.id)
+                          setErrorMsg('')
+                        }}
                         className={`p-3 rounded-2xl border text-left transition relative flex flex-col gap-2 cursor-pointer ${
                           isSelected
-                            ? 'bg-[#D8B25A]/15 border-[#D8B25A] shadow-[0_0_20px_rgba(216,178,90,0.18)]'
+                            ? isPilot
+                              ? 'bg-amber-500/15 border-amber-400/60 shadow-[0_0_20px_rgba(245,158,11,0.16)]'
+                              : 'bg-[#D8B25A]/15 border-[#D8B25A] shadow-[0_0_20px_rgba(216,178,90,0.18)]'
                             : 'bg-white/[0.03] border-white/[0.08] hover:border-white/25 hover:bg-white/[0.06]'
                         }`}
                       >
-                        <div className="flex items-center justify-between">
-                          <span className={`w-8 h-8 rounded-xl flex items-center justify-center ${
-                            isSelected ? 'bg-[#D8B25A] text-[#0B0C10]' : 'bg-white/[0.06] text-[#C8D6E8]'
+                        <div className="flex items-center justify-between gap-1">
+                          <span className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                            isSelected
+                              ? isPilot
+                                ? 'bg-amber-400 text-[#0B0C10]'
+                                : 'bg-[#D8B25A] text-[#0B0C10]'
+                              : 'bg-white/[0.06] text-[#C8D6E8]'
                           }`}>
                             <CategoryIcon iconKey={vt.iconKey} className="w-4 h-4" />
                           </span>
-                          {isSelected && (
+                          {isPilot ? (
+                            <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-amber-500/20 text-amber-200 border border-amber-400/35 leading-tight text-right">
+                              Piloto asistido
+                            </span>
+                          ) : isSelected ? (
                             <Check className="w-3.5 h-3.5 text-[#D8B25A]" />
-                          )}
+                          ) : null}
                         </div>
                         <div>
                           <p className={`text-xs font-bold leading-tight ${isSelected ? 'text-white' : 'text-[#D6E1F0]'}`}>
@@ -636,6 +655,29 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onDemoLogin, onAuthSuccess
                     )
                   })}
                 </div>
+
+                {selectedVertical.availability === 'assisted_pilot' && (
+                  <div className="mt-3 p-3.5 rounded-2xl bg-amber-500/10 border border-amber-400/35 space-y-2.5">
+                    <div className="space-y-1">
+                      <p className="text-xs font-bold text-amber-200">
+                        Piloto asistido · {selectedVertical.label}
+                      </p>
+                      <p className="text-[11px] text-[#D6E1F0] leading-relaxed">
+                        Este giro usa módulos especializados que activamos contigo. Para abrir tu agenda hoy mismo en minutos, elige un giro activo o usa <strong>Otro Negocio (Citas 1-a-1)</strong>.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVerticalKey('general')
+                        setErrorMsg('')
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-[#D8B25A] hover:bg-[#E8C875] text-[#0B0C10] text-[11px] font-bold cursor-pointer transition"
+                    >
+                      Usar Otro Negocio (Citas 1-a-1)
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">

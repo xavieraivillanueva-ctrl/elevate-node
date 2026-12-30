@@ -13,13 +13,13 @@ const PRO_MODULES = [
   {
     icon: ShieldCheck,
     title: 'Bitácoras COFEPRIS / RPBI',
-    desc: 'Checklists diarios sanitarios (barbicida, estaciones, sanitarios, fauna nociva, RPBI) con firma de operador, hora exacta y exportación CSV auditable.',
+    desc: 'Checklists diarios sanitarios (esterilización y barbicida, estaciones, sanitarios, fauna nociva, RPBI) con firma de operador, hora exacta y exportación CSV auditable.',
     color: 'text-emerald-300 bg-emerald-500/15 border-emerald-400/35',
   },
   {
     icon: Star,
     title: 'Escudo de Reputación Google Reviews',
-    desc: 'Encuesta post-corte: 1 a 3 estrellas se atienden en privado con alerta inmediata; 4 a 5 estrellas se dirigen directo a tu perfil de Google Reviews.',
+    desc: 'Encuesta post-servicio: 1 a 3 estrellas se atienden en privado con alerta inmediata; 4 a 5 estrellas se dirigen directo a tu perfil de Google Reviews.',
     color: 'text-[#F4D584] bg-[#D8B25A]/15 border-[#D8B25A]/40',
   },
   {
