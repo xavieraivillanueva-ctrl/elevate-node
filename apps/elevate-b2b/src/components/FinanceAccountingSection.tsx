@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import {
   Download, FileSpreadsheet, Package, RefreshCw, Search, TrendingUp,
-  Wallet, Clock, CheckCircle2, AlertTriangle, Landmark,
+  Wallet, Clock, CheckCircle2, AlertTriangle, Landmark, CreditCard,
   BarChart3, Users, Sparkles, Filter, Loader2, Check, Calendar, BookOpen, Percent,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
@@ -10,6 +10,7 @@ import type { VerticalPersonality } from '../data/verticalPersonalities'
 import type { StaffSpecialist } from '../hooks/useManageStaff'
 import type { BusinessAnalytics, InventoryItem } from '../types'
 import { CommissionsSection } from './CommissionsSection'
+import { SaasBillingSection } from './SaasBillingSection'
 import { DEMO_APPOINTMENTS } from '../data/demoSandbox'
 import {
   exportAccountingLedgerCsv,
@@ -21,7 +22,7 @@ import {
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 type RangePreset = 'today' | '7' | '30' | '90' | 'all' | 'custom'
-type FinanceTab = 'metricas' | 'libro' | 'excel' | 'comisiones'
+type FinanceTab = 'metricas' | 'libro' | 'excel' | 'comisiones' | 'suscripcion'
 type StatusFilter = 'all' | 'completada' | 'confirmada' | 'en_curso' | 'cancelled_noshow'
 type MethodFilter = 'all' | 'spei' | 'cash' | 'card'
 
@@ -172,7 +173,14 @@ export const FinanceAccountingSection: React.FC<FinanceAccountingSectionProps> =
   isDemoMode = false,
   onOpenBankConfig,
 }) => {
-  const [activeTab, setActiveTab] = useState<FinanceTab>('metricas')
+  const [activeTab, setActiveTab] = useState<FinanceTab>(() => {
+    if (typeof window !== 'undefined') {
+      const sp = new URLSearchParams(window.location.search)
+      if (sp.get('subtab') === 'suscripcion') return 'suscripcion'
+    }
+    return 'metricas'
+  })
+  const [pendingReceiptCount, setPendingReceiptCount] = useState(0)
   const [rangePreset, setRangePreset] = useState<RangePreset>(String(periodDays) as RangePreset)
   const [customStart, setCustomStart] = useState<string>(() => {
     const d = new Date()
@@ -659,16 +667,21 @@ export const FinanceAccountingSection: React.FC<FinanceAccountingSectionProps> =
       {/* Navigation Tabs */}
       {(() => {
         const showCommissions = business?.modulesEnabled?.commissions === true
+        const hasBillingAlert =
+          Number(analytics.platform_balance_due ?? business?.platformBalanceDue ?? 0) > 0 ||
+          pendingReceiptCount > 0
         const tabs = [
-          { id: 'metricas' as const, label: 'Gráficos y métricas', shortLabel: 'Métricas', icon: BarChart3 },
-          { id: 'libro' as const, label: `Libro contable (${filteredRecords.length})`, shortLabel: `Libro (${filteredRecords.length})`, icon: BookOpen },
+          { id: 'metricas' as const, label: 'Gráficos y métricas', shortLabel: 'Métricas', icon: BarChart3, badge: false },
+          { id: 'libro' as const, label: `Libro contable (${filteredRecords.length})`, shortLabel: `Libro (${filteredRecords.length})`, icon: BookOpen, badge: false },
           ...(showCommissions
-            ? [{ id: 'comisiones' as const, label: 'Comisiones', shortLabel: 'Comis.', icon: Percent }]
+            ? [{ id: 'comisiones' as const, label: 'Comisiones', shortLabel: 'Comis.', icon: Percent, badge: false }]
             : []),
-          { id: 'excel' as const, label: 'Reportes Excel (.csv)', shortLabel: 'Excel', icon: FileSpreadsheet },
+          { id: 'excel' as const, label: 'Reportes Excel (.csv)', shortLabel: 'Excel', icon: FileSpreadsheet, badge: false },
+          { id: 'suscripcion' as const, label: 'Suscripción', shortLabel: 'Plan', icon: CreditCard, badge: hasBillingAlert },
         ]
+        const gridCols = tabs.length === 5 ? 'grid-cols-5' : 'grid-cols-4'
         return (
-          <div className={`grid ${showCommissions ? 'grid-cols-4' : 'grid-cols-3'} gap-1.5 glass-subcard p-1.5 rounded-2xl`}>
+          <div className={`grid ${gridCols} gap-1 sm:gap-1.5 glass-subcard p-1.5 rounded-2xl overflow-x-auto scrollbar-none`}>
             {tabs.map(tab => {
               const Icon = tab.icon
               const active = activeTab === tab.id
@@ -677,13 +690,21 @@ export const FinanceAccountingSection: React.FC<FinanceAccountingSectionProps> =
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`flex items-center justify-center gap-1.5 sm:gap-2 px-2 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold transition whitespace-nowrap cursor-pointer ${
+                  className={`relative flex items-center justify-center gap-1 sm:gap-2 px-1.5 sm:px-3 py-2 rounded-xl text-[11px] sm:text-xs font-bold transition whitespace-nowrap cursor-pointer ${
                     active ? 'bg-[#D8B25A] text-[#0B0C10]' : 'text-[#9AA3B8] hover:text-white'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5 shrink-0" />
                   <span className="sm:hidden">{tab.shortLabel}</span>
                   <span className="hidden sm:inline">{tab.label}</span>
+                  {tab.badge && (
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        active ? 'bg-[#0B0C10]' : pendingReceiptCount > 0 ? 'bg-sky-400' : 'bg-amber-400'
+                      }`}
+                      title={pendingReceiptCount > 0 ? `${pendingReceiptCount} comprobante(s) en revisión` : 'Saldo de suscripción pendiente'}
+                    />
+                  )}
                 </button>
               )
             })}
@@ -833,13 +854,22 @@ export const FinanceAccountingSection: React.FC<FinanceAccountingSectionProps> =
                 Saldo plataforma: <strong className="text-white">${Number(analytics.platform_balance_due ?? business?.platformBalanceDue ?? 0).toLocaleString()} MXN</strong>
               </span>
             </div>
-            <button
-              type="button"
-              onClick={onOpenBankConfig}
-              className="text-xs font-semibold text-[#D8B25A] hover:underline cursor-pointer"
-            >
-              Editar CLABE en Mi perfil →
-            </button>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setActiveTab('suscripcion')}
+                className="text-xs font-bold text-emerald-300 hover:underline cursor-pointer"
+              >
+                Pagar / Subir comprobante →
+              </button>
+              <button
+                type="button"
+                onClick={onOpenBankConfig}
+                className="text-xs font-semibold text-[#D8B25A] hover:underline cursor-pointer"
+              >
+                Editar CLABE en Mi perfil →
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -1022,6 +1052,13 @@ export const FinanceAccountingSection: React.FC<FinanceAccountingSectionProps> =
             </button>
           </div>
         </div>
+      )}
+      {/* TAB 4: Suscripción Elevate Node */}
+      {activeTab === 'suscripcion' && business?.id && (
+        <SaasBillingSection
+          businessId={business.id}
+          onPendingChange={setPendingReceiptCount}
+        />
       )}
     </div>
   )
