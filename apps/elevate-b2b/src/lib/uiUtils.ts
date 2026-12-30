@@ -30,8 +30,8 @@ export function translateUserError(raw?: string | null, fallback = 'Ocurrió un 
   if (msg.includes('rate limit') || msg.includes('too many requests')) {
     return 'Demasiados intentos seguidos. Espera un momento e intenta nuevamente.'
   }
-  if (msg.includes('invalid email')) {
-    return 'Ingresa un correo electrónico válido.'
+  if (msg.includes('invalid email') || (msg.includes('email') && msg.includes('is invalid'))) {
+    return 'El correo electrónico ingresado no es válido. Usa una dirección real (ej. Gmail, Outlook o tu dominio).'
   }
   if (msg.includes('otp_expired') || msg.includes('email link is invalid') || msg.includes('token has expired') || msg.includes('access_denied') || msg.includes('expired')) {
     return 'Este enlace ya fue usado o expiró. Si ya confirmaste tu correo, inicia sesión con tu contraseña o solicita un enlace nuevo.'

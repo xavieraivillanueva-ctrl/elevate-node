@@ -1911,23 +1911,39 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               </div>
             </div>
             <div className="flex flex-wrap gap-2 text-[10px] font-semibold">
-              <span className={`px-2 py-0.5 rounded-full border ${dbServices.length > 0 ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30' : 'bg-white/[0.04] text-[#9AA3B8] border-white/10'}`}>
+              <button
+                type="button"
+                onClick={() => navigateToSection('servicios')}
+                className={`px-2.5 py-1 rounded-full border transition cursor-pointer hover:brightness-110 ${dbServices.length > 0 ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30' : 'bg-white/[0.04] text-[#C7CFDF] border-white/15'}`}
+              >
                 {dbServices.length > 0 ? '✓' : '○'} Servicios ({dbServices.length})
-              </span>
-              <span className={`px-2 py-0.5 rounded-full border ${(business.speiClabe || business.clabePayout || '').replace(/\D/g, '').length === 18 ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30' : 'bg-amber-500/15 text-amber-200 border-amber-400/30'}`}>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateToSection('perfil')}
+                className={`px-2.5 py-1 rounded-full border transition cursor-pointer hover:brightness-110 ${(business.speiClabe || business.clabePayout || '').replace(/\D/g, '').length === 18 ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30' : 'bg-amber-500/15 text-amber-200 border-amber-400/30'}`}
+              >
                 {(business.speiClabe || business.clabePayout || '').replace(/\D/g, '').length === 18 ? '✓' : '○'} CLABE 18 dígitos (SPEI)
-              </span>
-              <span className={`px-2 py-0.5 rounded-full border ${business.locationVerified ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30' : 'bg-amber-500/15 text-amber-200 border-amber-400/30'}`}>
+              </button>
+              <button
+                type="button"
+                onClick={goToLocationVerification}
+                className={`px-2.5 py-1 rounded-full border transition cursor-pointer hover:brightness-110 ${business.locationVerified ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30' : 'bg-amber-500/15 text-amber-200 border-amber-400/30'}`}
+              >
                 {business.locationVerified ? '✓' : '○'} Ubicación verificada en mapa
-              </span>
-              <span className="px-2 py-0.5 rounded-full border bg-white/[0.04] text-[#9AA3B8] border-white/10">
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateToSection('escaparate')}
+                className="px-2.5 py-1 rounded-full border bg-white/[0.04] text-[#C7CFDF] border-white/15 transition cursor-pointer hover:border-[#D8B25A]/50"
+              >
                 ○ Publicar negocio
-              </span>
+              </button>
             </div>
           </div>
         )}
 
-        {!isDemoMode && business && !business.locationVerified && (
+        {!isDemoMode && business && business.isOpen && !business.locationVerified && (
           <div className="mx-4 md:mx-6 mt-4 p-3.5 rounded-xl bg-amber-500/12 border border-amber-400/35 text-xs text-amber-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
             <span className="flex items-start sm:items-center gap-2">
               <MapPin className="w-4 h-4 text-amber-300 shrink-0 mt-0.5 sm:mt-0" />
@@ -2161,8 +2177,9 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 <p className="text-[11px] text-[#9AA3B8] mt-1">
                   {dbStaff.length}{' '}
                   {dbStaff.length === 1
-                    ? `${personality.staffSingular.toLowerCase()} activo`
-                    : `${personality.staffPlural.toLowerCase()} activos`}
+                    ? personality.staffSingular.toLowerCase()
+                    : personality.staffPlural.toLowerCase()}{' '}
+                  en equipo
                 </p>
               </div>
 
@@ -2172,7 +2189,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   {loadingAnalytics ? '...' : <AnimatedNumber value={analytics.retention_rate} suffix="%" />}
                 </p>
                 <p className="text-[11px] text-[#9AA3B8] mt-1 tabular-nums">
-                  {clients.length} registrados en directorio
+                  {clients.length} {personality.clientPlural.toLowerCase()} en directorio
                 </p>
               </div>
             </div>
@@ -2485,7 +2502,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <button
                   type="button"
                   onClick={() => setShowPreviewModal(true)}
@@ -2503,6 +2520,21 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   {savingConfig ? <Loader2 className="w-4 h-4 animate-spin" /> : storefrontSaved ? <Check className="w-4 h-4" /> : <Save className="w-4 h-4" />}
                   <span>{storefrontSaved ? 'Guardado' : 'Guardar cambios'}</span>
                 </button>
+                {!isBusinessOpen ? (
+                  <button
+                    type="button"
+                    disabled={savingConfig}
+                    onClick={() => !guardDemo() && toggleBusinessOpen(true)}
+                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/45 text-emerald-200 text-xs font-bold cursor-pointer disabled:opacity-50 transition"
+                  >
+                    <Rocket className="w-3.5 h-3.5" />
+                    <span>Publicar página</span>
+                  </button>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-bold">
+                    <Check className="w-3.5 h-3.5" /> Publicada
+                  </span>
+                )}
               </div>
             </div>
 
@@ -2517,22 +2549,23 @@ export const CockpitPage: React.FC<CockpitProps> = ({
               <div className="space-y-5 min-w-0">
                 <div className="grid grid-cols-3 gap-2">
                   {[
-                    { id: 'marca' as const, label: 'Marca y logotipo', icon: Palette },
-                    { id: 'portada' as const, label: `Avisos en portada (${storefrontBanners.length})`, icon: ImageIcon },
-                    { id: 'promociones' as const, label: `Promociones (${promotions.length})`, icon: Crown },
+                    { id: 'marca' as const, shortLabel: 'Marca', label: 'Marca y logotipo', icon: Palette },
+                    { id: 'portada' as const, shortLabel: `Portada (${storefrontBanners.length})`, label: `Avisos en portada (${storefrontBanners.length})`, icon: ImageIcon },
+                    { id: 'promociones' as const, shortLabel: `Promos (${promotions.length})`, label: `Promociones (${promotions.length})`, icon: Crown },
                   ].map(t => (
                     <button
                       key={t.id}
                       type="button"
                       onClick={() => setStorefrontTab(t.id)}
-                      className={`py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border transition cursor-pointer ${
+                      className={`py-2.5 px-2 sm:px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border transition cursor-pointer ${
                         storefrontTab === t.id
                           ? 'bg-[#D8B25A]/15 text-[#F4D584] border-[#D8B25A]/45'
                           : 'bg-white/[0.03] text-[#8B93A7] border-white/[0.08] hover:text-white'
                       }`}
                     >
                       <t.icon className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">{t.label}</span>
+                      <span className="sm:hidden whitespace-nowrap">{t.shortLabel}</span>
+                      <span className="hidden sm:inline truncate">{t.label}</span>
                     </button>
                   ))}
                 </div>
@@ -2550,7 +2583,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 </div>
 
                 <p className="text-xs text-[#9AA3B8] leading-relaxed">
-                  Sube el logotipo de tu negocio para identificar ambas aplicaciones (clientes y panel). El sistema detectará automáticamente los colores de tu logotipo para que puedas <strong className="text-white">copiar su paleta y aplicarla en un toque</strong>, o ajustarlos manualmente a la derecha.
+                  Sube el logotipo de tu negocio para identificar ambas aplicaciones ({personality.clientPlural.toLowerCase()} y panel). El sistema detectará automáticamente los colores de tu logotipo para que puedas <strong className="text-white">copiar su paleta y aplicarla en un toque</strong>, o ajustarlos manualmente en los controles de color.
                 </p>
 
                 <div className="flex items-center gap-4">

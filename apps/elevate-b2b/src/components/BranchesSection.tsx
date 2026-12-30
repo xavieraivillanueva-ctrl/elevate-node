@@ -253,7 +253,7 @@ export const BranchesSection: React.FC<BranchesSectionProps> = ({
                         )}
                         {isActive && (
                           <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-[#D8B25A]/20 text-[#F4D584] border border-[#D8B25A]/40 shrink-0">
-                            Activa
+                            En pantalla
                           </span>
                         )}
                       </div>

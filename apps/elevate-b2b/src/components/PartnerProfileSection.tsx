@@ -100,7 +100,12 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
     const initial = (business?.speiBankName || '').trim()
     return Boolean(initial) && !MEXICAN_BANKS.some(b => b.name.toLowerCase() === initial.toLowerCase())
   })
-  const [beneficiary, setBeneficiary] = useState(business?.speiBeneficiary || partnerName || '')
+  const [beneficiary, setBeneficiary] = useState(
+    business?.speiBeneficiary ||
+    (partnerName && !partnerName.includes('.') && !partnerName.includes('@') && partnerName.includes(' ')
+      ? partnerName
+      : '')
+  )
   const [clabe, setClabe] = useState(business?.speiClabe || business?.clabePayout || '')
   const [bankError, setBankError] = useState<string | null>(null)
   const [bankSaved, setBankSaved] = useState(false)
@@ -830,7 +835,7 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
               <ShieldCheck className="w-4 h-4 text-[#D8B25A]" /> PIN de Propietario (Modo Equipo)
             </p>
             <p className="text-xs text-[#8B93A7] mt-0.5">
-              Protege Finanzas, Clientes, Sucursales y Ajustes cuando activas el Modo Equipo en el mostrador.
+              Protege Finanzas, {personality.clientPlural}, Sucursales y Ajustes cuando activas el Modo Equipo en el mostrador.
             </p>
           </div>
           {!isDemoMode && !pinStatusLoading && pinConfigured !== null && (
@@ -1116,13 +1121,13 @@ export const PartnerProfileSection: React.FC<PartnerProfileSectionProps> = ({
               <span>
                 {business?.modulesEnabled?.reputation_shield === true
                   ? 'Reseñas y Escudo de Reputación · Google Reviews'
-                  : 'Reseñas de clientes'}
+                  : `Reseñas de ${personality.clientPlural.toLowerCase()}`}
               </span>
             </h3>
             <p className="text-xs text-[#9AA3B8] mt-0.5">
               {business?.modulesEnabled?.reputation_shield === true
-                ? 'Responde públicamente a tus clientes. Las calificaciones de 1 a 3★ llegan en alerta privada; 4 y 5★ invitan a Google Reviews.'
-                : 'Lee las reseñas de tus clientes y publica respuestas oficiales que se muestran en tu perfil.'}
+                ? `Responde públicamente a tus ${personality.clientPlural.toLowerCase()}. Las calificaciones de 1 a 3★ llegan en alerta privada; 4 y 5★ invitan a Google Reviews.`
+                : `Lee las reseñas de tus ${personality.clientPlural.toLowerCase()} y publica respuestas oficiales que se muestran en tu perfil.`}
             </p>
           </div>
           {business?.modulesEnabled?.reputation_shield === true && reviewsUrl.trim() && (

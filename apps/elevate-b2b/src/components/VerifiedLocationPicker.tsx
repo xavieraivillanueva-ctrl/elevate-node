@@ -41,6 +41,11 @@ interface VerifiedLocationPickerProps {
   }) => void
 }
 
+function isPlaceholderAddress(raw?: string | null): boolean {
+  const clean = (raw || '').trim().toLowerCase()
+  return !clean || clean === 'dirección por configurar' || clean === 'ingresa tu dirección en ajustes'
+}
+
 export const VerifiedLocationPicker: React.FC<VerifiedLocationPickerProps> = ({
   id = 'verified-location-section',
   businessName,
@@ -81,7 +86,7 @@ export const VerifiedLocationPicker: React.FC<VerifiedLocationPickerProps> = ({
 
   const handleGeocodeAddress = async () => {
     const cleanAddr = address.trim()
-    if (!cleanAddr || cleanAddr.toLowerCase() === 'dirección por configurar') {
+    if (isPlaceholderAddress(cleanAddr)) {
       setFeedback({ tone: 'warn', text: 'Primero escribe tu calle, número, colonia y ciudad arriba.' })
       return
     }
@@ -205,7 +210,8 @@ export const VerifiedLocationPicker: React.FC<VerifiedLocationPickerProps> = ({
     )
   }
 
-  const searchHelperUrl = buildGoogleSearchHelperUrl(businessName, address, city)
+  const cleanAddressForMaps = isPlaceholderAddress(address) ? '' : address
+  const searchHelperUrl = buildGoogleSearchHelperUrl(businessName, cleanAddressForMaps, city)
 
   return (
     <div
@@ -256,7 +262,7 @@ export const VerifiedLocationPicker: React.FC<VerifiedLocationPickerProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            disabled={geoLoading || !address.trim()}
+            disabled={geoLoading || isPlaceholderAddress(address)}
             onClick={() => void handleGeocodeAddress()}
             className="px-4 py-2.5 rounded-xl bg-[#D8B25A] hover:bg-[#E8C875] text-[#0B0C10] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
