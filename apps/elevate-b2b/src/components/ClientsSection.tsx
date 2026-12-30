@@ -91,6 +91,7 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
   const [newIsExisting, setNewIsExisting] = useState(true)
 
   const supportsRetouches = retouchCyclesEnabled ?? personality.supportsRetouches
+  const isFemaleClient = personality.clientSingular.toLowerCase() === 'clienta'
   const showFrequentToggle = supportsRetouches || depositNewClientsOnly
   const frequentClients = useMemo(() => clients.filter(c => Boolean(c.isExistingClient)), [clients])
   const newClients = useMemo(() => clients.filter(c => !c.isExistingClient), [clients])
@@ -208,8 +209,8 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
       }
       setNotifToast(
         nextVal
-          ? `${client.clientName} marcada como clienta frecuente${depositNewClientsOnly ? ' (ya agenda sin anticipo)' : ''}.`
-          : `${client.clientName} cambiada a clienta nueva${depositNewClientsOnly ? ' (requiere anticipo)' : ''}.`
+          ? `${client.clientName} ${isFemaleClient ? 'marcada como' : 'marcado como'} ${personality.clientSingular.toLowerCase()} frecuente${depositNewClientsOnly ? ' (ya agenda sin anticipo)' : ''}.`
+          : `${client.clientName} ${isFemaleClient ? 'cambiada a' : 'cambiado a'} ${personality.clientSingular.toLowerCase()} ${isFemaleClient ? 'nueva' : 'nuevo'}${depositNewClientsOnly ? ' (requiere anticipo)' : ''}.`
       )
       setTimeout(() => setNotifToast(null), 3500)
     }
@@ -295,7 +296,7 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
                 : 'glass-subcard text-[#8B93A7] hover:text-white'
             }`}
           >
-            Todas ({clients.length})
+            {isFemaleClient ? 'Todas' : 'Todos'} ({clients.length})
           </button>
           {showFrequentToggle && (
             <>
@@ -319,7 +320,7 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
                     : 'glass-subcard text-amber-200 border-amber-400/30 hover:text-white'
                 }`}
               >
-                Nuevas ({newClients.length})
+                {isFemaleClient ? 'Nuevas' : 'Nuevos'} ({newClients.length})
               </button>
             </>
           )}
@@ -397,7 +398,7 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
               <span>
                 {frequentCheckboxLabel}
                 <span className="block text-[11px] font-normal text-[#8B93A7]">
-                  La app la reconocerá automáticamente por su cuenta o teléfono de 10 dígitos.
+                  La app reconocerá automáticamente su cuenta o teléfono de 10 dígitos.
                 </span>
               </span>
             </label>
@@ -468,11 +469,11 @@ export const ClientsSection: React.FC<ClientsSectionProps> = ({
                       {showFrequentToggle && (
                         c.isExistingClient ? (
                           <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">
-                            {depositNewClientsOnly ? 'Clienta frecuente · Sin anticipo' : 'Clienta frecuente · Retoques'}
+                            {personality.clientSingular} frecuente · {depositNewClientsOnly ? 'Sin anticipo' : 'Retoques'}
                           </span>
                         ) : depositNewClientsOnly ? (
                           <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/12 text-amber-200 border border-amber-400/25">
-                            Clienta nueva · Con anticipo
+                            {personality.clientSingular} {isFemaleClient ? 'nueva' : 'nuevo'} · Con anticipo
                           </span>
                         ) : null
                       )}

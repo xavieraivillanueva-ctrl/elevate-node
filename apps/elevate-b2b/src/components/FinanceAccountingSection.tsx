@@ -855,7 +855,7 @@ export const FinanceAccountingSection: React.FC<FinanceAccountingSectionProps> =
                   type="text"
                   value={searchQuery}
                   onChange={e => setSearchQuery(e.target.value)}
-                  placeholder="Buscar clienta, servicio..."
+                  placeholder={`Buscar ${personality.clientSingular.toLowerCase()}, servicio...`}
                   className="glass-input rounded-xl pl-8 pr-3 py-1.5 text-xs w-44 sm:w-52"
                 />
               </div>

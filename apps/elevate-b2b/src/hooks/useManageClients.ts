@@ -210,7 +210,7 @@ export function useManageClients(businessId?: string) {
       setClients(prev => prev.map(c => (c.id === clientId ? { ...c, isExistingClient: isFrequent } : c)))
       return true
     } catch (err: any) {
-      setError(translateUserError(err?.message, 'No pudimos actualizar el estatus de la clienta.'))
+      setError(translateUserError(err?.message, 'No pudimos actualizar el estatus del perfil.'))
       return false
     } finally {
       setSaving(false)

@@ -39,7 +39,7 @@ interface PromoActionModalProps {
 }
 
 const REF_STATUS_LABEL: Record<string, { text: string; cls: string }> = {
-  registered: { text: 'Registrada', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
+  registered: { text: 'En registro', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
   booked:     { text: 'Cita agendada', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
   qualified:  { text: 'Completada ✓', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   rejected:   { text: 'No aplica', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
@@ -66,7 +66,7 @@ export const PromoActionModal: React.FC<PromoActionModalProps> = ({
   const [qualifiedCount, setQualifiedCount] = useState(0)
   const [pendingCount, setPendingCount] = useState(0)
   const [cycleProgress, setCycleProgress] = useState(0)
-  const [rewardLabel, setRewardLabel] = useState('Premio por referidas')
+  const [rewardLabel, setRewardLabel] = useState('Premio por referidos')
   const [friendBenefit, setFriendBenefit] = useState<string | null>(null)
   const [referrals, setReferrals] = useState<ReferralRow[]>([])
   const [rewards, setRewards] = useState<PromoRewardItem[]>([])
@@ -94,7 +94,7 @@ export const PromoActionModal: React.FC<PromoActionModalProps> = ({
         setQualifiedCount(Number(data.qualified_count || 0))
         setPendingCount(Number(data.pending_count || 0))
         setCycleProgress(Number(data.cycle_progress || 0))
-        setRewardLabel(String(data.reward_label || promotion?.title || 'Premio por referidas'))
+        setRewardLabel(String(data.reward_label || promotion?.title || 'Premio por referidos'))
         setFriendBenefit(data.friend_benefit_label || null)
         setReferrals(Array.isArray(data.referrals) ? data.referrals : [])
         setRewards(Array.isArray(data.available_rewards) ? data.available_rewards : [])
@@ -108,7 +108,7 @@ export const PromoActionModal: React.FC<PromoActionModalProps> = ({
     ? `${window.location.origin}/${encodeURIComponent(businessSlug)}?ref=${encodeURIComponent(code)}`
     : ''
 
-  const waMessage = `¡Te recomiendo ${businessName}! Agenda desde mi enlace y si eres clienta nueva nos apoyas a desbloquear mi premio${friendBenefit ? ` (y además tienes: ${friendBenefit})` : ''}: ${shareUrl} — Código: ${code}`
+  const waMessage = `¡Te recomiendo ${businessName}! Agenda desde mi enlace y si es tu primera visita nos apoyas a desbloquear mi premio${friendBenefit ? ` (y además tienes: ${friendBenefit})` : ''}: ${shareUrl} — Código: ${code}`
 
   const handleCopy = async (text: string, key: 'code' | 'link') => {
     try {
@@ -144,10 +144,10 @@ export const PromoActionModal: React.FC<PromoActionModalProps> = ({
             </div>
             <div className="min-w-0">
               <p className="text-[10px] font-bold uppercase tracking-wider text-[#9E7312]">
-                {mode === 'referral' ? 'Promoción de referidas' : 'Tarjeta de lealtad'}
+                {mode === 'referral' ? 'Promoción de referidos' : 'Tarjeta de lealtad'}
               </p>
               <h3 className="text-base font-bold leading-snug truncate">
-                {promotion?.title || (mode === 'referral' ? 'Tus recomendadas valen' : 'Acumula sellos y gana')}
+                {promotion?.title || (mode === 'referral' ? 'Tus recomendaciones valen' : 'Acumula sellos y gana')}
               </h3>
             </div>
           </div>
@@ -164,7 +164,7 @@ export const PromoActionModal: React.FC<PromoActionModalProps> = ({
         {mode === 'referral' ? (
           !userId ? (
             <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
-              Inicia sesión para generar tu código personal y sumar a tus amigas recomendadas.
+              Inicia sesión para generar tu código personal y sumar a tus personas recomendadas.
             </div>
           ) : loading ? (
             <div className="py-10 flex flex-col items-center gap-2 text-[#5C6D85]">
@@ -216,7 +216,7 @@ export const PromoActionModal: React.FC<PromoActionModalProps> = ({
                     <span>Tu progreso</span>
                   </span>
                   <span className="font-bold text-[#9E7312] tabular-nums">
-                    {cycleProgress} / {requiredReferrals} completadas
+                    {cycleProgress} / {requiredReferrals} citas
                   </span>
                 </div>
                 <div className="h-2.5 rounded-full bg-[#E4E9F2] overflow-hidden">
@@ -229,13 +229,13 @@ export const PromoActionModal: React.FC<PromoActionModalProps> = ({
                   />
                 </div>
                 <p className="text-[11px] text-[#5C6D85] leading-snug">
-                  Meta: <strong>{requiredReferrals} clientas nuevas</strong> que asistan y completen su cita para ganar <strong>{rewardLabel}</strong>.
+                  Meta: <strong>{requiredReferrals} {requiredReferrals === 1 ? 'cliente nuevo' : 'clientes nuevos'}</strong> que asistan y completen su cita para ganar <strong>{rewardLabel}</strong>.
                   {pendingCount > 0 ? ` (${pendingCount} en proceso)` : ''}
-                  {qualifiedCount >= requiredReferrals ? ` · Total acumuladas: ${qualifiedCount}` : ''}
+                  {qualifiedCount >= requiredReferrals ? ` · Total acumulado: ${qualifiedCount}` : ''}
                 </p>
                 {friendBenefit && (
                   <p className="text-[11px] font-semibold text-emerald-700">
-                    Para tus amigas invitadas: {friendBenefit}
+                    Para tus invitados: {friendBenefit}
                   </p>
                 )}
               </div>

@@ -670,7 +670,7 @@ export const DayHoursBlockGrid: React.FC<DayHoursBlockGridProps> = ({
                 <span>Horarios fuera de lo establecido</span>
               </h4>
               <p className="text-[11px] text-[#9AA3B8] mt-0.5">
-                Abre una franja especial en esta fecha (incluso en días cerrados) para que tus clientas puedan agendar.
+                Abre una franja especial en esta fecha (incluso en días cerrados) para que tus clientes puedan agendar.
               </p>
             </div>
             <button

@@ -124,7 +124,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         const rawDigits = phone.replace(/\D/g, '')
         const clean10 = rawDigits.length >= 10 ? rawDigits.slice(-10) : rawDigits
         if (clean10.length !== 10) {
-          setErrorMsg('Ingresa tu número de WhatsApp de 10 dígitos para reconocerte como clienta.')
+          setErrorMsg('Ingresa tu número de WhatsApp de 10 dígitos para reconocer tu cuenta.')
           setLoading(false)
           return
         }
@@ -212,7 +212,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 {isRecovery
                   ? 'Te enviaremos un enlace seguro a tu correo'
                   : bizPreview
-                    ? 'Inicia sesión en 1 toque para ver servicios, agendar y activar tus beneficios de clienta.'
+                    ? 'Inicia sesión en 1 toque para ver servicios, agendar y activar tus beneficios.'
                     : isRegister
                       ? 'Regístrate para guardar tus citas y preferencias'
                       : 'Inicia sesión para agendar y consultar tus citas'}

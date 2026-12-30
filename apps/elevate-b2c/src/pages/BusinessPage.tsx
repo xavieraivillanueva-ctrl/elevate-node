@@ -124,6 +124,30 @@ function getStaffTerm(category?: string, verticalKey?: string): string {
   return 'Especialista'
 }
 
+function getVenueTerm(category?: string, verticalKey?: string): string {
+  const key = (verticalKey || category || '').toLowerCase()
+  if (key === 'barberia') return 'la barbería'
+  if (key === 'spa') return 'el spa'
+  if (key === 'salon') return 'el salón'
+  if (key === 'estetica' || key === 'dental' || key === 'veterinaria') return 'la clínica'
+  if (key === 'salud') return 'el consultorio'
+  if (key === 'consultoria') return 'el despacho'
+  if (key === 'automotriz') return 'el taller'
+  if (key === 'fitness') return 'el centro'
+  if (key === 'lashes' || key === 'nails') return 'el estudio'
+  return 'el negocio'
+}
+
+function getVenuePrepositionDel(category?: string, verticalKey?: string): string {
+  const term = getVenueTerm(category, verticalKey)
+  return term.startsWith('el ') ? `del ${term.slice(3)}` : `de ${term}`
+}
+
+function getVenuePrepositionAl(category?: string, verticalKey?: string): string {
+  const term = getVenueTerm(category, verticalKey)
+  return term.startsWith('el ') ? `al ${term.slice(3)}` : `a ${term}`
+}
+
 interface BusinessPageProps {
   businessId: string
   onBack: () => void
@@ -219,6 +243,11 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
     staffTerm.toLowerCase() === 'barbero' ? 'Barberos' : `${staffTerm}s`
   )
   const catInfo = CATEGORIES.find(c => c.id === (biz.verticalKey || biz.category) || c.dbCategory === biz.category)
+  const verticalKeyOrCat = (biz.verticalKey || biz.category || 'general').toLowerCase()
+  const isFemaleClientVertical = verticalKeyOrCat === 'lashes' || verticalKeyOrCat === 'nails'
+  const venueTerm = getVenueTerm(biz.category, biz.verticalKey)
+  const venueDel = getVenuePrepositionDel(biz.category, biz.verticalKey)
+  const venueAl = getVenuePrepositionAl(biz.category, biz.verticalKey)
 
   const [extraOpenDates, setExtraOpenDates] = useState<Set<string>>(() => new Set())
   useEffect(() => {
@@ -247,6 +276,11 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
     [biz.workingHours, biz.maxAdvanceBookingDays, extraOpenDates]
   )
   const [step, setStep] = useState<Step>('home')
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' })
+    }
+  }, [step])
   const [bookingMode, setBookingMode] = useState<BookingMode>('individual')
   const [groupGuests, setGroupGuests] = useState<GroupBookingGuestInput[]>([])
   const [reviewsOpen, setReviewsOpen] = useState(false)
@@ -461,7 +495,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
         }
       }
       setQuickPhoneInput('')
-      setQuickPhoneMsg('WhatsApp guardado. Ya quedaste vinculada al estudio.')
+      setQuickPhoneMsg(`WhatsApp guardado. Tu cuenta ya quedó vinculada ${venueAl}.`)
     } catch {
       setQuickPhoneMsg('No pudimos guardar tu número, intenta de nuevo.')
     } finally {
@@ -695,7 +729,8 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
     }
   }, [bizLoading, activePromotions.length, homeTab])
 
-  const retouchModuleEnabled = biz.enabledModules?.retouchCycles !== false
+  const retouchModuleEnabled = biz.enabledModules?.retouchCycles === true
+    || (biz.enabledModules?.retouchCycles === undefined && isFemaleClientVertical)
 
   // Load client promo wallet (available rewards, loyalty stamps, pending referral)
   useEffect(() => {
@@ -713,7 +748,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
         if (data.pending_referral?.code) {
           setReferralCodeInput(prev => prev || String(data.pending_referral.code))
           setClaimedReferrerBanner(
-            `Recomendada por ${data.pending_referral.referrer_name || 'tu amiga'} · Al completar tu cita sumas a su promoción.`
+            `Recomendación de ${data.pending_referral.referrer_name || 'un contacto'} · Al completar tu cita sumas a su promoción.`
           )
         }
       })
@@ -2416,7 +2451,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
           {/* STEP 4 */}
           {step === 'step4' && (
             <div className="space-y-4">
-              <h2 className="text-lg font-bold text-[#0A1628]">Confirma tu reserva</h2>
+              <h2 className="text-lg font-bold text-[#0A1628] scroll-mt-24">Confirma tu reserva</h2>
 
               <div className="glass-card-light rounded-2xl p-4 space-y-2">
                 <p className="text-xs font-bold text-[#5C6D85] uppercase tracking-wider">
@@ -2536,7 +2571,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                 )}
                 {biz.depositNewClientsOnly && checkingStep4Client && (
                   <p className="text-[11px] font-medium text-[#5C6D85] -mt-1 px-1 flex items-center gap-1.5">
-                    <Loader2 className="w-3 h-3 animate-spin" /> Verificando tu historial de clienta...
+                    <Loader2 className="w-3 h-3 animate-spin" /> {isFemaleClientVertical ? 'Verificando tu historial de clienta...' : 'Verificando tu historial de cliente...'}
                   </p>
                 )}
                 <label htmlFor="b2c-client-email" className="sr-only">Correo electrónico</label>
@@ -2573,18 +2608,22 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                       </>
                     ) : isVerifiedExistingClient ? (
                       <>
-                        <p className="font-bold">Clienta frecuente verificada · Sin anticipo obligatorio</p>
+                        <p className="font-bold">{isFemaleClientVertical ? 'Clienta frecuente verificada' : 'Cliente frecuente verificado'} · Sin anticipo obligatorio</p>
                         <p className="text-[11px] opacity-90">
-                          Por ser clienta registrada puedes agendar tu renovación o servicio pagando al asistir, o adelantar por SPEI.
+                          {isFemaleClientVertical
+                            ? 'Por ser clienta registrada puedes agendar tu renovación o servicio pagando al asistir, o adelantar por SPEI.'
+                            : 'Por ser cliente registrado puedes agendar tu servicio pagando al asistir, o adelantar por SPEI.'}
                         </p>
                       </>
                     ) : (
                       <>
                         <p className="font-bold">
-                          Clienta nueva · Anticipo obligatorio (${depositAmount.toLocaleString()} MXN)
+                          {isFemaleClientVertical ? 'Clienta nueva' : 'Cliente nuevo'} · Anticipo obligatorio (${depositAmount.toLocaleString()} MXN)
                         </p>
                         <p className="text-[11px] opacity-90">
-                          Para tu primera aplicación o renovación se solicita anticipo por SPEI. En tus retoques podrás agendar sin anticipo.
+                          {retouchModuleEnabled
+                            ? 'Para tu primera aplicación o renovación se solicita anticipo por SPEI. En tus retoques podrás agendar sin anticipo.'
+                            : 'Para tu primera visita se solicita anticipo por SPEI. En tus siguientes visitas podrás agendar sin anticipo.'}
                           {clientPhone.replace(/\D/g, '').length < 10 && ' ¿Ya nos visitaste antes? Ingresa tu celular de 10 dígitos arriba para validar tu beneficio.'}
                         </p>
                       </>
@@ -2800,7 +2839,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                       <p className="text-[11px] text-[#5C6D85]">
                         {canSplitSpeiDeposit
                           ? 'Elige pagar solo el anticipo o liquidar el total del servicio'
-                          : 'Pago completo directo a la cuenta del estudio'}
+                          : `Pago completo directo a la cuenta ${venueDel}`}
                       </p>
                     </div>
                   </div>
@@ -3040,7 +3079,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                         <img src={speiPreviewUrl} alt="Vista previa comprobante" className="w-12 h-12 rounded-lg object-cover shrink-0" />
                         <div className="min-w-0 flex-1">
                           <p className="text-[11px] font-bold text-[#0A1628] truncate">{speiFile?.name}</p>
-                          <p className="text-[10px] text-emerald-700">Lista para enviarse al estudio</p>
+                          <p className="text-[10px] text-emerald-700">Lista para enviarse {venueAl}</p>
                         </div>
                       </div>
                     )}
@@ -3870,7 +3909,11 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
           <form onSubmit={handleSaveQuickPhone} className="glass-card-light rounded-2xl p-3.5 border border-[#D8B25A]/35 flex flex-col sm:flex-row sm:items-center gap-2.5">
             <div className="flex-1 min-w-0">
               <p className="text-xs font-bold text-[#0A1628]">Agrega tu WhatsApp para reconocerte</p>
-              <p className="text-[11px] text-[#5C6D85]">Así el estudio activa tus retoques y beneficios de clienta frecuente.</p>
+              <p className="text-[11px] text-[#5C6D85]">
+                {retouchModuleEnabled
+                  ? `Así ${venueTerm} activa tus retoques y beneficios de ${isFemaleClientVertical ? 'clienta' : 'cliente'} frecuente.`
+                  : `Así ${venueTerm} activa tu seguimiento y beneficios de cliente frecuente.`}
+              </p>
             </div>
             <div className="flex items-center gap-2">
               <input
@@ -4317,7 +4360,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                 <div className="w-full h-2 rounded-full bg-[#ECEFF4] overflow-hidden">
                   <div className="h-full rounded-full bg-[#FBBF24]" style={{ width: `${effectiveSatisfactionPct}%` }} />
                 </div>
-                <p className="text-[11px] text-[#5C6D85]">Calificación del estudio · Toca para abrir sección</p>
+                <p className="text-[11px] text-[#5C6D85]">Calificación {venueDel} · Toca para abrir sección</p>
               </div>
             </button>
           ) : (

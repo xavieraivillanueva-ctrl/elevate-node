@@ -709,7 +709,7 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-xs font-bold text-amber-900">
                       {appt.spei_receipt_url
-                        ? 'Comprobante enviado · Esperando confirmación del estudio'
+                        ? 'Comprobante enviado · Esperando confirmación del negocio'
                         : `Transfiere $${depositAmountDisplay.toLocaleString()} MXN y sube tu captura`}
                     </p>
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 shrink-0">
@@ -864,7 +864,7 @@ export const ManageAppointmentPage: React.FC<ManageAppointmentPageProps> = ({ to
                           <div className="bg-sky-50/85 border border-sky-200 rounded-xl p-3.5 space-y-2.5">
                             <p className="text-xs font-bold text-sky-950 flex items-center gap-1.5">
                               <Banknote className="w-4 h-4 text-sky-700 shrink-0" />
-                              <span>Pago en efectivo directo en el estudio</span>
+                              <span>Pago en efectivo directo en el negocio</span>
                             </p>
                             <p className="text-xs text-sky-900 leading-snug">
                               Entrega <strong className="text-[#0A1628]">${Number(appt.remaining_balance).toLocaleString()} MXN</strong> en efectivo directamente a tu especialista. El negocio confirmará el cobro y cerrará tu sesión desde su panel en cuanto reciba el dinero.

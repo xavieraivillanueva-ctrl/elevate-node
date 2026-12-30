@@ -139,6 +139,9 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
   isDemoMode = false,
   onOpenClient,
 }) => {
+  const clientLabelLower = personality.clientSingular.toLowerCase()
+  const clientArticle = clientLabelLower === 'clienta' ? 'la clienta' : `el ${clientLabelLower}`
+  const clientArticleCap = clientArticle.charAt(0).toUpperCase() + clientArticle.slice(1)
   const {
     appointments,
     blockedSlots,
@@ -845,7 +848,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
               <div className="rounded-xl bg-amber-500/12 border border-amber-400/35 px-3 py-2 text-[11px] text-amber-200 flex items-start gap-2">
                 <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
                 <span>
-                  Esta cita tiene transferencia SPEI pendiente por validar. Al reprogramarla conservará ese estado y la clienta recibirá aviso del nuevo horario.
+                  Esta cita tiene transferencia SPEI pendiente por validar. Al reprogramarla conservará ese estado y {clientArticle} recibirá aviso del nuevo horario.
                 </span>
               </div>
             )}
@@ -1230,7 +1233,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                             ) : (
                               <div className="mt-1">
                                 <p className="text-[11px] text-amber-200/85 leading-snug">
-                                  La clienta apartó el espacio temporalmente {appt.speiHoldExpiresAt ? `(hasta ${new Date(appt.speiHoldExpiresAt).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })})` : '(60 min)'}, pero aún no sube su captura de transferencia.
+                                  {clientArticleCap} apartó el espacio temporalmente {appt.speiHoldExpiresAt ? `(hasta ${new Date(appt.speiHoldExpiresAt).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })})` : '(60 min)'}, pero aún no sube su captura de transferencia.
                                 </p>
                               </div>
                             )}
@@ -1364,7 +1367,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                                     kind: 'reject_promo',
                                     appt,
                                     title: '¿Rechazar promoción de cumpleaños?',
-                                    description: `La clienta ${appt.clientName} recibirá un aviso de que su identificación no pudo validarse para ${appt.promoLabel || 'la promoción'}.`,
+                                    description: `${appt.clientName} recibirá un aviso de que su identificación no pudo validarse para ${appt.promoLabel || 'la promoción'}.`,
                                     confirmLabel: 'Sí, rechazar promoción',
                                     tone: 'danger',
                                   })
@@ -1400,8 +1403,8 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                               Cobro de saldo restante · ${appt.remainingBalance.toLocaleString('es-MX')} MXN
                             </p>
                             <p className="text-[11px] text-[#C7CFDF]">
-                              {appt.finalPaymentStatus === 'none' && 'Pídele a la clienta que elija pagar en efectivo o por transferencia SPEI en su app.'}
-                              {appt.finalPaymentStatus === 'requested' && 'Aviso enviado a la clienta. Esperando que elija Efectivo o Transferencia SPEI...'}
+                              {appt.finalPaymentStatus === 'none' && `Pide a ${appt.clientName} que elija pagar en efectivo o por transferencia SPEI en su app.`}
+                              {appt.finalPaymentStatus === 'requested' && 'Aviso enviado. Esperando que elija Efectivo o Transferencia SPEI...'}
                               {appt.finalPaymentStatus === 'cash_selected' && `${appt.clientName} eligió pagar $${appt.remainingBalance.toLocaleString('es-MX')} MXN en efectivo.`}
                               {appt.finalPaymentStatus === 'spei_submitted' && `${appt.clientName} envió comprobante SPEI por $${appt.remainingBalance.toLocaleString('es-MX')} MXN.`}
                             </p>
@@ -1412,7 +1415,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                               : appt.finalPaymentStatus === 'cash_selected'
                                 ? 'Efectivo seleccionado'
                                 : appt.finalPaymentStatus === 'requested'
-                                  ? 'Esperando clienta'
+                                  ? `Esperando ${clientLabelLower}`
                                   : 'Pendiente de cobro'}
                           </span>
                         </div>
@@ -2284,7 +2287,7 @@ export const AgendaSection: React.FC<AgendaSectionProps> = ({
                   type="text"
                   value={pendingReason}
                   onChange={e => setPendingReason(e.target.value)}
-                  placeholder="Ej. Clienta pidió reagendar / imprevisto"
+                  placeholder={`Ej. ${personality.clientSingular} pidió reagendar / imprevisto`}
                   className="w-full rounded-xl bg-black/40 border border-white/15 focus:border-[#D8B25A]/60 px-3 py-2 text-xs text-white placeholder-[#6B7488] outline-none"
                 />
               </div>

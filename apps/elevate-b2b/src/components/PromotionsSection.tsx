@@ -22,10 +22,10 @@ const PROMO_TEMPLATES: Array<{
   shortDesc: string
   badgeCls: string
 }> = [
-  { id: 'referral',    emoji: '🤝', label: 'Trae amigas y gana',    shortDesc: 'Link/código único para compartir en WhatsApp', badgeCls: 'bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-400/35' },
-  { id: 'birthday',    emoji: '🎂', label: 'Cumpleañeras (INE)',     shortDesc: 'Pide foto privada de identificación oficial', badgeCls: 'bg-sky-500/15 text-sky-300 border-sky-400/35' },
+  { id: 'referral',    emoji: '🤝', label: 'Trae referidos y gana',  shortDesc: 'Link/código único para compartir en WhatsApp', badgeCls: 'bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-400/35' },
+  { id: 'birthday',    emoji: '🎂', label: 'Cumpleaños (INE)',       shortDesc: 'Pide foto privada de identificación oficial', badgeCls: 'bg-sky-500/15 text-sky-300 border-sky-400/35' },
   { id: 'loyalty',     emoji: '⭐', label: 'Tarjeta de lealtad',     shortDesc: 'Suma sellos automáticos por cada visita',     badgeCls: 'bg-amber-500/15 text-amber-300 border-amber-400/35' },
-  { id: 'first_visit', emoji: '👋', label: '1ra visita (Nuevas)',    shortDesc: 'Descuento exclusivo para clientas nuevas',    badgeCls: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35' },
+  { id: 'first_visit', emoji: '👋', label: '1ra visita (Nuevos)',    shortDesc: 'Descuento exclusivo para primera visita',     badgeCls: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35' },
   { id: 'discount',    emoji: '🏷️', label: 'Precio especial',        shortDesc: 'Descuento directo o paquete con vigencia',    badgeCls: 'bg-[#D8B25A]/15 text-[#F4D584] border-[#D8B25A]/35' },
 ]
 
@@ -95,8 +95,16 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
       setRewardType('free_service')
       setRewardValue('100')
       setRewardExpiryDays('60')
-      if (!title.trim()) setTitle('Tus recomendadas valen · 3 amigas = Retoque gratis')
-      if (!discountLabel.trim()) setDiscountLabel('3 referidas = Gratis')
+      if (!title.trim()) {
+        setTitle(
+          personality.supportsRetouches
+            ? 'Tus recomendadas valen · 3 amigas = Retoque gratis'
+            : 'Trae 3 referidos = Servicio gratis'
+        )
+      }
+      if (!discountLabel.trim()) {
+        setDiscountLabel(personality.supportsRetouches ? '3 referidas = Gratis' : '3 referidos = Gratis')
+      }
       setDurationPreset('none')
       setValidUntil('')
     } else if (nextType === 'loyalty') {
@@ -355,14 +363,20 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {promoType === 'referral' ? (
                   <div>
-                    <label className="text-[10px] text-[#9AA3B8] block mb-1">Amigas nuevas requeridas</label>
+                    <label className="text-[10px] text-[#9AA3B8] block mb-1">
+                      {personality.clientSingular === 'Clienta' ? 'Amigas nuevas requeridas' : 'Referidos nuevos requeridos'}
+                    </label>
                     <select
                       value={requiredReferrals}
                       onChange={e => setRequiredReferrals(Number(e.target.value))}
                       className="w-full glass-input rounded-lg px-2.5 py-2 text-xs"
                     >
                       {[1, 2, 3, 4, 5].map(n => (
-                        <option key={n} value={n}>{n} {n === 1 ? 'clienta nueva' : 'clientas nuevas'}</option>
+                        <option key={n} value={n}>
+                          {n} {n === 1
+                            ? `${personality.clientSingular.toLowerCase()} ${personality.clientSingular === 'Clienta' ? 'nueva' : 'nuevo'}`
+                            : `${personality.clientPlural.toLowerCase()} ${personality.clientSingular === 'Clienta' ? 'nuevas' : 'nuevos'}`}
+                        </option>
                       ))}
                     </select>
                   </div>
@@ -439,7 +453,9 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
 
                 {promoType === 'referral' && (
                   <div>
-                    <label className="text-[10px] text-[#9AA3B8] block mb-1">Beneficio extra para la amiga (opcional)</label>
+                    <label className="text-[10px] text-[#9AA3B8] block mb-1">
+                      {personality.clientSingular === 'Clienta' ? 'Beneficio extra para la amiga (opcional)' : 'Beneficio extra para el referido (opcional)'}
+                    </label>
                     <input
                       type="text"
                       placeholder="Ej. $50 OFF en su 1ra visita"
@@ -576,7 +592,7 @@ export const PromotionsSection: React.FC<PromotionsSectionProps> = ({
             <span className="text-xs text-white font-semibold leading-snug">
               Requiere identificación oficial (ej. promoción de cumpleaños)
               <span className="block text-[11px] font-normal text-[#8B93A7]">
-                Al agendar, la clienta deberá tomar foto o subir su INE desde galería para que la valides en Agenda.
+                Al agendar, deberá tomar foto o subir su INE desde galería para que la valides en Agenda.
               </span>
             </span>
           </label>

@@ -2412,7 +2412,9 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                     </p>
                     <p className="text-xs font-medium text-white mt-1">
                       {retouchDueCount > 0
-                        ? `Tienes ${personality.clientPlural.toLowerCase()} listas para su siguiente retoque. Invítalas por WhatsApp.`
+                        ? retouchCyclesEnabled
+                          ? `Tienes ${personality.clientPlural.toLowerCase()} con retoque sugerido. Envíales un recordatorio.`
+                          : `Tienes ${personality.clientPlural.toLowerCase()} pendientes de seguimiento. Envíales un recordatorio.`
                         : `${analytics.confirmed_count} citas confirmadas · ${analytics.in_progress_count} en atención · ${analytics.pending_spei_count || 0} transferencias por validar`}
                     </p>
                   </div>
@@ -2867,7 +2869,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                   <Sparkles className="w-4 h-4 text-[#D8B25A]" />
                   <div>
                     <h3 className="text-sm font-bold text-white">Carrusel de avisos en portada</h3>
-                    <p className="text-[11px] text-[#8B93A7]">Si agregas 2 o más avisos, rotan automáticamente en la app de tus clientas.</p>
+                    <p className="text-[11px] text-[#8B93A7]">Si agregas 2 o más avisos, rotan automáticamente en la app de tus {personality.clientPlural.toLowerCase()}.</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
@@ -3280,7 +3282,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                       {isBarberVertical
                         ? 'Avisa automáticamente al cliente cuando pasen los días de su última visita (estándar barbería: 15 días).'
                         : retouchCyclesEnabled
-                          ? 'Avisa automáticamente a tus clientas cuando ya toque su retoque (14–21 días).'
+                          ? `Avisa automáticamente a tus ${personality.clientPlural.toLowerCase()} cuando ya toque su retoque (14–21 días).`
                           : 'Invita automáticamente a tus clientes a volver a agendar en 1 toque.'}
                     </p>
                   </div>
@@ -3513,7 +3515,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 </div>
                 <div className="sm:col-span-2">
                   <label className="text-[11px] font-medium text-[#9AA3B8] block mb-1">
-                    Recordatorio automático de regreso / retoque (días)
+                    {retouchCyclesEnabled ? 'Recordatorio automático de regreso / retoque (días)' : 'Recordatorio automático de regreso (días)'}
                   </label>
                   <input
                     type="number"
@@ -4038,7 +4040,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                           </div>
                           <div className="sm:col-span-2">
                             <label className="text-[10px] font-medium text-[#9AA3B8] block mb-0.5">
-                              Recordatorio automático de regreso / retoque (días)
+                              {retouchCyclesEnabled ? 'Recordatorio automático de regreso / retoque (días)' : 'Recordatorio automático de regreso (días)'}
                             </label>
                             <input
                               type="number"
@@ -5227,7 +5229,7 @@ export const CockpitPage: React.FC<CockpitProps> = ({
                 <p>Al registrar tu aceptación digital para <strong className="text-white">{business.name}</strong> confirmas lo siguiente:</p>
                 <ul className="list-disc pl-4 space-y-1">
                   <li>Elevate Node opera como <strong>infraestructura SaaS</strong> (no intermediación fiscal Art. 113-A LISR en SPEI directo).</li>
-                  <li>Tu negocio es <em>Responsable</em> de los datos de tus clientas y Elevate Node actúa como <em>Encargado</em> (LFPDPPP / Anexo DPA).</li>
+                  <li>Tu negocio es <em>Responsable</em> de los datos de tus {personality.clientPlural.toLowerCase()} y Elevate Node actúa como <em>Encargado</em> (LFPDPPP / Anexo DPA).</li>
                   <li>La verificación final del depósito SPEI en tu cuenta bancaria corresponde a tu negocio.</li>
                 </ul>
                 <div className="flex flex-wrap gap-3 pt-1 text-[11px]">
