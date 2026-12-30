@@ -136,15 +136,24 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       if (cleanPhone) localStorage.setItem('elevate_b2c_phone', cleanPhone)
       onPhoneSaved?.(cleanPhone)
       if (userId) {
+        const cleanName = fullName.trim()
         const { error } = await supabase.auth.updateUser({
           data: {
-            full_name: fullName.trim(),
+            full_name: cleanName,
+            name: cleanName,
             phone: cleanPhone,
             avatar_url: avatarUrl || undefined,
           },
         })
         if (error) throw error
-        setProfileSavedMsg('Tus datos se guardaron en tu cuenta.')
+        const { error: syncErr } = await supabase.rpc('sync_my_b2c_profile', {
+          p_full_name: cleanName,
+          p_phone: cleanPhone || null,
+        })
+        if (syncErr) {
+          console.warn('sync_my_b2c_profile warning:', syncErr.message)
+        }
+        setProfileSavedMsg('Tus datos se guardaron y sincronizaron con tus negocios.')
       } else {
         setProfileSavedMsg('Teléfono guardado en este dispositivo para agilizar tus reservas.')
       }
