@@ -2762,7 +2762,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                       <p className="text-[11px] text-[#5C6D85]">
                         {canSplitSpeiDeposit
                           ? 'Elige pagar solo el anticipo o liquidar el total del servicio'
-                          : 'Pago completo directo a la cuenta del estudio sin comisiones'}
+                          : 'Pago completo directo a la cuenta del estudio'}
                       </p>
                     </div>
                   </div>
@@ -2850,7 +2850,7 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                 <div className="glass-card-light rounded-2xl p-4 space-y-3.5">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-xs font-bold text-[#0A1628]">
-                      Transferencia bancaria directa (sin comisiones)
+                      Datos para tu transferencia
                     </p>
                     <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
                       {speiFile ? 'Protegido 24h al validar' : `Apartado ${speiHoldMinutes} min`}
