@@ -73,8 +73,9 @@ async function upsertAppointmentFromPaymentIntent(
     .maybeSingle()
 
   let targetAppointmentId: string | null = existing?.id || null
+  let wasInserted = false
 
-const PROTECTED_STATUSES = ['en_curso', 'completada', 'no_show', 'cancelada']
+  const PROTECTED_STATUSES = ['en_curso', 'completada', 'no_show', 'cancelada']
 
   if (targetAppointmentId) {
     const patchToApply = { ...financialPatch }
@@ -118,7 +119,7 @@ const PROTECTED_STATUSES = ['en_curso', 'completada', 'no_show', 'cancelada']
         const { data: raced } = await supabaseAdmin
           .from('appointments')
           .select('id, status')
-          .eq('stripe_session_id', paymentIntent.id)
+          .or(`stripe_session_id.eq.${paymentIntent.id},stripe_payment_intent_id.eq.${paymentIntent.id}`)
           .maybeSingle()
         if (raced?.id) {
           targetAppointmentId = raced.id
@@ -133,12 +134,127 @@ const PROTECTED_STATUSES = ['en_curso', 'completada', 'no_show', 'cancelada']
           if (racedUpdateErr) {
             throw new Error(racedUpdateErr.message)
           }
+        } else {
+          // Colisión real de silla/horario: cancelar retención o reembolsar automáticamente
+          let refundAction = 'none'
+          try {
+            if (paymentIntent.status === 'requires_capture') {
+              await stripe.paymentIntents.cancel(paymentIntent.id, { cancellation_reason: 'duplicate' })
+              refundAction = 'hold_cancelled'
+            } else {
+              await stripe.refunds.create(
+                { payment_intent: paymentIntent.id, reason: 'duplicate' },
+                { idempotencyKey: `conflict_${paymentIntent.id}` }
+              )
+              refundAction = 'refunded'
+            }
+          } catch (revErr: any) {
+            refundAction = `reversal_failed:${revErr?.message || 'unknown'}`
+            console.error('❌ Error revirtiendo cobro en colisión 23505:', revErr?.message)
+          }
+
+          const { error: evtErr } = await supabaseAdmin
+            .from('elevate_support_events')
+            .insert({
+              event_type: 'payment_error',
+              severity: 'critical',
+              source_app: 'b2c',
+              business_id: meta.businessId,
+              reporter_email: meta.clientEmail || null,
+              reporter_phone: meta.clientPhone || null,
+              section: 'stripe-webhook',
+              subject: 'Colisión de horario Stripe (auto-reembolsado)',
+              message: `Colisión 23505 para PI ${paymentIntent.id} el ${meta.appointmentDate || ''} ${meta.timeSlot || ''}`,
+              metadata: {
+                paymentIntentId: paymentIntent.id,
+                specialistId: validSpecialistId,
+                action: refundAction,
+              },
+              status: 'open',
+            })
+          if (evtErr) {
+            console.warn('⚠️ No se pudo registrar elevate_support_events:', evtErr.message)
+          }
+          return
         }
       } else {
         throw new Error(insertError.message)
       }
     } else if (inserted?.id) {
       targetAppointmentId = inserted.id
+      wasInserted = true
+    }
+  }
+
+  // Aplicar verificación INE y promociones/referidos solo en el INSERT autoritativo (cero doble descuento)
+  if (wasInserted && targetAppointmentId) {
+    const cleanVerifPath = typeof meta.promoVerifPath === 'string' ? meta.promoVerifPath.trim() : ''
+    const cleanVerifLabel = (typeof meta.promoVerifLabel === 'string' && meta.promoVerifLabel.trim())
+      ? meta.promoVerifLabel.trim().slice(0, 120)
+      : 'Promoción con verificación'
+    const validPromoVerifId = meta.promoVerifPromoId && UUID_REGEX.test(meta.promoVerifPromoId)
+      ? meta.promoVerifPromoId
+      : null
+
+    if (cleanVerifPath && validUserId) {
+      const expectedPrefix = `${meta.businessId}/${validUserId}/`
+      if (cleanVerifPath.startsWith(expectedPrefix) && !/(\.\.|[\s<>])/.test(cleanVerifPath)) {
+        const { data: verifRes, error: verifErr } = await supabaseAdmin.rpc('attach_appointment_promo_verification', {
+          p_appointment_id: targetAppointmentId,
+          p_promo_label: cleanVerifLabel,
+          p_id_document_path: cleanVerifPath,
+          p_promotion_id: validPromoVerifId,
+        })
+        if (verifErr || !verifRes?.ok) {
+          console.warn('⚠️ Fallback directo para promoVerification en stripe-webhook:', verifErr?.message || verifRes?.error)
+          const { error: fbUpdErr } = await supabaseAdmin
+            .from('appointments')
+            .update({
+              promotion_id: validPromoVerifId,
+              promo_label: cleanVerifLabel,
+              promo_id_document_path: cleanVerifPath,
+              promo_verification_status: 'pending',
+              promo_verified_at: null,
+            })
+            .eq('id', targetAppointmentId)
+          if (fbUpdErr) {
+            console.warn('⚠️ Error en fallback update promoVerification:', fbUpdErr.message)
+          } else {
+            await supabaseAdmin.from('notifications').insert({
+              recipient_role: 'business',
+              business_id: meta.businessId,
+              appointment_id: targetAppointmentId,
+              type: 'new_booking',
+              title: 'Identificación recibida · Promoción',
+              body: `${meta.clientName || 'Una clienta'} adjuntó su identificación para validar: ${cleanVerifLabel}`,
+              action_url: '/?section=agenda',
+              is_read: false,
+            })
+          }
+        }
+      }
+    }
+
+    const promoReferralCode = typeof meta.promoReferralCode === 'string' && meta.promoReferralCode.trim()
+      ? meta.promoReferralCode.trim().toUpperCase()
+      : null
+    const validPromoRewardId = meta.promoRewardId && UUID_REGEX.test(meta.promoRewardId)
+      ? meta.promoRewardId
+      : null
+    const validPromoPromotionId = meta.promoPromotionId && UUID_REGEX.test(meta.promoPromotionId)
+      ? meta.promoPromotionId
+      : null
+
+    if (promoReferralCode || validPromoRewardId || validPromoPromotionId) {
+      const { error: promoErr } = await supabaseAdmin.rpc('apply_appointment_promo_or_referral', {
+        p_appointment_id: targetAppointmentId,
+        p_referral_code: promoReferralCode,
+        p_reward_id: validPromoRewardId,
+        p_promotion_id: validPromoPromotionId,
+      })
+      if (promoErr) {
+        console.warn('⚠️ Error aplicando promoción/referido en stripe-webhook:', promoErr.message)
+      }
     }
   }
 

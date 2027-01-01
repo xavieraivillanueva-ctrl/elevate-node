@@ -40,13 +40,42 @@ if ($status) {
   Write-Host '  OK - Sin cambios pendientes en Git' -ForegroundColor DarkGray
 }
 
-# Helper para preparar Build Output API v3 (assets primero, fallback SPA)
+# Helper para preparar Build Output API v3 (cabeceras de seguridad, assets primero, fallback SPA)
 function Prepare-VercelOutput($appDir) {
   $outDir    = "$appDir\.vercel\output"
   $staticDir = "$outDir\static"
   Remove-Item -Recurse -Force $outDir -ErrorAction SilentlyContinue
   New-Item -ItemType Directory -Force -Path $staticDir | Out-Null
-  $configJson = '{"version":3,"routes":[{"src":"^/(index\\.html|sw\\.js)?$","headers":{"cache-control":"no-cache, no-store, must-revalidate"},"continue":true},{"src":"/assets/(.*)","headers":{"cache-control":"public, max-age=31536000, immutable"},"continue":true},{"handle":"filesystem"},{"src":"/(.*)","dest":"/index.html"}]}'
+  $csp = "upgrade-insecure-requests; default-src 'self' https: 'unsafe-inline' 'unsafe-eval' data: blob:; connect-src 'self' https: wss:; font-src 'self' https: data: https://fonts.gstatic.com; img-src 'self' https: data: blob:; media-src 'self' https: blob:; frame-src 'self' https://js.stripe.com https://hooks.stripe.com https://*.supabase.co;"
+  $configObj = [ordered]@{
+    version = 3
+    routes  = @(
+      [ordered]@{
+        src      = '/(.*)'
+        headers  = [ordered]@{
+          'Strict-Transport-Security' = 'max-age=63072000; includeSubDomains; preload'
+          'X-Content-Type-Options'    = 'nosniff'
+          'X-Frame-Options'           = 'DENY'
+          'Referrer-Policy'           = 'strict-origin-when-cross-origin'
+          'Content-Security-Policy'   = $csp
+        }
+        continue = $true
+      },
+      [ordered]@{
+        src      = '^/(index\.html|sw\.js)?$'
+        headers  = [ordered]@{ 'cache-control' = 'no-cache, no-store, must-revalidate' }
+        continue = $true
+      },
+      [ordered]@{
+        src      = '/assets/(.*)'
+        headers  = [ordered]@{ 'cache-control' = 'public, max-age=31536000, immutable' }
+        continue = $true
+      },
+      [ordered]@{ handle = 'filesystem' },
+      [ordered]@{ src = '/(.*)'; dest = '/index.html' }
+    )
+  }
+  $configJson = $configObj | ConvertTo-Json -Depth 10 -Compress
   $configJson | Set-Content -Path "$outDir\config.json" -Encoding utf8
   Copy-Item -Path "$appDir\dist\*" -Destination $staticDir -Recurse -Force
 }

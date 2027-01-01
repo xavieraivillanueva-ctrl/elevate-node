@@ -26,10 +26,30 @@ serve(async (req) => {
     const authHeader = req.headers.get('authorization') ?? ''
     const bearer = authHeader.replace(/^Bearer\s+/i, '').trim()
 
-    const body = await req.json()
+    const body = await req.json().catch(() => ({}))
     const action = body?.action as 'capture' | 'refund_or_release'
     const appointmentId = body?.appointmentId as string | undefined
     const manageToken = body?.manageToken as string | undefined
+    const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+    const hasValidManageToken = Boolean(
+      action === 'refund_or_release' &&
+      typeof manageToken === 'string' &&
+      uuidRe.test(manageToken)
+    )
+
+    if (!bearer && !hasValidManageToken) {
+      return new Response(
+        JSON.stringify({ error: 'Autenticación o token de gestión requerido.' }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 }
+      )
+    }
+
+    if (action !== 'capture' && action !== 'refund_or_release') {
+      return new Response(JSON.stringify({ error: 'Acción no soportada' }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        status: 400,
+      })
+    }
 
     let apptQuery = supabaseAdmin
       .from('appointments')

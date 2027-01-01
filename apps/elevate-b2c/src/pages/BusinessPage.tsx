@@ -3140,6 +3140,16 @@ export const BusinessPage: React.FC<BusinessPageProps> = ({
                       appointmentDate: selectedSlot.fullDateStr,
                       timeSlot: selectedTime,
                       manageToken: pendingManageToken,
+                      promoApplication: buildPromoApplicationPayload(),
+                    }}
+                    onPreparePayment={async () => {
+                      const promoRes = await resolvePromoVerificationPayload()
+                      if (!promoRes.ok) return { ok: false }
+                      return {
+                        ok: true,
+                        promoVerification: promoRes.payload,
+                        promoApplication: buildPromoApplicationPayload(),
+                      }
                     }}
                     isSubmitting={bookingState === 'loading'}
                     onError={(err) => setSlotConflictMsg(err)}

@@ -12,6 +12,7 @@ interface StripePaymentFormProps {
   clientEmail: string
   appointmentDetails: any
   captureModePreview: 'manual' | 'automatic'
+  onPreparePayment?: () => Promise<{ ok: boolean; promoVerification?: any; promoApplication?: any }>
   onSuccess: (paymentIntentId: string, captureMode: PaymentCaptureMode) => void
   onError: (error: string) => void
   isSubmitting: boolean
@@ -23,6 +24,7 @@ export const StripePaymentForm: React.FC<StripePaymentFormProps> = ({
   clientEmail,
   appointmentDetails,
   captureModePreview,
+  onPreparePayment,
   onSuccess,
   onError,
   isSubmitting,
@@ -56,6 +58,20 @@ export const StripePaymentForm: React.FC<StripePaymentFormProps> = ({
     setProcessing(true)
 
     try {
+      let preparedAppointmentDetails = appointmentDetails
+      if (onPreparePayment) {
+        const prep = await onPreparePayment()
+        if (!prep?.ok) {
+          setProcessing(false)
+          return
+        }
+        preparedAppointmentDetails = {
+          ...appointmentDetails,
+          promoVerification: prep.promoVerification ?? appointmentDetails?.promoVerification,
+          promoApplication: prep.promoApplication ?? appointmentDetails?.promoApplication,
+        }
+      }
+
       const { data: sessionData } = await supabase.auth.getSession()
       const bearer = sessionData?.session?.access_token || supabaseAnonKey
 
@@ -69,7 +85,7 @@ export const StripePaymentForm: React.FC<StripePaymentFormProps> = ({
         body: JSON.stringify({
           amount,
           currency: 'mxn',
-          appointmentDetails,
+          appointmentDetails: preparedAppointmentDetails,
           saveCard,
         }),
       })
